@@ -1,12 +1,13 @@
 # The Book — v1 Design
 
-**Status:** Revised after independent review — pending owner approval  
+**Status:** Approved for planning — v1 scope confirmed 2026-12-02  
 **Date:** 2026-12-02  
 **Working title:** The Book  
 **Platform:** Native Windows desktop (WinUI 3 / Windows App SDK 2.7.0)  
 **Audience:** The builder (human or AI) who will plan and implement v1  
 **Reviews:** Grok 4.7 builder check — nothing important left; Gemini 4 Hydrogen design critique — incorporated.  
-**Revision notes:** Corrected the trial-balance closing sign and opening-voucher boundary; switched numbering to per-prefix sequences; added `.lock` + `Pooling=False`; hard-locked book precision/currency/fiscal settings after the first voucher; tightened COA invariants; added flow-run snapshots and voucher detail; cut full-book JSON import, document tabs, and speculative interfaces; added the M0 tree-table spike. Windows App SDK 2.7.0 was verified against the stable channel; Hydrogen's claim that 2.7 does not exist was outdated.
+**Revision notes:** Corrected the trial-balance closing sign and opening-voucher boundary; switched numbering to per-prefix sequences; added `.lock` + `Pooling=False`; hard-locked book precision/currency/fiscal settings after the first voucher; tightened COA invariants; added flow-run snapshots and voucher detail; cut full-book JSON import, document tabs, and speculative interfaces; added the M0 tree-table spike. Windows App SDK 2.7.0 was verified against the stable channel; Hydrogen's claim that 2.7 does not exist was outdated.  
+**Owner decision (2026-12-02):** Profit & Loss, Balance Sheet, and PDF/Excel report export are v1.1; v1 ships the trial balance with CSV/JSON export.
 
 ---
 
@@ -115,8 +116,8 @@ The central UX idea is the **flow designer**: a user-defined template for a repe
 
 ### Explicitly later
 
-- Profit & Loss and Balance Sheet reports (v1.1; the trial balance is the v1 reporting priority).
-- PDF and Excel export (v1.1; CSV/JSON in v1).
+- Profit & Loss and Balance Sheet reports (owner-confirmed v1.1; the trial balance is the v1 reporting priority).
+- PDF and Excel export (owner-confirmed v1.1; CSV/JSON in v1).
 - Full-book JSON import (v1.1; the `.ledger` file and CSV import cover v1 portability).
 - Document tabs (v1.1; v1 uses one active view per navigation destination).
 - Tax, invoicing, invoice printing.
@@ -763,8 +764,8 @@ These are intentionally left to the builder; none should change the product's sh
 - Exact starter chart of accounts.
 - Whether account codes are required or auto-suggested.
 - Packaging: unpackaged self-contained + Inno Setup vs. WiX vs. MSIX sideload (recommendation: unpackaged).
-- Whether P&L and Balance Sheet ship in v1 or v1.1.
-- PDF/XLSX library choice and whether they ship in v1.1.
+- P&L/Balance Sheet report design (v1.1; owner-confirmed later).
+- PDF/XLSX library choice (v1.1; owner-confirmed later).
 - Whether full-book JSON import joins v1.1.
 - Whether manual journal entries can be saved as drafts.
 - Whether tags/cost centers, attachments, or period locks enter v1 (currently no).
