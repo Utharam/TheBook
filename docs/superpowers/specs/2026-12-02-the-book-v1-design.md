@@ -7,7 +7,8 @@
 **Audience:** The builder (human or AI) who will plan and implement v1  
 **Reviews:** Grok 4.7 builder check — nothing important left; Gemini 4 Hydrogen design critique — incorporated.  
 **Revision notes:** Corrected the trial-balance closing sign and opening-voucher boundary; switched numbering to per-prefix sequences; added `.lock` + `Pooling=False`; hard-locked book precision/currency/fiscal settings after the first voucher; tightened COA invariants; added flow-run snapshots and voucher detail; cut full-book JSON import, document tabs, and speculative interfaces; added the M0 tree-table spike. Windows App SDK 2.7.0 was verified against the stable channel; Hydrogen's claim that 2.7 does not exist was outdated.  
-**Owner decision (2026-12-02):** Profit & Loss, Balance Sheet, and PDF/Excel report export are v1.1; v1 ships the trial balance with CSV/JSON export.
+**Owner decision (2026-12-02):** Profit & Loss, Balance Sheet, and PDF/Excel report export are v1.1; v1 ships the trial balance with CSV/JSON export.  
+**Owner addition (2026-12-02):** v1 includes explicit "Set opening balance" entry points — first-run prompt and COA account action — in addition to the batch Opening Balances screen. All use the same balanced opening-voucher editor.
 
 ---
 
@@ -96,7 +97,7 @@ The central UX idea is the **flow designer**: a user-defined template for a repe
 - Company library: create, open, switch, close, recent books.
 - One SQLite book file per company; multi-company in one installation.
 - Chart of accounts tree: groups and posting accounts, add/edit/deactivate, starter COA.
-- Opening balances entered as a balanced opening voucher.
+- Opening balances: a first-run prompt, a COA "Set opening balance…" action, and a batch Opening Balances screen; all post one balanced opening voucher.
 - Manual journal entry with N legs, validation, preview, post.
 - Flow designer: variables, steps, legs, fixed/variable accounts, fixed/variable amounts, date bindings, narration tokens, preview, validation.
 - Flow launcher: fill variables, preview all vouchers, post atomically, repeat last.
@@ -189,6 +190,7 @@ All financial years live in the same book file. Reports use date ranges; there i
 - It must balance like any other voucher.
 - The Opening Balances screen lists posting accounts with debit/credit inputs and a live difference; posting is blocked until the difference is zero.
 - Only one non-reversed Opening voucher may exist. To change opening balances later, reverse the existing opening voucher and post a new one.
+- Entry points: a first-run prompt after company creation, a "Set opening balance…" action on a posting account in the COA, and the Opening Balances screen. All open the same batch editor; the account shortcut filters/highlights that account. The batch must balance before posting.
 - Trial balance Opening is simply the sum of all lines dated before the report start. No separate opening-balance table is needed.
 
 ### 9.6 Voucher types and numbering
@@ -432,6 +434,7 @@ Trial balance math:
 
 - Tree with groups and posting accounts; expand/collapse.
 - Add group, add posting account, edit, deactivate.
+- Context action "Set opening balance…" opens the batch editor focused on the account.
 - Account code, name, type, parent, description.
 - Code uniqueness and cycle prevention.
 - Starter chart of accounts: a simple, editable set of common groups and ledgers (Assets, Liabilities, Equity, Revenue, Expenses). Exact contents are a builder call.
@@ -727,7 +730,7 @@ Constraints:
 1. Create two companies; each has its own `.ledger` file; data is isolated; switching works.
 2. A second app instance cannot open a book that is already open; the first instance keeps working.
 3. Build a COA tree with groups and posting accounts; group rollups are correct; group accounts cannot be posted to; a posting account cannot have children; a child type must match its parent group.
-4. Enter opening balances that balance; on a trial balance starting at `books_start_date`, the Opening voucher appears in the Opening column, not in period activity.
+4. Open opening balances from the first-run prompt and from a COA account's "Set opening balance…" action; both use the same editor. Enter a balanced opening; on a trial balance starting at `books_start_date`, the Opening voucher appears in the Opening column, not in period activity.
 5. Post a manual journal; it appears in daybook, ledger, and trial balance with correct Dr/Cr and natural balances.
 6. Design the Cash Sale flow with one account variable and narration tokens; post it; exactly two vouchers are created atomically; daybook shows both; ledger and trial balance reflect both.
 7. Make a flow fail validation on step 2; no voucher from that run is persisted.
