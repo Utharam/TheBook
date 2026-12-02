@@ -1,0 +1,34 @@
+using System.Globalization;
+using TheBook.Core;
+
+namespace TheBook_App.ViewModels;
+
+/// <summary>
+/// Money display for the report screens: amounts never show signs; balances
+/// carry a Dr/Cr marker and zero renders as a dash.
+/// </summary>
+internal static class ReportFormatting
+{
+    public static string Amount(long magnitude, BookSettings settings) =>
+        new Money(magnitude, settings.DecimalPlaces, settings.Currency).Format(CultureInfo.CurrentCulture);
+
+    public static string Balance(long signed, BookSettings settings)
+    {
+        var (magnitude, side) = BalanceSide.FromSigned(signed);
+        return magnitude == 0 ? "\u2014" : $"{Amount(magnitude, settings)} {side}";
+    }
+
+    /// <summary>"123.45 Dr / 67.00 Cr" for total rows, or a dash when both sides are zero.</summary>
+    public static string Pair(long debitMagnitude, long creditMagnitude, BookSettings settings)
+    {
+        var debit = debitMagnitude == 0 ? string.Empty : $"{Amount(debitMagnitude, settings)} Dr";
+        var credit = creditMagnitude == 0 ? string.Empty : $"{Amount(creditMagnitude, settings)} Cr";
+        return (debit, credit) switch
+        {
+            ("", "") => "\u2014",
+            ("", _) => credit,
+            (_, "") => debit,
+            _ => $"{debit} / {credit}",
+        };
+    }
+}

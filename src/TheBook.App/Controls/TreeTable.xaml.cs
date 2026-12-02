@@ -2,6 +2,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+using System.Windows.Input;
 using TheBook.Core;
 
 namespace TheBook_App.Controls;
@@ -48,6 +49,18 @@ public sealed partial class TreeTable : UserControl
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;
     }
+
+    /// <summary>
+    /// Raised for every row click, groups included (a group row click also
+    /// toggles it). Report pages use this to open vouchers from a row.
+    /// </summary>
+    public event Action<TreeTableRow>? RowClicked;
+
+    /// <summary>
+    /// Optional command invoked with the toggled group row so a view model can
+    /// persist expansion state; the control keeps owning the visual state.
+    /// </summary>
+    public ICommand? ToggleCommand { get; set; }
 
     public IList<TreeTableColumn> Columns
     {
@@ -113,14 +126,22 @@ public sealed partial class TreeTable : UserControl
         }
 
         Refresh(preserveScroll: true);
+        ToggleCommand?.Execute(row);
     }
 
     private void OnRowClick(object sender, ItemClickEventArgs args)
     {
-        if (args.ClickedItem is TreeTableRow { IsGroup: true } row)
+        if (args.ClickedItem is not TreeTableRow row)
+        {
+            return;
+        }
+
+        if (row.IsGroup)
         {
             ToggleRow(row);
         }
+
+        RowClicked?.Invoke(row);
     }
 
     private void OnContainerContentChanging(ListViewBase sender, ContainerContentChangingEventArgs args)

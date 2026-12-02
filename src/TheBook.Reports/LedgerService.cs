@@ -10,6 +10,7 @@ namespace TheBook.Reports;
 /// signed (negative is debit, positive is credit).
 /// </summary>
 public sealed record LedgerLine(
+    Guid VoucherId,
     DateOnly Date,
     VoucherType Type,
     string Number,
@@ -62,7 +63,7 @@ public sealed class LedgerService
         var rows = await session.Connection.QueryAsync<LedgerRow>(
             new CommandDefinition(
                 """
-                SELECT v.date, v.type, v.number, v.narration, v.reference, l.amount_minor
+                SELECT v.id, v.date, v.type, v.number, v.narration, v.reference, l.amount_minor
                 FROM voucher_lines l
                 JOIN vouchers v ON v.id = l.voucher_id
                 WHERE l.account_id = @account
@@ -81,6 +82,7 @@ public sealed class LedgerService
             running += row.amount_minor;
 
             lines.Add(new LedgerLine(
+                Guid.ParseExact(row.id, "N"),
                 DateOnly.ParseExact(row.date, "yyyy-MM-dd", CultureInfo.InvariantCulture),
                 Enum.Parse<VoucherType>(row.type),
                 row.number,
@@ -98,6 +100,7 @@ public sealed class LedgerService
         date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
     private sealed record LedgerRow(
+        string id,
         string date,
         string type,
         string number,

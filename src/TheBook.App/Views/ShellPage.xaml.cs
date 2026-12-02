@@ -146,6 +146,17 @@ public sealed partial class ShellPage : Page
             case "OpeningBalances":
                 NavigateToOpeningBalances(null);
                 return;
+            case "Daybook":
+                ContentFrame.Navigate(typeof(DaybookPage));
+                return;
+            case "Ledger":
+                ContentFrame.Navigate(typeof(LedgerPage));
+                return;
+            case "Reports":
+                // Reports opens the trial balance; P&L and Balance Sheet join
+                // this section in v1.1.
+                ContentFrame.Navigate(typeof(TrialBalancePage));
+                return;
         }
 
         ContentFrame.Navigate(typeof(PlaceholderPage), tag);

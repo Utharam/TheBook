@@ -85,6 +85,7 @@ public sealed class RenderTests : ReportTestBase
             -50000,
             [
                 new LedgerLine(
+                    Guid.NewGuid(),
                     new DateOnly(2026, 4, 5),
                     VoucherType.Journal,
                     "JV-2026-0001",

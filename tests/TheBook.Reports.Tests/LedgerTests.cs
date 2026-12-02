@@ -76,6 +76,32 @@ public sealed class LedgerTests : ReportTestBase
     }
 
     [Fact]
+    public async Task Statement_lines_carry_their_voucher_id_for_click_through()
+    {
+        await using var session = await BookSession.CreateAsync(TempBook(), Settings());
+        var (cash, sales) = await SeedCashAndSalesAsync(session);
+        var posted = await new PostingService(session).PostManualAsync(
+            Draft(
+                VoucherType.Journal,
+                new DateOnly(2026, 4, 5),
+                "Cash sale",
+                null,
+                (cash, -10000),
+                (sales, 10000)));
+        Assert.True(posted.Success, string.Join(" ", posted.Errors));
+        var expectedVoucherId = posted.Voucher!.Id;
+
+        var report = await new LedgerService().GetAsync(
+            session,
+            cash,
+            new DateOnly(2026, 4, 1),
+            new DateOnly(2026, 4, 30));
+
+        var line = Assert.Single(report.Lines);
+        Assert.Equal(expectedVoucherId, line.VoucherId);
+    }
+
+    [Fact]
     public async Task Ledger_opening_excludes_period_and_closing_adds_it()
     {
         await using var session = await BookSession.CreateAsync(TempBook(), Settings());

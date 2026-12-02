@@ -16,6 +16,8 @@ public sealed partial class MainWindow : Window
     {
         InitializeComponent();
 
+        AppHost.MainWindow = this;
+
         AppWindow.SetIcon("Assets/AppIcon.ico");
 
         var themeService = AppHost.Services.GetRequiredService<ThemeService>();

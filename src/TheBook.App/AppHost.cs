@@ -28,12 +28,30 @@ public static class AppHost
         services.AddSingleton(new RecentBooksStore(recentBooksPath));
         services.AddSingleton<CompanyLibraryService>();
 
+        var reportPreferencesPath = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "TheBook",
+            "report-preferences.json");
+        services.AddSingleton(new ReportPreferencesStore(reportPreferencesPath));
+
         services.AddSingleton<ThemeService>();
         services.AddSingleton<ShellViewModel>();
         services.AddSingleton<CompanyLibraryViewModel>();
         services.AddSingleton<ChartOfAccountsViewModel>();
         services.AddSingleton<OpeningBalancesViewModel>();
 
+        // Report screens are reached by navigation and hold no global state;
+        // each visit gets a fresh view model seeded from the per-book prefs.
+        services.AddTransient<DaybookViewModel>();
+        services.AddTransient<LedgerViewModel>();
+        services.AddTransient<TrialBalanceViewModel>();
+
         Services = services.BuildServiceProvider();
     }
+
+    /// <summary>
+    /// The main window, set at startup so the report file picker can attach to
+    /// it (unpackaged FileSavePicker requires the window handle).
+    /// </summary>
+    public static MainWindow? MainWindow { get; set; }
 }

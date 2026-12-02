@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<Page
+    x:Class="TheBook_App.Views.LedgerPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:TheBook_App.Controls"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="d">
+
+    <Grid Background="{ThemeResource TheBook.PaperBrush}" Padding="{StaticResource TheBook.PagePadding}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <TextBlock
+            Text="Ledger"
+            Style="{StaticResource TheBook.PageTitleTextBlockStyle}" />
+
+        <Grid Grid.Row="1" Margin="0,12,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="280" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <!-- Account tree: groups and posting accounts, active and inactive. -->
+            <TreeView
+                ItemsSource="{Binding AccountRoots}"
+                SelectedItem="{Binding SelectedAccountItem, Mode=TwoWay}">
+                <TreeView.ItemTemplate>
+                    <DataTemplate>
+                        <TreeViewItem ItemsSource="{Binding Children}">
+                            <TextBlock Text="{Binding Label}" />
+                        </TreeViewItem>
+                    </DataTemplate>
+                </TreeView.ItemTemplate>
+            </TreeView>
+
+            <Grid Grid.Column="1" Margin="16,0,0,0">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <controls:DateRangeFilter
+                        PresetIndex="{Binding PresetIndex, Mode=TwoWay}"
+                        StartDate="{Binding StartDate, Mode=TwoWay}"
+                        EndDate="{Binding EndDate, Mode=TwoWay}" />
+                    <Button
+                        Content="Export CSV..."
+                        Margin="8,0,0,0"
+                        VerticalAlignment="Bottom"
+                        Command="{Binding ExportCsvCommand}" />
+                </StackPanel>
+
+                <StackPanel Grid.Row="1" Margin="0,10,0,0">
+                    <TextBlock
+                        Text="{Binding ErrorText}"
+                        TextWrapping="Wrap"
+                        Foreground="{ThemeResource TheBook.DangerBrush}" />
+                    <TextBlock
+                        Text="{Binding StatusText}"
+                        TextWrapping="Wrap"
+                        Style="{StaticResource TheBook.HintTextBlockStyle}" />
+                    <StackPanel Orientation="Horizontal" Spacing="16" Margin="0,6,0,0">
+                        <TextBlock VerticalAlignment="Center">
+                            <Run Text="Opening: " FontWeight="SemiBold" />
+                            <Run Text="{Binding OpeningText, Mode=OneWay}" />
+                        </TextBlock>
+                        <TextBlock VerticalAlignment="Center">
+                            <Run Text="Closing: " FontWeight="SemiBold" />
+                            <Run Text="{Binding ClosingText, Mode=OneWay}" />
+                        </TextBlock>
+                    </StackPanel>
+                </StackPanel>
+
+                <controls:TreeTable
+                    x:Name="StatementTable"
+                    Grid.Row="3"
+                    Margin="0,10,0,0" />
+            </Grid>
+        </Grid>
+    </Grid>
+</Page>
