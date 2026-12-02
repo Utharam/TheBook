@@ -48,14 +48,21 @@
                     VerticalAlignment="Center"
                     Foreground="{ThemeResource TheBook.InkBrush}" />
 
-                <Button
-                    x:Name="CompanySwitcherButton"
+                <StackPanel
                     Grid.Column="2"
-                    Content="Company library"
+                    Orientation="Horizontal"
+                    Spacing="12"
                     VerticalAlignment="Center"
-                    HorizontalAlignment="Left"
-                    Margin="0,0,12,0"
-                    Click="OnCompanySwitcherClick" />
+                    HorizontalAlignment="Left">
+                    <Button
+                        x:Name="ManualJournalButton"
+                        Content="Manual journal"
+                        Click="OnManualJournalClick" />
+                    <Button
+                        x:Name="CompanySwitcherButton"
+                        Content="Company library"
+                        Click="OnCompanySwitcherClick" />
+                </StackPanel>
 
                 <TextBlock
                     Grid.Column="3"

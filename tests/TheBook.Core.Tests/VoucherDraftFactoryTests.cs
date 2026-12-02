@@ -33,6 +33,55 @@ public class VoucherDraftFactoryTests
         Assert.Equal("memo", line.Memo);
     }
 
+    [Fact]
+    public void Voucher_draft_factory_totals_sums_sides_separately()
+    {
+        var lines = new List<VoucherLineDraft>
+        {
+            VoucherDraftFactory.Line(CashId, DebitCredit.Debit, 150),
+            VoucherDraftFactory.Line(SalesId, DebitCredit.Credit, 100),
+            VoucherDraftFactory.Line(SalesId, DebitCredit.Credit, 50),
+            VoucherDraftFactory.Line(CashId, DebitCredit.Debit, 25),
+        };
+
+        var totals = VoucherDraftFactory.Totals(lines);
+
+        Assert.Equal(175, totals.DebitMinor);
+        Assert.Equal(150, totals.CreditMinor);
+    }
+
+    [Fact]
+    public void Voucher_draft_factory_totals_difference_is_debit_minus_credit()
+    {
+        var unbalanced = new List<VoucherLineDraft>
+        {
+            VoucherDraftFactory.Line(CashId, DebitCredit.Debit, 1000),
+            VoucherDraftFactory.Line(SalesId, DebitCredit.Credit, 900),
+        };
+
+        var totals = VoucherDraftFactory.Totals(unbalanced);
+
+        Assert.Equal(100, totals.DifferenceMinor);
+        Assert.Equal(-100, VoucherDraftFactory.Totals(
+            [VoucherDraftFactory.Line(CashId, DebitCredit.Credit, 100)]).DifferenceMinor);
+    }
+
+    [Fact]
+    public void Voucher_draft_factory_totals_handles_empty_and_balanced()
+    {
+        Assert.Equal((0, 0),
+            (VoucherDraftFactory.Totals([]).DebitMinor, VoucherDraftFactory.Totals([]).CreditMinor));
+
+        var balanced = new List<VoucherLineDraft>
+        {
+            VoucherDraftFactory.Line(CashId, DebitCredit.Debit, 500),
+            VoucherDraftFactory.Line(SalesId, DebitCredit.Credit, 500),
+        };
+
+        var totals = VoucherDraftFactory.Totals(balanced);
+        Assert.Equal(0, totals.DifferenceMinor);
+    }
+
     [Theory]
     [InlineData(VoucherType.Opening, "OP")]
     [InlineData(VoucherType.Journal, "JV")]

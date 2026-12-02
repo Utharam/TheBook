@@ -26,6 +26,7 @@ public sealed partial class ShellPage : Page
         _shell.PropertyChanged += (_, _) => BookNameText.Text = _shell.BookName;
         _shell.BookOpened += OnBookOpened;
         _shell.OpeningBalancesRequested += OnOpeningBalancesRequested;
+        _shell.ManualJournalRequested += () => _ = DispatcherQueue.TryEnqueue(NavigateToManualJournal);
         BookNameText.Text = _shell.BookName;
         UpdateThemeToggle();
 
@@ -73,6 +74,15 @@ public sealed partial class ShellPage : Page
 
     private void OnOpeningBalancesRequested(Guid? focusAccountId) =>
         _ = DispatcherQueue.TryEnqueue(() => NavigateToOpeningBalances(focusAccountId));
+
+    private void NavigateToManualJournal()
+    {
+        NavRail.SelectedItem = null;
+        ContentFrame.Navigate(typeof(ManualJournalPage));
+    }
+
+    private void OnManualJournalClick(object sender, RoutedEventArgs args) =>
+        NavigateToManualJournal();
 
     private void NavigateToOpeningBalances(Guid? focusAccountId)
     {

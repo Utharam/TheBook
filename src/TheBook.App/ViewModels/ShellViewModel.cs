@@ -29,6 +29,9 @@ public partial class ShellViewModel : ObservableObject
     /// </summary>
     public event Action<Guid?>? OpeningBalancesRequested;
 
+    /// <summary>Raised by any "Manual journal" entry point; the shell routes it to the entry page.</summary>
+    public event Action? ManualJournalRequested;
+
     [ObservableProperty]
     public partial string BookName { get; set; } = "No book open";
 
@@ -41,6 +44,9 @@ public partial class ShellViewModel : ObservableObject
 
     public void RequestOpeningBalances(Guid? focusAccountId = null) =>
         OpeningBalancesRequested?.Invoke(focusAccountId);
+
+    public void RequestManualJournal() =>
+        ManualJournalRequested?.Invoke();
 
     public void ClearNewlyCreated() => IsNewlyCreated = false;
 
@@ -77,6 +83,7 @@ public partial class ShellViewModel : ObservableObject
     {
         BookOpened = null;
         OpeningBalancesRequested = null;
+        ManualJournalRequested = null;
         IsNewlyCreated = false;
         if (_session is not null)
         {

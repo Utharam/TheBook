@@ -29,6 +29,42 @@ public sealed class VoucherRepository(BookSession session)
         return row.ToVoucher(lines);
     }
 
+    public async Task<IReadOnlyList<Voucher>> GetByFlowRunAsync(Guid flowRunId, SqliteTransaction? tx = null)
+    {
+        var rows = await session.Connection.QueryAsync<VoucherRow>(
+            new CommandDefinition(
+                """
+                SELECT id, type, number, date, narration, reference, flow_run_id,
+                       reversal_of_id, is_reversal, is_reversed
+                FROM vouchers
+                WHERE flow_run_id = @flowRunId
+                ORDER BY created_at, number;
+                """,
+                new { flowRunId = NullKey(flowRunId) },
+                tx));
+
+        var vouchers = new List<Voucher>();
+        foreach (var row in rows)
+        {
+            var id = Guid.ParseExact(row.id, "N");
+            vouchers.Add(row.ToVoucher(await GetLinesAsync(id, tx)));
+        }
+
+        return vouchers;
+    }
+
+    /// <summary>The reversal created for a voucher, or null when it has none.</summary>
+    public async Task<Voucher?> GetReversalOfAsync(Guid voucherId, SqliteTransaction? tx = null)
+    {
+        var id = await session.Connection.ExecuteScalarAsync<string?>(
+            new CommandDefinition(
+                "SELECT id FROM vouchers WHERE reversal_of_id = @id LIMIT 1;",
+                new { id = Key(voucherId) },
+                tx));
+
+        return id is null ? null : await GetAsync(Guid.ParseExact(id, "N"), tx);
+    }
+
     public async Task<IReadOnlyList<VoucherLine>> GetLinesAsync(Guid id, SqliteTransaction? tx = null)
     {
         var rows = await session.Connection.QueryAsync<LineRow>(

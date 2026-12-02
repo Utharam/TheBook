@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentDialog
+    x:Class="TheBook_App.Views.Dialogs.AccountPickerDialog"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="d"
+    Title="Choose account"
+    PrimaryButtonText="Select"
+    CloseButtonText="Cancel"
+    DefaultButton="Primary"
+    MaxWidth="480">
+
+    <StackPanel MinWidth="420" Spacing="8">
+        <TextBox
+            x:Name="SearchBox"
+            Header="Search"
+            PlaceholderText="Filter by code or name"
+            TextChanged="OnSearchTextChanged" />
+        <ListView
+            x:Name="AccountList"
+            Height="320"
+            SelectionMode="Single"
+            DoubleTapped="OnListDoubleTapped">
+            <ListView.ItemTemplate>
+                <DataTemplate>
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <TextBlock Text="{Binding Code}" MinWidth="48" />
+                        <TextBlock Text="{Binding Name}" />
+                    </StackPanel>
+                </DataTemplate>
+            </ListView.ItemTemplate>
+        </ListView>
+        <TextBlock
+            x:Name="CountText"
+            Style="{StaticResource TheBook.HintTextBlockStyle}" />
+    </StackPanel>
+</ContentDialog>
