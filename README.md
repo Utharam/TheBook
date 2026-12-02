@@ -11,6 +11,7 @@ The Book is built for one person to run their own books — and for the pleasure
 - SQLite (`Microsoft.Data.Sqlite`, Dapper)
 - CommunityToolkit.Mvvm
 - xUnit
+- PDF/Excel report export (PDFsharp-MigraDoc 6.2.4 MIT, ClosedXML 0.105.1)
 
 ## What v1 does
 

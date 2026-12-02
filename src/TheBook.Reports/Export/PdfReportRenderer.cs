@@ -3,7 +3,6 @@ using System.IO;
 using MigraDoc.DocumentObjectModel;
 using MigraDoc.DocumentObjectModel.Tables;
 using MigraDoc.Rendering;
-using PdfSharp;
 using PdfSharp.Fonts;
 using TheBook.Contracts;
 
@@ -12,11 +11,6 @@ namespace TheBook.Reports;
 /// <summary>Renders a <see cref="ReportDocument"/> as a PDF.</summary>
 public sealed class PdfReportRenderer : IReportFileRenderer<ReportDocument>
 {
-    static PdfReportRenderer()
-    {
-        PdfSharpLicense.SetAgplLicense();
-    }
-
     public string Format => "pdf";
 
     public string Extension => ".pdf";
