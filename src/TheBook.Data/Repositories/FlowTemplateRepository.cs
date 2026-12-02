@@ -14,7 +14,7 @@ public sealed class FlowTemplateRepository(BookSession session)
     {
         ArgumentNullException.ThrowIfNull(template);
 
-        var affected = await session.Connection.ExecuteAsync(
+        await session.Connection.ExecuteAsync(
             new CommandDefinition(
                 """
                 INSERT INTO flow_templates (
@@ -42,11 +42,6 @@ public sealed class FlowTemplateRepository(BookSession session)
                     now = Timestamp(),
                 },
                 cancellationToken: ct));
-
-        if (affected == 0)
-        {
-            throw new InvalidOperationException($"The flow template {template.Id} could not be saved.");
-        }
     }
 
     public async Task<FlowTemplate?> GetAsync(Guid id, CancellationToken ct = default)

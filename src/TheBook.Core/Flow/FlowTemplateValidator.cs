@@ -49,6 +49,8 @@ public static partial class FlowTemplateValidator
 
             if (!Enum.IsDefined(step.Type))
                 errors.Add($"{stepLabel} has an unknown voucher type.");
+            else if (step.Type == VoucherType.Opening)
+                errors.Add($"{stepLabel} cannot post an Opening voucher; use the opening balance flow.");
 
             var dateKey = step.Date?.VariableKey;
             if (dateKey is null)

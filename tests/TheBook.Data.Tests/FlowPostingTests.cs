@@ -21,6 +21,8 @@ public sealed class FlowPostingTests : FlowTestBase
         Assert.Equal(VoucherType.Receipt, result.Vouchers[1].Type);
         Assert.Equal("JV-2026-0001", result.Vouchers[0].Number);
         Assert.Equal("RV-2026-0001", result.Vouchers[1].Number);
+        Assert.Contains(result.Vouchers[0].Lines, l => l.AccountId == ReceivableId && l.AmountMinor == -100000);
+        Assert.Contains(result.Vouchers[1].Lines, l => l.AccountId == CashId && l.AmountMinor == -100000);
         Assert.Equal(2, session.Connection.ExecuteScalar<int>("SELECT COUNT(*) FROM vouchers"));
         Assert.Equal(1, session.Connection.ExecuteScalar<int>("SELECT COUNT(*) FROM flow_runs"));
 
@@ -49,6 +51,28 @@ public sealed class FlowPostingTests : FlowTestBase
         Assert.Equal(0, session.Connection.ExecuteScalar<int>("SELECT COUNT(*) FROM vouchers"));
         Assert.Equal(0, session.Connection.ExecuteScalar<int>("SELECT COUNT(*) FROM flow_runs"));
         Assert.Equal(0, session.Connection.ExecuteScalar<int>("SELECT COUNT(*) FROM number_sequences"));
+    }
+
+    [Fact]
+    public async Task PostFlow_rejects_an_opening_step()
+    {
+        await using var session = await BookSession.CreateAsync(TempBook(), Settings());
+        await SeedCashSalesAccounts(session);
+        var baseTemplate = CashSaleTemplate();
+        var openingStep = baseTemplate.Steps[0] with { Type = VoucherType.Opening };
+        var template = baseTemplate with
+        {
+            Steps = [openingStep, baseTemplate.Steps[1]],
+        };
+        await new FlowTemplateRepository(session).SaveAsync(template);
+
+        var result = await new PostingService(session).PostFlowAsync(template, CashSaleInputs(100000));
+
+        Assert.False(result.Success);
+        Assert.Empty(result.Vouchers);
+        Assert.NotEmpty(result.Errors);
+        Assert.Equal(0, session.Connection.ExecuteScalar<int>("SELECT COUNT(*) FROM vouchers"));
+        Assert.Equal(0, session.Connection.ExecuteScalar<int>("SELECT COUNT(*) FROM flow_runs"));
     }
 
     [Fact]

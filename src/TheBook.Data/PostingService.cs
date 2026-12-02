@@ -296,6 +296,13 @@ public sealed class PostingService(BookSession session)
         FlowInputs inputs,
         IReadOnlyDictionary<Guid, Account> accounts)
     {
+        if (template.Steps?.Any(step => step.Type == VoucherType.Opening) == true)
+        {
+            return new FlowCheck(
+                [],
+                ["Flow steps cannot post Opening vouchers; use the opening balance flow."]);
+        }
+
         var validation = FlowTemplateValidator.Validate(template, accounts, session.Settings);
         if (validation.Errors.Count > 0)
         {
