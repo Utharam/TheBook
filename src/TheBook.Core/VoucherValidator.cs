@@ -18,7 +18,7 @@ public static class VoucherValidator
         if (draft.Lines.Count < 2)
             errors.Add("A voucher must have at least two lines.");
 
-        long sum = 0;
+        Int128 sum = 0;
         for (var i = 0; i < draft.Lines.Count; i++)
         {
             var line = draft.Lines[i];
@@ -42,7 +42,11 @@ public static class VoucherValidator
         if (sum != 0)
             errors.Add("Voucher lines must sum to zero.");
 
-        if (isOpening)
+        if (isOpening && draft.Type != VoucherType.Opening)
+            errors.Add("Opening validation requires a voucher of type Opening.");
+
+        var effectiveIsOpening = isOpening || draft.Type == VoucherType.Opening;
+        if (effectiveIsOpening)
         {
             var openingDate = settings.BooksStartDate.AddDays(-1);
             if (draft.Date != openingDate)

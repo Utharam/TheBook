@@ -89,8 +89,9 @@ public class VoucherValidatorTests
     [Fact]
     public void Validator_accepts_opening_on_day_before_books_start()
     {
-        var result = VoucherValidator.Validate(
-            Draft(-100, 100, date: new DateOnly(2026, 3, 31)), Accounts(), Settings(), isOpening: true);
+        var draft = new VoucherDraft(VoucherType.Opening, new DateOnly(2026, 3, 31), null, null,
+            new[] { new VoucherLineDraft(CashId, -100, null), new VoucherLineDraft(SalesId, 100, null) });
+        var result = VoucherValidator.Validate(draft, Accounts(), Settings(), isOpening: true);
 
         Assert.True(result.IsValid, string.Join(" ", result.Errors));
     }
@@ -98,10 +99,39 @@ public class VoucherValidatorTests
     [Fact]
     public void Validator_rejects_opening_on_books_start_date()
     {
-        var result = VoucherValidator.Validate(Draft(-100, 100), Accounts(), Settings(), isOpening: true);
+        var draft = new VoucherDraft(VoucherType.Opening, new DateOnly(2026, 4, 1), null, null,
+            new[] { new VoucherLineDraft(CashId, -100, null), new VoucherLineDraft(SalesId, 100, null) });
+        var result = VoucherValidator.Validate(draft, Accounts(), Settings());
 
         Assert.False(result.IsValid);
         Assert.Contains("opening", string.Join(" ", result.Errors), StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void Validator_rejects_opening_flag_on_journal_type()
+    {
+        var draft = new VoucherDraft(VoucherType.Journal, new DateOnly(2026, 3, 31), null, null,
+            new[] { new VoucherLineDraft(CashId, -100, null), new VoucherLineDraft(SalesId, 100, null) });
+        var result = VoucherValidator.Validate(draft, Accounts(), Settings(), isOpening: true);
+
+        Assert.False(result.IsValid);
+        Assert.Contains("Opening", string.Join(" ", result.Errors), StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void Validator_does_not_let_long_overflow_pass_zero_sum()
+    {
+        var draft = new VoucherDraft(VoucherType.Journal, new DateOnly(2026, 4, 1), null, null,
+            new[]
+            {
+                new VoucherLineDraft(CashId, long.MaxValue, null),
+                new VoucherLineDraft(SalesId, long.MaxValue, null),
+                new VoucherLineDraft(CashId, 2, null)
+            });
+        var result = VoucherValidator.Validate(draft, Accounts(), Settings());
+
+        Assert.False(result.IsValid);
+        Assert.Contains("zero", string.Join(" ", result.Errors), StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
