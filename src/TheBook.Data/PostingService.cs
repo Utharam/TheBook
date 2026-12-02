@@ -3,10 +3,13 @@ using System.Globalization;
 using Dapper;
 using Microsoft.Data.Sqlite;
 using TheBook.Core;
+using TheBook.Core.Flow;
 
 namespace TheBook.Data;
 
 public sealed record PostResult(bool Success, Voucher? Voucher, IReadOnlyList<string> Errors);
+
+public sealed record FlowPostResult(bool Success, IReadOnlyList<Voucher> Vouchers, IReadOnlyList<string> Errors);
 
 /// <summary>
 /// The first write path into the ledger. Every voucher is inserted inside a single
@@ -45,6 +48,88 @@ public sealed class PostingService(BookSession session)
         {
             await RollbackAsync(tx);
             return Fail(DatabaseError("posting", ex));
+        }
+    }
+
+    public async Task<FlowPostResult> PostFlowAsync(
+        FlowTemplate template,
+        FlowInputs inputs,
+        CancellationToken ct = default)
+    {
+        if (template is null)
+        {
+            return FailFlow("A flow template is required.");
+        }
+
+        if (inputs is null)
+        {
+            return FailFlow("Flow inputs are required.");
+        }
+
+        if (!template.IsActive)
+        {
+            return FailFlow("The flow template is inactive.");
+        }
+
+        var storedTemplate = await new FlowTemplateRepository(session).GetAsync(template.Id, ct);
+        if (storedTemplate is null)
+        {
+            return FailFlow("The flow template must be saved before it can be posted.");
+        }
+
+        // Validate and resolve once outside the transaction so invalid input never
+        // opens a write transaction.
+        var accounts = await LoadAccountsAsync(null, ct);
+        var check = CheckFlow(template, inputs, accounts);
+        if (check.Errors.Count > 0)
+        {
+            return FailFlow(check.Errors);
+        }
+
+        await using var tx = BeginImmediate();
+        try
+        {
+            // Re-read and re-validate inside the write transaction so account changes
+            // cannot slip in between the check above and the inserts below.
+            var transactionAccounts = await LoadAccountsAsync(tx, ct);
+            check = CheckFlow(template, inputs, transactionAccounts);
+            if (check.Errors.Count > 0)
+            {
+                await RollbackAsync(tx);
+                return FailFlow(check.Errors);
+            }
+
+            var run = new FlowRun(
+                Guid.NewGuid(),
+                template.Id,
+                FlowTemplateSerializer.Serialize(template),
+                FlowInputsSerializer.Serialize(inputs),
+                DateTimeOffset.UtcNow);
+            await new FlowRunRepository(session).InsertAsync(run, tx, ct);
+
+            var vouchers = new List<Voucher>(check.Drafts.Count);
+            foreach (var draft in check.Drafts)
+            {
+                vouchers.Add(await InsertVoucherAsync(
+                    draft,
+                    isOpening: false,
+                    tx,
+                    ct,
+                    flowRunId: run.Id));
+            }
+
+            await tx.CommitAsync(ct);
+            return new FlowPostResult(true, vouchers, []);
+        }
+        catch (SqliteException ex)
+        {
+            await RollbackAsync(tx);
+            return FailFlow(DatabaseError("posting the flow", ex));
+        }
+        catch
+        {
+            await RollbackAsync(tx);
+            throw;
         }
     }
 
@@ -202,15 +287,33 @@ public sealed class PostingService(BookSession session)
         session.Connection.BeginTransaction(IsolationLevel.Serializable, deferred: false);
 
     private async Task<IReadOnlyDictionary<Guid, Account>> LoadAccountsAsync(
-        SqliteTransaction tx,
+        SqliteTransaction? tx,
         CancellationToken ct) =>
         (await new AccountRepository(session).GetAllAsync(tx, ct)).ToDictionary(a => a.Id);
+
+    private FlowCheck CheckFlow(
+        FlowTemplate template,
+        FlowInputs inputs,
+        IReadOnlyDictionary<Guid, Account> accounts)
+    {
+        var validation = FlowTemplateValidator.Validate(template, accounts, session.Settings);
+        if (validation.Errors.Count > 0)
+        {
+            return new FlowCheck([], validation.Errors);
+        }
+
+        var resolution = FlowResolver.Resolve(template, inputs, accounts, session.Settings);
+        return resolution.Errors.Count > 0
+            ? new FlowCheck([], resolution.Errors)
+            : new FlowCheck(resolution.Vouchers, []);
+    }
 
     private async Task<Voucher> InsertVoucherAsync(
         VoucherDraft draft,
         bool isOpening,
         SqliteTransaction tx,
-        CancellationToken ct)
+        CancellationToken ct,
+        Guid? flowRunId = null)
     {
         var type = isOpening ? VoucherType.Opening : draft.Type;
         var prefix = VoucherNumbering.PrefixFor(type, isReversal: false);
@@ -235,7 +338,7 @@ public sealed class PostingService(BookSession session)
             draft.Date,
             draft.Narration,
             draft.Reference,
-            null,
+            flowRunId,
             null,
             false,
             false,
@@ -244,6 +347,12 @@ public sealed class PostingService(BookSession session)
         await new VoucherRepository(session).InsertAsync(voucher, tx);
         return voucher;
     }
+
+    private sealed record FlowCheck(IReadOnlyList<VoucherDraft> Drafts, IReadOnlyList<string> Errors);
+
+    private static FlowPostResult FailFlow(string error) => new(false, [], [error]);
+
+    private static FlowPostResult FailFlow(IReadOnlyList<string> errors) => new(false, [], errors);
 
     private static PostResult Fail(string error) => new(false, null, [error]);
 
