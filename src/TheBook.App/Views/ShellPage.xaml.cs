@@ -154,9 +154,7 @@ public sealed partial class ShellPage : Page
                 ContentFrame.Navigate(typeof(LedgerPage));
                 return;
             case "Reports":
-                // Reports opens the trial balance; P&L and Balance Sheet join
-                // this section in v1.1.
-                ContentFrame.Navigate(typeof(TrialBalancePage));
+                ContentFrame.Navigate(typeof(ReportsPage));
                 return;
             case "Flows":
                 ContentFrame.Navigate(typeof(FlowLauncherPage));

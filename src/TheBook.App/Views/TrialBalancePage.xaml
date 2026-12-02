@@ -36,6 +36,10 @@
                 Margin="8,0,0,0"
                 VerticalAlignment="Bottom"
                 Command="{Binding ExportCommand}" />
+            <HyperlinkButton
+                Content="All reports"
+                VerticalAlignment="Bottom"
+                Click="OnAllReportsClick" />
         </StackPanel>
 
         <StackPanel Grid.Row="2" Margin="0,0,0,8">

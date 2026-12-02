@@ -9,9 +9,8 @@ using TheBook_App.ViewModels;
 namespace TheBook_App.Views;
 
 /// <summary>
-/// The Reports rail destination: the trial balance over the account tree with
-/// opening / period / closing columns, group rollups, totals, and CSV/JSON
-/// export. P&amp;L and Balance Sheet join the Reports section later.
+/// The trial balance: opening / period / closing columns over the account tree,
+/// group rollups, totals, and CSV/JSON export. Reached from the Reports hub.
 /// </summary>
 public sealed partial class TrialBalancePage : Page
 {
@@ -49,4 +48,7 @@ public sealed partial class TrialBalancePage : Page
     private void OnTreeRowsChanged() =>
         DispatcherQueue.TryEnqueue(() =>
             BalanceTable.SetRows(_viewModel.Roots ?? []));
+
+    private void OnAllReportsClick(object sender, RoutedEventArgs args) =>
+        Frame?.Navigate(typeof(ReportsPage));
 }

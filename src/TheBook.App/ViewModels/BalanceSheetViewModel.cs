@@ -1,0 +1,238 @@
+using System.Globalization;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Microsoft.UI.Xaml;
+using TheBook.Contracts;
+using TheBook.Core;
+using TheBook.Data;
+using TheBook.Reports;
+using TheBook_App.Services;
+
+namespace TheBook_App.ViewModels;
+
+/// <summary>
+/// The balance sheet: assets, liabilities, and equity as of a chosen date, including
+/// display-only prior and current retained earnings, plus totals and a balance badge.
+/// </summary>
+public partial class BalanceSheetViewModel : ObservableObject
+{
+    private readonly ShellViewModel _shell;
+    private readonly ReportPreferencesStore _preferences;
+    private BalanceSheetReport _report = new([], new BalanceSheetTotals(0, 0, 0, true));
+    private HashSet<Guid> _expanded = [];
+    private bool _suppressReload;
+    private bool _ready;
+    private int _reloadGeneration;
+
+    public BalanceSheetViewModel(ShellViewModel shell, ReportPreferencesStore preferences)
+    {
+        _shell = shell;
+        _preferences = preferences;
+    }
+
+    /// <summary>Raised after the tree rows were rebuilt so the page can refresh its tree table.</summary>
+    public event Action? TreeRowsChanged;
+
+    /// <summary>The tree-table rows, or null until a report was loaded.</summary>
+    public IReadOnlyList<TreeTableRow>? Roots { get; private set; }
+
+    /// <summary>Row-to-account mapping used to persist expansion state.</summary>
+    public IReadOnlyDictionary<TreeTableRow, Guid> RowAccounts { get; private set; } =
+        new Dictionary<TreeTableRow, Guid>();
+
+    [ObservableProperty]
+    public partial DateTimeOffset AsOf { get; set; } = DateTimeOffset.Now;
+
+    [ObservableProperty]
+    public partial string AssetsTotalsText { get; set; } = "\u2014";
+
+    [ObservableProperty]
+    public partial string LiabilitiesTotalsText { get; set; } = "\u2014";
+
+    [ObservableProperty]
+    public partial string EquityTotalsText { get; set; } = "\u2014";
+
+    [ObservableProperty]
+    public partial string BalanceBadgeText { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial Visibility BalancedBadgeVisibility { get; set; } = Visibility.Collapsed;
+
+    [ObservableProperty]
+    public partial Visibility UnbalancedBadgeVisibility { get; set; } = Visibility.Collapsed;
+
+    [ObservableProperty]
+    public partial string ErrorText { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string StatusText { get; set; } = string.Empty;
+
+    public bool IsBalanced { get; private set; }
+
+    partial void OnAsOfChanged(DateTimeOffset value)
+    {
+        if (_suppressReload || !_ready)
+        {
+            return;
+        }
+
+        _ = ApplyAsOfAsync();
+    }
+
+    public async Task LoadAsync()
+    {
+        if (_shell.Session is null)
+        {
+            ErrorText = "Open a book to see its balance sheet.";
+            Roots = null;
+            TreeRowsChanged?.Invoke();
+            return;
+        }
+
+        var preferences = await _preferences.LoadAsync(_shell.Session.Path);
+        _expanded = [.. preferences.BalanceSheetExpandedAccounts];
+
+        _suppressReload = true;
+        try
+        {
+            var asOf = preferences.BalanceSheetAsOf ?? DateOnly.FromDateTime(DateTime.Now);
+            AsOf = new DateTimeOffset(asOf.Year, asOf.Month, asOf.Day, 0, 0, 0, TimeSpan.Zero);
+        }
+        finally
+        {
+            _suppressReload = false;
+        }
+
+        await ReloadAsync();
+        _ready = true;
+    }
+
+    private async Task ApplyAsOfAsync()
+    {
+        var session = _shell.Session;
+        if (session is null || !_ready)
+        {
+            return;
+        }
+
+        var asOf = DateOnly.FromDateTime(AsOf.Date);
+        await _preferences.UpdateAsync(
+            session.Path,
+            preferences => preferences with
+            {
+                BalanceSheetAsOf = asOf,
+            });
+        await ReloadAsync();
+    }
+
+    private async Task ReloadAsync()
+    {
+        var generation = ++_reloadGeneration;
+        var session = _shell.Session!;
+        ErrorText = string.Empty;
+
+        var asOf = DateOnly.FromDateTime(AsOf.Date);
+        BalanceSheetReport report;
+        try
+        {
+            report = await new BalanceSheetService().BuildAsync(session, asOf);
+        }
+        catch (Exception exception) when (exception is IOException or InvalidOperationException)
+        {
+            if (generation == _reloadGeneration)
+            {
+                ErrorText = "The balance sheet could not be built: " + exception.Message;
+            }
+
+            return;
+        }
+
+        if (generation != _reloadGeneration)
+        {
+            return;
+        }
+
+        _report = report;
+        var tree = FinancialStatementTreeBuilder.BuildBalanceSheet(
+            _report.Rows,
+            session.Settings,
+            _expanded,
+            CultureInfo.CurrentCulture);
+        Roots = tree.Roots;
+        RowAccounts = tree.AccountIds;
+
+        UpdateTotals(session.Settings);
+        StatusText = $"As of {asOf.ToString("yyyy-MM-dd", CultureInfo.CurrentCulture)} " +
+            $"\u00b7 {_report.Rows.Count} row{(_report.Rows.Count == 1 ? string.Empty : "s")}";
+        TreeRowsChanged?.Invoke();
+    }
+
+    private void UpdateTotals(BookSettings settings)
+    {
+        var totals = _report.Totals;
+        AssetsTotalsText = TotalText(totals.AssetsMinor, settings);
+        LiabilitiesTotalsText = TotalText(totals.LiabilitiesMinor, settings);
+        EquityTotalsText = TotalText(totals.EquityMinor, settings);
+
+        IsBalanced = totals.IsBalanced;
+        BalanceBadgeText = totals.IsBalanced ? "Balanced" : "Out of balance";
+        BalancedBadgeVisibility = totals.IsBalanced ? Visibility.Visible : Visibility.Collapsed;
+        UnbalancedBadgeVisibility = totals.IsBalanced ? Visibility.Collapsed : Visibility.Visible;
+        OnPropertyChanged(nameof(IsBalanced));
+    }
+
+    private static string TotalText(long amount, BookSettings settings) =>
+        amount == 0 ? "\u2014" : ReportFormatting.Amount(amount, settings);
+
+    /// <summary>
+    /// The tree table invokes this when the user expands or collapses a section
+    /// or group row; the new state is persisted per book.
+    /// </summary>
+    [RelayCommand]
+    private void ToggleGroup(TreeTableRow? row)
+    {
+        if (row is null || !RowAccounts.TryGetValue(row, out var accountId))
+        {
+            return;
+        }
+
+        if (!_expanded.Remove(accountId))
+        {
+            _ = _expanded.Add(accountId);
+        }
+
+        var session = _shell.Session;
+        if (session is not null)
+        {
+            _ = _preferences.UpdateAsync(
+                session.Path,
+                preferences => preferences with
+                {
+                    BalanceSheetExpandedAccounts = [.. _expanded],
+                });
+        }
+    }
+
+    /// <summary>Exports the report as CSV through the shared file picker.</summary>
+    [RelayCommand]
+    private async Task ExportCsvAsync()
+    {
+        var session = _shell.Session;
+        if (session is null)
+        {
+            return;
+        }
+
+        var asOf = DateOnly.FromDateTime(AsOf.Date);
+        var context = new ReportRenderContext(session.Settings.Name, session.Settings);
+        var suggested = $"balance-sheet-{asOf.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}";
+        await ReportExport.ExportAsync(
+            suggested,
+            [
+                new ReportExportFormat(
+                    "CSV files",
+                    ".csv",
+                    new CsvBalanceSheetRenderer().Render(_report, context)),
+            ]);
+    }
+}

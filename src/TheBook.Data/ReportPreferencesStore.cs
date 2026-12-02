@@ -37,6 +37,21 @@ public sealed record ReportPreferences
 
     /// <summary>Chart-of-accounts groups left expanded on the trial balance.</summary>
     public IReadOnlyList<Guid> TrialBalanceExpandedAccounts { get; init; } = [];
+
+    public int ProfitAndLossPreset { get; init; } = (int)Core.DatePreset.ThisFiscalYear;
+
+    public DateOnly? ProfitAndLossCustomStart { get; init; }
+
+    public DateOnly? ProfitAndLossCustomEnd { get; init; }
+
+    /// <summary>Chart-of-accounts groups left expanded on the profit and loss.</summary>
+    public IReadOnlyList<Guid> ProfitAndLossExpandedAccounts { get; init; } = [];
+
+    /// <summary>The balance sheet's as-of date; null means today.</summary>
+    public DateOnly? BalanceSheetAsOf { get; init; }
+
+    /// <summary>Balance-sheet sections and groups left expanded.</summary>
+    public IReadOnlyList<Guid> BalanceSheetExpandedAccounts { get; init; } = [];
 }
 
 /// <summary>

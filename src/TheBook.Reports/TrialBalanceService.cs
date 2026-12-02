@@ -1,5 +1,4 @@
 using System.Globalization;
-using Dapper;
 using TheBook.Core;
 using TheBook.Data;
 
@@ -92,32 +91,40 @@ public sealed class TrialBalanceService
         DateOnly end,
         CancellationToken ct)
     {
-        var rows = await session.Connection.QueryAsync<BalanceRow>(
-            new CommandDefinition(
-                """
-                SELECT
-                    l.account_id AS AccountId,
-                    COALESCE(SUM(CASE WHEN v.date < @start THEN l.amount_minor ELSE 0 END), 0) AS Opening,
-                    COALESCE(SUM(CASE WHEN v.date >= @start AND v.date <= @end
-                                      AND l.amount_minor < 0 THEN -l.amount_minor ELSE 0 END), 0) AS Debit,
-                    COALESCE(SUM(CASE WHEN v.date >= @start AND v.date <= @end
-                                      AND l.amount_minor > 0 THEN l.amount_minor ELSE 0 END), 0) AS Credit
-                FROM voucher_lines l
-                JOIN vouchers v ON v.id = l.voucher_id
-                GROUP BY l.account_id;
-                """,
-                new { start = Date(start), end = Date(end) },
-                cancellationToken: ct));
+        await using var command = session.Connection.CreateCommand();
+        command.CommandText =
+            """
+            SELECT
+                l.account_id,
+                CAST(COALESCE(SUM(CASE WHEN v.date < @start THEN l.amount_minor ELSE 0 END), 0) AS INTEGER),
+                CAST(COALESCE(SUM(CASE WHEN v.date >= @start AND v.date <= @end
+                                  AND l.amount_minor < 0 THEN -l.amount_minor ELSE 0 END), 0) AS INTEGER),
+                CAST(COALESCE(SUM(CASE WHEN v.date >= @start AND v.date <= @end
+                                  AND l.amount_minor > 0 THEN l.amount_minor ELSE 0 END), 0) AS INTEGER)
+            FROM voucher_lines l
+            JOIN vouchers v ON v.id = l.voucher_id
+            GROUP BY l.account_id;
+            """;
+        command.Parameters.AddWithValue("@start", Date(start));
+        command.Parameters.AddWithValue("@end", Date(end));
 
-        return rows.ToDictionary(
-            row => Guid.ParseExact(row.AccountId, "N"),
-            row => new AccountBalance(row.Opening, row.Debit, row.Credit));
+        // Read explicitly rather than through Dapper: SQLite reports untyped aggregate
+        // columns as BLOBs when the GROUP BY produces no rows, which an empty ledger does.
+        await using var reader = await command.ExecuteReaderAsync(ct);
+        var balances = new Dictionary<Guid, AccountBalance>();
+        while (await reader.ReadAsync(ct))
+        {
+            balances[Guid.ParseExact(reader.GetString(0), "N")] = new AccountBalance(
+                reader.GetInt64(1),
+                reader.GetInt64(2),
+                reader.GetInt64(3));
+        }
+
+        return balances;
     }
 
     private static string Date(DateOnly date) =>
         date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-
-    private sealed record BalanceRow(string AccountId, long Opening, long Debit, long Credit);
 
     private readonly record struct AccountBalance(long Opening, long Debit, long Credit)
     {

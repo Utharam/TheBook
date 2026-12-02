@@ -1,0 +1,101 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<Page
+    x:Class="TheBook_App.Views.BalanceSheetPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:TheBook_App.Controls"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="d">
+
+    <Grid Background="{ThemeResource TheBook.PaperBrush}" Padding="{StaticResource TheBook.PagePadding}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <TextBlock
+            Text="Reports &#8212; Balance sheet"
+            Style="{StaticResource TheBook.PageTitleTextBlockStyle}" />
+
+        <StackPanel
+            Grid.Row="1"
+            Orientation="Horizontal"
+            Spacing="8"
+            Margin="0,12,0,8">
+            <DatePicker
+                Header="As of"
+                MinWidth="180"
+                Date="{Binding AsOf, Mode=TwoWay}" />
+            <Button
+                Content="Export CSV..."
+                Margin="8,0,0,0"
+                VerticalAlignment="Bottom"
+                Command="{Binding ExportCsvCommand}" />
+            <HyperlinkButton
+                Content="All reports"
+                VerticalAlignment="Bottom"
+                Click="OnAllReportsClick" />
+        </StackPanel>
+
+        <StackPanel Grid.Row="2" Margin="0,0,0,8">
+            <TextBlock
+                Text="{Binding ErrorText}"
+                TextWrapping="Wrap"
+                Foreground="{ThemeResource TheBook.DangerBrush}" />
+            <TextBlock
+                Text="{Binding StatusText}"
+                TextWrapping="Wrap"
+                Style="{StaticResource TheBook.HintTextBlockStyle}" />
+        </StackPanel>
+
+        <controls:TreeTable
+            x:Name="BalanceTable"
+            Grid.Row="3" />
+
+        <!-- Totals and the balance badge sit under the table so sections and
+             account rows keep their tree-table alignment. -->
+        <StackPanel
+            Grid.Row="4"
+            Orientation="Horizontal"
+            Spacing="16"
+            Margin="0,10,0,0">
+            <TextBlock Text="Totals" FontWeight="SemiBold" VerticalAlignment="Center" />
+            <TextBlock VerticalAlignment="Center">
+                <Run Text="Assets: " FontWeight="SemiBold" />
+                <Run Text="{Binding AssetsTotalsText, Mode=OneWay}" />
+            </TextBlock>
+            <TextBlock VerticalAlignment="Center">
+                <Run Text="Liabilities: " FontWeight="SemiBold" />
+                <Run Text="{Binding LiabilitiesTotalsText, Mode=OneWay}" />
+            </TextBlock>
+            <TextBlock VerticalAlignment="Center">
+                <Run Text="Equity: " FontWeight="SemiBold" />
+                <Run Text="{Binding EquityTotalsText, Mode=OneWay}" />
+            </TextBlock>
+            <Border
+                Background="{ThemeResource TheBook.SuccessBrush}"
+                CornerRadius="4"
+                Padding="10,3,10,3"
+                Visibility="{Binding BalancedBadgeVisibility}">
+                <TextBlock
+                    Text="{Binding BalanceBadgeText}"
+                    Foreground="{ThemeResource TheBook.AccentForegroundBrush}"
+                    FontWeight="SemiBold" />
+            </Border>
+            <Border
+                Background="{ThemeResource TheBook.DangerBrush}"
+                CornerRadius="4"
+                Padding="10,3,10,3"
+                Visibility="{Binding UnbalancedBadgeVisibility}">
+                <TextBlock
+                    Text="{Binding BalanceBadgeText}"
+                    Foreground="{ThemeResource TheBook.AccentForegroundBrush}"
+                    FontWeight="SemiBold" />
+            </Border>
+        </StackPanel>
+    </Grid>
+</Page>

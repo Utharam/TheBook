@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<Page
+    x:Class="TheBook_App.Views.ReportsPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="d">
+
+    <Grid Background="{ThemeResource TheBook.PaperBrush}" Padding="{StaticResource TheBook.PagePadding}">
+        <StackPanel
+            MaxWidth="720"
+            HorizontalAlignment="Left"
+            VerticalAlignment="Top">
+
+            <TextBlock
+                Text="Reports"
+                Style="{StaticResource TheBook.PageTitleTextBlockStyle}" />
+            <TextBlock
+                Text="Choose a report for the open book."
+                Margin="0,4,0,0"
+                Style="{StaticResource TheBook.HintTextBlockStyle}" />
+
+            <!-- A plain link list keeps this a navigation hub, not a dashboard. -->
+            <StackPanel Margin="0,24,0,0" Spacing="20">
+                <StackPanel Spacing="2">
+                    <HyperlinkButton
+                        Content="Trial balance"
+                        HorizontalAlignment="Left"
+                        Padding="0"
+                        FontSize="16"
+                        FontWeight="SemiBold"
+                        Foreground="{ThemeResource TheBook.AccentInkBrush}"
+                        Click="OnTrialBalanceClick" />
+                    <TextBlock
+                        Text="Opening, period, and closing balances for every account."
+                        Style="{StaticResource TheBook.HintTextBlockStyle}" />
+                </StackPanel>
+
+                <StackPanel Spacing="2">
+                    <HyperlinkButton
+                        Content="Profit &amp; loss"
+                        HorizontalAlignment="Left"
+                        Padding="0"
+                        FontSize="16"
+                        FontWeight="SemiBold"
+                        Foreground="{ThemeResource TheBook.AccentInkBrush}"
+                        Click="OnProfitAndLossClick" />
+                    <TextBlock
+                        Text="Revenue, expenses, and net profit for a date range."
+                        Style="{StaticResource TheBook.HintTextBlockStyle}" />
+                </StackPanel>
+
+                <StackPanel Spacing="2">
+                    <HyperlinkButton
+                        Content="Balance sheet"
+                        HorizontalAlignment="Left"
+                        Padding="0"
+                        FontSize="16"
+                        FontWeight="SemiBold"
+                        Foreground="{ThemeResource TheBook.AccentInkBrush}"
+                        Click="OnBalanceSheetClick" />
+                    <TextBlock
+                        Text="Assets, liabilities, and equity as of a date, including retained earnings."
+                        Style="{StaticResource TheBook.HintTextBlockStyle}" />
+                </StackPanel>
+            </StackPanel>
+        </StackPanel>
+    </Grid>
+</Page>
