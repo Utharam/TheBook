@@ -42,6 +42,9 @@ public partial class ProfitAndLossViewModel : ReportViewModelBase
     [ObservableProperty]
     public partial string NetProfitTotalsText { get; set; } = "\u2014";
 
+    [ObservableProperty]
+    public partial bool IsExportEnabled { get; set; }
+
     protected override int SectionPreset(ReportPreferences preferences) => preferences.ProfitAndLossPreset;
 
     protected override DateOnly? SectionCustomStart(ReportPreferences preferences) =>
@@ -98,6 +101,7 @@ public partial class ProfitAndLossViewModel : ReportViewModelBase
         var generation = BeginReload();
         var session = _shell.Session!;
         ErrorText = string.Empty;
+        IsExportEnabled = false;
 
         var (start, end) = ResolveWindow();
         ProfitAndLossReport report;
@@ -133,6 +137,7 @@ public partial class ProfitAndLossViewModel : ReportViewModelBase
         StatusText = $"{_report.Rows.Count} row{(_report.Rows.Count == 1 ? string.Empty : "s")} " +
             $"{start.ToString("yyyy-MM-dd", CultureInfo.CurrentCulture)} to " +
             $"{end.ToString("yyyy-MM-dd", CultureInfo.CurrentCulture)}";
+        IsExportEnabled = IsLatestReload(generation);
         TreeRowsChanged?.Invoke();
     }
 
@@ -184,6 +189,11 @@ public partial class ProfitAndLossViewModel : ReportViewModelBase
     [RelayCommand]
     private async Task ExportCsvAsync()
     {
+        if (!IsExportEnabled)
+        {
+            return;
+        }
+
         var session = _shell.Session;
         if (session is null)
         {
@@ -214,6 +224,11 @@ public partial class ProfitAndLossViewModel : ReportViewModelBase
     [RelayCommand]
     private async Task ExportExcelAsync()
     {
+        if (!IsExportEnabled)
+        {
+            return;
+        }
+
         var session = _shell.Session;
         if (session is null)
         {
@@ -239,6 +254,11 @@ public partial class ProfitAndLossViewModel : ReportViewModelBase
     [RelayCommand]
     private async Task ExportPdfAsync()
     {
+        if (!IsExportEnabled)
+        {
+            return;
+        }
+
         var session = _shell.Session;
         if (session is null)
         {

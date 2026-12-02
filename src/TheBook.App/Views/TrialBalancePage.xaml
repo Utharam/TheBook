@@ -34,12 +34,14 @@
             <Button
                 Content="Export..."
                 Margin="8,0,0,0"
-                VerticalAlignment="Bottom">
+                VerticalAlignment="Bottom"
+                IsEnabled="{Binding IsExportEnabled}">
                 <Button.Flyout>
                     <MenuFlyout>
                         <MenuFlyoutItem Text="CSV" Command="{Binding ExportCsvCommand}" />
                         <MenuFlyoutItem Text="Excel (.xlsx)" Command="{Binding ExportExcelCommand}" />
                         <MenuFlyoutItem Text="PDF (.pdf)" Command="{Binding ExportPdfCommand}" />
+                        <MenuFlyoutItem Text="JSON" Command="{Binding ExportJsonCommand}" />
                     </MenuFlyout>
                 </Button.Flyout>
             </Button>

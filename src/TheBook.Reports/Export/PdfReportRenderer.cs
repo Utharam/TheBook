@@ -50,6 +50,15 @@ public sealed class PdfReportRenderer : IReportFileRenderer<ReportDocument>
         kicker.Format.Font.Color = jade;
         kicker.Format.SpaceAfter = Unit.FromMillimeter(1);
 
+        if (!string.IsNullOrWhiteSpace(document.BookName))
+        {
+            var bookName = section.AddParagraph(document.BookName);
+            bookName.Format.Font.Name = headingFont;
+            bookName.Format.Font.Size = 12;
+            bookName.Format.Font.Color = secondary;
+            bookName.Format.SpaceAfter = Unit.FromMillimeter(1);
+        }
+
         var title = section.AddParagraph(document.Title);
         title.Format.Font.Name = headingFont;
         title.Format.Font.Size = 16;
@@ -154,7 +163,7 @@ public sealed class PdfReportRenderer : IReportFileRenderer<ReportDocument>
                     {
                         para.Format.Font.Bold = true;
                     }
-                    if (row.Level > 0 && i == 0)
+                    if (row.Level > 0 && i == document.IndentColumn)
                     {
                         // indent account/code column
                         para.Format.LeftIndent = Unit.FromMillimeter(3 * row.Level);

@@ -62,6 +62,9 @@ public partial class TrialBalanceViewModel : ReportViewModelBase
     [ObservableProperty]
     public partial Visibility UnbalancedBadgeVisibility { get; set; } = Visibility.Collapsed;
 
+    [ObservableProperty]
+    public partial bool IsExportEnabled { get; set; }
+
     partial void OnBalanceBadgeTextChanged(string value) =>
         OnPropertyChanged(nameof(IsBalanced));
 
@@ -121,6 +124,7 @@ public partial class TrialBalanceViewModel : ReportViewModelBase
         var generation = BeginReload();
         var session = _shell.Session!;
         ErrorText = string.Empty;
+        IsExportEnabled = false;
 
         var (start, end) = ResolveWindow();
         TrialBalanceReport report;
@@ -156,6 +160,7 @@ public partial class TrialBalanceViewModel : ReportViewModelBase
         StatusText = $"{_report.Rows.Count} row{(_report.Rows.Count == 1 ? string.Empty : "s")} " +
             $"{start.ToString("yyyy-MM-dd", CultureInfo.CurrentCulture)} to " +
             $"{end.ToString("yyyy-MM-dd", CultureInfo.CurrentCulture)}";
+        IsExportEnabled = IsLatestReload(generation);
         TreeRowsChanged?.Invoke();
     }
 
@@ -211,6 +216,11 @@ public partial class TrialBalanceViewModel : ReportViewModelBase
     [RelayCommand]
     private async Task ExportCsvAsync()
     {
+        if (!IsExportEnabled)
+        {
+            return;
+        }
+
         var session = _shell.Session;
         if (session is null)
         {
@@ -242,6 +252,11 @@ public partial class TrialBalanceViewModel : ReportViewModelBase
     [RelayCommand]
     private async Task ExportExcelAsync()
     {
+        if (!IsExportEnabled)
+        {
+            return;
+        }
+
         var session = _shell.Session;
         if (session is null)
         {
@@ -268,6 +283,11 @@ public partial class TrialBalanceViewModel : ReportViewModelBase
     [RelayCommand]
     private async Task ExportPdfAsync()
     {
+        if (!IsExportEnabled)
+        {
+            return;
+        }
+
         var session = _shell.Session;
         if (session is null)
         {
@@ -283,6 +303,42 @@ public partial class TrialBalanceViewModel : ReportViewModelBase
             var suggested = $"trial-balance-{start.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}" +
                 $"-to-{end.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}";
             await ReportExport.ExportBytesAsync(suggested, ".pdf", "PDF files", bytes);
+        }
+        catch (Exception exception)
+        {
+            ErrorText = "The trial balance could not be exported: " + exception.Message;
+        }
+    }
+
+    /// <summary>Exports the report as JSON.</summary>
+    [RelayCommand]
+    private async Task ExportJsonAsync()
+    {
+        if (!IsExportEnabled)
+        {
+            return;
+        }
+
+        var session = _shell.Session;
+        if (session is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var (start, end) = ResolveWindow();
+            var context = new ReportRenderContext(session.Settings.Name, session.Settings, PeriodText(start, end));
+            var suggested = $"trial-balance-{start.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}" +
+                $"-to-{end.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}";
+            await ReportExport.ExportAsync(
+                suggested,
+                [
+                    new ReportExportFormat(
+                        "JSON files",
+                        ".json",
+                        new JsonTrialBalanceRenderer().Render(_report, context)),
+                ]);
         }
         catch (Exception exception)
         {

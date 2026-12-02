@@ -19,30 +19,31 @@ public static class ReportDocumentBuilder
         var decimals = settings.DecimalPlaces;
         var currency = settings.Currency;
 
-        var openingFormat = $"#,##0.{new string('0', decimals)}\" Dr\";#,##0.{new string('0', decimals)}\" Cr\"";
+        var openingFormat = DrCrFormat(decimals);
+        var amountFormat = AmountFormat(decimals);
 
         var columns = new[]
         {
             new ReportColumn("Account", ReportCellAlignment.Left, 3.0),
             new ReportColumn("Opening", ReportCellAlignment.Right, 1.5, openingFormat),
-            new ReportColumn("Debit", ReportCellAlignment.Right, 1.2),
-            new ReportColumn("Credit", ReportCellAlignment.Right, 1.2),
+            new ReportColumn("Debit", ReportCellAlignment.Right, 1.2, amountFormat),
+            new ReportColumn("Credit", ReportCellAlignment.Right, 1.2, amountFormat),
             new ReportColumn("Closing", ReportCellAlignment.Right, 1.5, openingFormat),
         };
 
         var rows = new List<ReportRow>();
         foreach (var row in report.Rows)
         {
-            var (openingText, openingNumber) = Balance(row.OpeningMinor, decimals, currency, culture);
-            var (closingText, closingNumber) = Balance(row.ClosingMinor, decimals, currency, culture);
+            var (openingText, openingSigned) = Balance(row.OpeningMinor, decimals, currency, culture);
+            var (closingText, closingSigned) = Balance(row.ClosingMinor, decimals, currency, culture);
 
             rows.Add(new ReportRow(
                 [
                     new ReportCell(Label(row.Code, row.Name)),
-                    new ReportCell(openingText, openingNumber),
-                    new ReportCell(Magnitude(row.DebitMinor, decimals, currency, culture), MagnitudeNumber(row.DebitMinor, decimals, currency)),
-                    new ReportCell(Magnitude(row.CreditMinor, decimals, currency, culture), MagnitudeNumber(row.CreditMinor, decimals, currency)),
-                    new ReportCell(closingText, closingNumber),
+                    new ReportCell(openingText, row.OpeningMinor == 0 ? null : -openingSigned),
+                    new ReportCell(Magnitude(row.DebitMinor, decimals, currency, culture), row.DebitMinor == 0 ? null : MagnitudeNumber(row.DebitMinor, decimals, currency)),
+                    new ReportCell(Magnitude(row.CreditMinor, decimals, currency, culture), row.CreditMinor == 0 ? null : MagnitudeNumber(row.CreditMinor, decimals, currency)),
+                    new ReportCell(closingText, row.ClosingMinor == 0 ? null : -closingSigned),
                 ],
                 Level: row.Level,
                 IsGroup: row.IsGroup));
@@ -62,7 +63,9 @@ public static class ReportDocumentBuilder
             columns,
             rows,
             totals,
-            $"Amounts in {currency}");
+            $"Amounts in {currency}",
+            context.BookName,
+            0);
     }
 
     public static ReportDocument ForProfitAndLoss(ProfitAndLossReport report, ReportRenderContext context)
@@ -75,11 +78,13 @@ public static class ReportDocumentBuilder
         var decimals = settings.DecimalPlaces;
         var currency = settings.Currency;
 
+        var amountFormat = AmountFormat(decimals);
+
         var columns = new[]
         {
             new ReportColumn("Code", ReportCellAlignment.Left, 1.0),
             new ReportColumn("Account", ReportCellAlignment.Left, 3.5),
-            new ReportColumn("Amount", ReportCellAlignment.Right, 1.5),
+            new ReportColumn("Amount", ReportCellAlignment.Right, 1.5, amountFormat),
         };
 
         var rows = new List<ReportRow>();
@@ -102,7 +107,7 @@ public static class ReportDocumentBuilder
                 [
                     new ReportCell(row.Code ?? string.Empty),
                     new ReportCell(row.Name ?? string.Empty),
-                    new ReportCell(Amount(row.AmountMinor, decimals, currency, culture), AmountNumber(row.AmountMinor, decimals, currency)),
+                    new ReportCell(Amount(row.AmountMinor, decimals, currency, culture), row.AmountMinor == 0 ? null : AmountNumber(row.AmountMinor, decimals, currency)),
                 ],
                 Level: row.Level,
                 IsGroup: row.IsGroup));
@@ -122,7 +127,9 @@ public static class ReportDocumentBuilder
             columns,
             rows,
             totals,
-            $"Amounts in {currency}");
+            $"Amounts in {currency}",
+            context.BookName,
+            1);
     }
 
     public static ReportDocument ForBalanceSheet(BalanceSheetReport report, ReportRenderContext context)
@@ -135,11 +142,13 @@ public static class ReportDocumentBuilder
         var decimals = settings.DecimalPlaces;
         var currency = settings.Currency;
 
+        var amountFormat = AmountFormat(decimals);
+
         var columns = new[]
         {
             new ReportColumn("Code", ReportCellAlignment.Left, 1.0),
             new ReportColumn("Account", ReportCellAlignment.Left, 3.5),
-            new ReportColumn("Amount", ReportCellAlignment.Right, 1.5),
+            new ReportColumn("Amount", ReportCellAlignment.Right, 1.5, amountFormat),
         };
 
         var rows = new List<ReportRow>();
@@ -150,7 +159,7 @@ public static class ReportDocumentBuilder
                 [
                     new ReportCell(row.Code ?? string.Empty),
                     new ReportCell(row.Name ?? string.Empty),
-                    new ReportCell(Amount(row.AmountMinor, decimals, currency, culture), AmountNumber(row.AmountMinor, decimals, currency)),
+                    new ReportCell(Amount(row.AmountMinor, decimals, currency, culture), row.AmountMinor == 0 ? null : AmountNumber(row.AmountMinor, decimals, currency)),
                 ],
                 Level: row.Level,
                 IsGroup: row.IsGroup && !isSection,
@@ -176,7 +185,9 @@ public static class ReportDocumentBuilder
             columns,
             rows,
             totals,
-            $"Amounts in {currency}");
+            $"Amounts in {currency}",
+            context.BookName,
+            1);
     }
 
     private static ReportRow SectionRow(string label) =>
@@ -213,6 +224,16 @@ public static class ReportDocumentBuilder
 
     private static decimal MagnitudeNumber(long minor, int decimals, string currency) =>
         new Money(minor, decimals, currency).ToMajor();
+
+    private static string AmountFormat(int decimals) =>
+        decimals == 0
+            ? "#,##0;[Red](#,##0)"
+            : $"#,##0.{new string('0', decimals)};[Red](#,##0.{new string('0', decimals)})";
+
+    private static string DrCrFormat(int decimals) =>
+        decimals == 0
+            ? "#,##0\" Dr\";#,##0\" Cr\""
+            : $"#,##0.{new string('0', decimals)}\" Dr\";#,##0.{new string('0', decimals)}\" Cr\"";
 
     private static (string Text, decimal Number) Balance(long signed, int decimals, string currency, CultureInfo culture)
     {

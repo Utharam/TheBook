@@ -33,4 +33,6 @@ public sealed record ReportDocument(
     IReadOnlyList<ReportColumn> Columns,
     IReadOnlyList<ReportRow> Rows,
     IReadOnlyList<ReportTotalLine> Totals,
-    string? Note = null);
+    string? Note = null,
+    string? BookName = null,
+    int IndentColumn = 0);

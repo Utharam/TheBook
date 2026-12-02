@@ -65,6 +65,9 @@ public partial class BalanceSheetViewModel : ObservableObject
     public partial string ErrorText { get; set; } = string.Empty;
 
     [ObservableProperty]
+    public partial bool IsExportEnabled { get; set; }
+
+    [ObservableProperty]
     public partial string StatusText { get; set; } = string.Empty;
 
     public bool IsBalanced { get; private set; }
@@ -130,6 +133,7 @@ public partial class BalanceSheetViewModel : ObservableObject
         var generation = ++_reloadGeneration;
         var session = _shell.Session!;
         ErrorText = string.Empty;
+        IsExportEnabled = false;
 
         var asOf = DateOnly.FromDateTime(AsOf.Date);
         BalanceSheetReport report;
@@ -164,6 +168,7 @@ public partial class BalanceSheetViewModel : ObservableObject
         UpdateTotals(session.Settings);
         StatusText = $"As of {asOf.ToString("yyyy-MM-dd", CultureInfo.CurrentCulture)} " +
             $"\u00b7 {_report.Rows.Count} row{(_report.Rows.Count == 1 ? string.Empty : "s")}";
+        IsExportEnabled = generation == _reloadGeneration;
         TreeRowsChanged?.Invoke();
     }
 
@@ -217,6 +222,11 @@ public partial class BalanceSheetViewModel : ObservableObject
     [RelayCommand]
     private async Task ExportCsvAsync()
     {
+        if (!IsExportEnabled)
+        {
+            return;
+        }
+
         var session = _shell.Session;
         if (session is null)
         {
@@ -246,6 +256,11 @@ public partial class BalanceSheetViewModel : ObservableObject
     [RelayCommand]
     private async Task ExportExcelAsync()
     {
+        if (!IsExportEnabled)
+        {
+            return;
+        }
+
         var session = _shell.Session;
         if (session is null)
         {
@@ -270,6 +285,11 @@ public partial class BalanceSheetViewModel : ObservableObject
     [RelayCommand]
     private async Task ExportPdfAsync()
     {
+        if (!IsExportEnabled)
+        {
+            return;
+        }
+
         var session = _shell.Session;
         if (session is null)
         {

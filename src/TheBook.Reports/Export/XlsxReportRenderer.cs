@@ -14,13 +14,6 @@ public sealed class XlsxReportRenderer : IReportFileRenderer<ReportDocument>
     {
         ArgumentNullException.ThrowIfNull(document);
 
-        var decimals = InferDecimals(document);
-        // We don't have settings here; default amount format with 2 decimals if unknown.
-        // But document numbers already scaled; format string derived from document? 
-        // Use a default 2-decimal format; tests for number format check TB column format.
-        // Better: derive decimals from NumberFormat of columns if present.
-        var defaultFormat = "#,##0." + new string('0', decimals) + ";[Red](#,##0." + new string('0', decimals) + ")";
-
         using var workbook = new XLWorkbook();
         var worksheetName = document.Title.Length <= 31 ? document.Title : document.Title.Substring(0, 31);
         var ws = workbook.Worksheets.Add(worksheetName);
@@ -39,7 +32,9 @@ public sealed class XlsxReportRenderer : IReportFileRenderer<ReportDocument>
         ws.Cell(1, 1).Style.Font.FontColor = jade;
         ws.Cell(1, 1).Style.Font.FontSize = 9;
 
-        ws.Cell(2, 1).Value = string.Empty;
+        ws.Cell(2, 1).Value = document.BookName ?? string.Empty;
+        ws.Cell(2, 1).Style.Font.FontColor = secondary;
+        ws.Cell(2, 1).Style.Font.FontSize = 10;
 
         ws.Cell(3, 1).Value = document.Title;
         ws.Cell(3, 1).Style.Font.Bold = true;
@@ -106,12 +101,12 @@ public sealed class XlsxReportRenderer : IReportFileRenderer<ReportDocument>
                     var reportCell = row.Cells[i];
                     if (reportCell.Number.HasValue)
                     {
-                        cell.Value = (double)reportCell.Number.Value;
+                        cell.Value = reportCell.Number.Value;
                         cell.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Right;
                         var format = document.Columns[i].NumberFormat;
                         if (string.IsNullOrWhiteSpace(format))
                         {
-                            format = defaultFormat;
+                            format = "General";
                         }
                         cell.Style.NumberFormat.Format = format;
                     }
@@ -126,8 +121,7 @@ public sealed class XlsxReportRenderer : IReportFileRenderer<ReportDocument>
                     }
 
                     // indentation via alignment indent on account column
-                    var accountColIndex = document.Title == "Trial Balance" ? 0 : 1;
-                    if (i == accountColIndex && row.Level > 0)
+                    if (i == document.IndentColumn && row.Level > 0)
                     {
                         cell.Style.Alignment.Indent = row.Level;
                     }
@@ -143,9 +137,7 @@ public sealed class XlsxReportRenderer : IReportFileRenderer<ReportDocument>
         r++;
         var firstTotal = true;
         var amountColIndex = colCount; // last column
-        var labelColIndex = document.Title == "Trial Balance" ? 0 : 1;
-        // For TB, label in first column; for others, label in second? Use first non-amount? We'll put label in column 1 for TB, column 2 for others? 
-        // Simpler: label in first column always.
+        // Label in first column always.
         foreach (var total in document.Totals)
         {
             var labelCell = ws.Cell(r, 1);
@@ -212,34 +204,19 @@ public sealed class XlsxReportRenderer : IReportFileRenderer<ReportDocument>
             ws.PageSetup.PageOrientation = XLPageOrientation.Portrait;
         }
         ws.PageSetup.FitToPages(1, 0);
-        ws.PageSetup.Header.Left.AddText("The Book");
+        var headerText = string.IsNullOrWhiteSpace(document.BookName) ? "The Book" : document.BookName!;
+        ws.PageSetup.Header.Left.AddText(headerText);
         ws.PageSetup.Footer.Center.AddText("Page &P of &N");
+
+        var usedRange = ws.RangeUsed();
+        if (usedRange is not null)
+        {
+            ws.PageSetup.PrintAreas.Add(usedRange.RangeAddress.ToString());
+        }
 
         using var stream = new MemoryStream();
         workbook.SaveAs(stream);
         return stream.ToArray();
     }
 
-    private static int InferDecimals(ReportDocument document)
-    {
-        // Try to infer from a column NumberFormat like #,##0.00
-        foreach (var col in document.Columns)
-        {
-            if (!string.IsNullOrWhiteSpace(col.NumberFormat))
-            {
-                var fmt = col.NumberFormat!;
-                var idx = fmt.IndexOf('.');
-                if (idx >= 0)
-                {
-                    var count = 0;
-                    for (var i = idx + 1; i < fmt.Length && (fmt[i] == '0' || fmt[i] == '#'); i++)
-                    {
-                        count++;
-                    }
-                    if (count > 0) return count;
-                }
-            }
-        }
-        return 2;
-    }
 }
