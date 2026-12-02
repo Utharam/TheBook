@@ -96,7 +96,9 @@ public sealed class AppSettingsStore
                 stream,
                 SerializerOptions,
                 cancellationToken);
-            return settings ?? new AppSettings(null, []);
+            return settings is null
+                ? new AppSettings(null, [])
+                : settings with { RecentBooks = settings.RecentBooks ?? [] };
         }
         catch (JsonException)
         {
@@ -114,7 +116,31 @@ public sealed class AppSettingsStore
             Directory.CreateDirectory(directory);
         }
 
-        await using var stream = File.Create(_filePath);
-        await JsonSerializer.SerializeAsync(stream, settings, SerializerOptions, cancellationToken);
+        var temp = _filePath + ".tmp-" + Guid.NewGuid().ToString("N");
+        try
+        {
+            await using (var stream = File.Create(temp))
+            {
+                await JsonSerializer.SerializeAsync(stream, settings, SerializerOptions, cancellationToken);
+            }
+
+            File.Move(temp, _filePath, overwrite: true);
+        }
+        catch
+        {
+            try
+            {
+                if (File.Exists(temp))
+                {
+                    File.Delete(temp);
+                }
+            }
+            catch (IOException)
+            {
+                // The original settings file is still intact.
+            }
+
+            throw;
+        }
     }
 }

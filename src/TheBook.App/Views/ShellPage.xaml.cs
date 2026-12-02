@@ -185,7 +185,7 @@ public sealed partial class ShellPage : Page
         };
     }
 
-    private void OnThemeToggleClick(object sender, RoutedEventArgs args)
+    private async void OnThemeToggleClick(object sender, RoutedEventArgs args)
     {
         var next = _theme.Current switch
         {
@@ -198,7 +198,22 @@ public sealed partial class ShellPage : Page
 
         // The header toggle follows the same persistence as the Settings page.
         var settings = AppHost.Services.GetRequiredService<AppSettingsStore>();
-        _ = settings.MutateAsync(current => current with { Theme = ThemeService.ToName(next) });
+        try
+        {
+            await settings.MutateAsync(current => current with { Theme = ThemeService.ToName(next) });
+        }
+        catch (Exception exception)
+        {
+            var dialog = new ContentDialog
+            {
+                XamlRoot = XamlRoot,
+                Title = "Theme not saved",
+                Content = exception.Message,
+                CloseButtonText = "OK",
+                DefaultButton = ContentDialogButton.Close,
+            };
+            await dialog.ShowAsync();
+        }
     }
 
     private async void OnCommandPaletteAccelerator(

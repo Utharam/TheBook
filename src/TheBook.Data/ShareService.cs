@@ -35,16 +35,34 @@ public static class ShareService
             Directory.CreateDirectory(directory);
         }
 
-        if (File.Exists(destination))
+        var temp = destination + ".tmp-" + Guid.NewGuid().ToString("N");
+        try
         {
-            File.Delete(destination);
+            File.Copy(source, temp);
+            cancellationToken.ThrowIfCancellationRequested();
+            File.Move(temp, destination, overwrite: true);
+        }
+        catch
+        {
+            TryDelete(temp);
+            throw;
         }
 
-        File.Copy(source, destination);
-
-        // The cancellation token is honored by the contract; the copy itself is
-        // a single atomic-enough file operation that is not worth splitting.
-        cancellationToken.ThrowIfCancellationRequested();
         return Task.CompletedTask;
+    }
+
+    private static void TryDelete(string path)
+    {
+        try
+        {
+            if (File.Exists(path))
+            {
+                File.Delete(path);
+            }
+        }
+        catch (IOException)
+        {
+            // A held or disappearing file is not worth masking the copy failure.
+        }
     }
 }

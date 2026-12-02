@@ -48,7 +48,8 @@ public static class JsonExporter
         var lines = (await session.Connection.QueryAsync<LineExportRow>(
             new CommandDefinition(
                 """
-                SELECT id, voucher_id, account_id, amount_minor, memo, sort_order
+                SELECT id, voucher_id, account_id, amount_minor, memo, sort_order,
+                       currency_code, fx_rate
                 FROM voucher_lines
                 ORDER BY voucher_id, sort_order, id;
                 """,
@@ -154,6 +155,8 @@ public static class JsonExporter
                     writer.WriteNumber("amountMinor", line.amount_minor);
                     writer.WriteString("memo", line.memo);
                     writer.WriteNumber("sortOrder", line.sort_order);
+                    writer.WriteString("currencyCode", line.currency_code);
+                    writer.WriteString("fxRate", line.fx_rate);
                     writer.WriteEndObject();
                 }
             }
@@ -245,7 +248,9 @@ public static class JsonExporter
         string account_id,
         long amount_minor,
         string? memo,
-        long sort_order);
+        long sort_order,
+        string? currency_code,
+        string? fx_rate);
 
     private sealed record TemplateExportRow(
         string id,

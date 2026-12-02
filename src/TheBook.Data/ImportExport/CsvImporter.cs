@@ -160,6 +160,43 @@ public static class CsvImporter
             return CsvImportResult.Fail(errors);
         }
 
+        // Foreign keys require parents to exist before children. Sort the file
+        // rows topologically so a child listed above its parent still imports.
+        var ordered = new List<CoaRow>(parsed.Count);
+        var state = new Dictionary<string, int>(StringComparer.Ordinal);
+        void Visit(CoaRow row)
+        {
+            if (state.TryGetValue(row.Code, out var currentState))
+            {
+                if (currentState == 1)
+                {
+                    errors.Add($"Row {row.RowNumber}: the parent chain starting at '{row.Code}' loops.");
+                }
+
+                return;
+            }
+
+            state[row.Code] = 1;
+            if (row.Parent.Length > 0 &&
+                rowByCode.TryGetValue(row.Parent, out var parentRow))
+            {
+                Visit(parentRow);
+            }
+
+            state[row.Code] = 2;
+            ordered.Add(row);
+        }
+
+        foreach (var row in parsed)
+        {
+            Visit(row);
+        }
+
+        if (errors.Count > 0)
+        {
+            return CsvImportResult.Fail(errors);
+        }
+
         await using var tx = session.Connection.BeginTransaction(
             IsolationLevel.Serializable,
             deferred: false);
@@ -170,7 +207,7 @@ public static class CsvImporter
                 existingCodes.ToDictionary(pair => pair.Key, pair => pair.Value),
                 StringComparer.Ordinal);
 
-            foreach (var row in parsed)
+            foreach (var row in ordered)
             {
                 var account = new Account(
                     Guid.NewGuid(),

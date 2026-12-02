@@ -62,6 +62,25 @@ public class CsvImporterTests : BookTest
     }
 
     [Fact]
+    public async Task Csv_imports_child_rows_before_parents()
+    {
+        var path = TempBook();
+        await using var session = await BookSession.CreateAsync(path, Settings());
+
+        const string coa = """
+            code,name,type,parent,group,active
+            1000,Cash,Asset,1,false,true
+            1,Assets,Asset,,true,
+            """;
+        var result = await CsvImporter.ImportChartOfAccountsAsync(session, Csv(coa));
+
+        Assert.True(result.Success, string.Join(" ", result.Errors));
+        var accounts = await new AccountRepository(session).GetAllAsync();
+        var assets = accounts.Single(a => a.Code == "1");
+        Assert.Equal(assets.Id, accounts.Single(a => a.Code == "1000").ParentId);
+    }
+
+    [Fact]
     public async Task Csv_coa_is_atomic_when_a_row_is_invalid()
     {
         var path = TempBook();

@@ -25,6 +25,7 @@ DefaultDirName={localappdata}\Programs\TheBook
 DefaultGroupName={#AppName}
 ; Per-user: lowest privileges, no admin prompt.
 PrivilegesRequired=lowest
+ArchitecturesAllowed=x64
 OutputDir=..\dist
 OutputBaseFilename=TheBook-{#AppVersion}-setup
 Compression=lzma2

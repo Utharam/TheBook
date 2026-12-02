@@ -70,7 +70,7 @@ public sealed class BookRepository(BookSession session)
             {
                 throw new InvalidOperationException(
                     "The currency, decimal places, fiscal year start, and books start date " +
-                    "are locked after the first voucher. Only the book name remains editable.");
+                    "are locked after the first voucher. The book name and legal name remain editable.");
             }
 
             var affected = await session.Connection.ExecuteAsync(
