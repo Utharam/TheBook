@@ -121,6 +121,7 @@ The central UX idea is the **flow designer**: a user-defined template for a repe
 - PDF and Excel export (owner-confirmed v1.1; CSV/JSON in v1).
 - Full-book JSON import (v1.1; the `.ledger` file and CSV import cover v1 portability).
 - Document tabs (v1.1; v1 uses one active view per navigation destination).
+- Full command palette and status bar (v1.1; v1 ships the Ctrl+K placeholder and no status bar).
 - Tax, invoicing, invoice printing.
 - Multi-currency conversion.
 - Sync, cloud, LAN.
