@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using Dapper;
 using TheBook.Core;
 
 namespace TheBook.Data.Tests;
@@ -38,6 +39,23 @@ public class CompanyLibraryServiceTests : BookTest
 
         recent = await service.GetRecentAsync();
         Assert.Single(recent);
+    }
+
+    [Fact]
+    public async Task Creates_book_with_starter_coa_and_sample_flows()
+    {
+        var service = NewService();
+        var bookPath = TempBook();
+
+        await using var created = await service.CreateAsync(bookPath, Settings());
+
+        var templates = await new FlowTemplateRepository(created).ListAsync();
+        Assert.Equal(7, templates.Count);
+        Assert.Contains(templates, template => template.Name == "Cash Sale");
+        Assert.Equal(
+            5,
+            created.Connection.ExecuteScalar<int>(
+                "SELECT COUNT(*) FROM accounts WHERE parent_id IS NULL;"));
     }
 
     [Fact]

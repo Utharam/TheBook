@@ -42,7 +42,7 @@ public sealed partial class ShellPage : Page
         _ = DispatcherQueue.TryEnqueue(() =>
         {
             SelectNavByTag("Flows");
-            ContentFrame.Navigate(typeof(PlaceholderPage), "Flows");
+            ContentFrame.Navigate(typeof(FlowLauncherPage));
 
             if (offerOpeningBalances)
             {
@@ -156,6 +156,9 @@ public sealed partial class ShellPage : Page
                 // Reports opens the trial balance; P&L and Balance Sheet join
                 // this section in v1.1.
                 ContentFrame.Navigate(typeof(TrialBalancePage));
+                return;
+            case "Flows":
+                ContentFrame.Navigate(typeof(FlowLauncherPage));
                 return;
         }
 

@@ -46,6 +46,11 @@ public static class AppHost
         services.AddTransient<LedgerViewModel>();
         services.AddTransient<TrialBalanceViewModel>();
 
+        // The launcher and designer are rebuilt per visit so they always read
+        // the current template and account state from the open book.
+        services.AddTransient<FlowLauncherViewModel>();
+        services.AddTransient<FlowDesignerViewModel>();
+
         Services = services.BuildServiceProvider();
     }
 

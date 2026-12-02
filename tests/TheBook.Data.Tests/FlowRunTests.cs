@@ -42,6 +42,25 @@ public sealed class FlowRunTests : FlowTestBase
     }
 
     [Fact]
+    public async Task GetRecent_returns_newest_runs_with_template_names()
+    {
+        await using var session = await BookSession.CreateAsync(TempBook(), Settings());
+        await SeedCashSalesAccounts(session);
+        var template = await SaveCashSaleTemplate(session);
+        var service = new PostingService(session);
+
+        Assert.True((await service.PostFlowAsync(template, CashSaleInputs(100000))).Success);
+        Assert.True((await service.PostFlowAsync(template, CashSaleInputs(250000))).Success);
+
+        var recent = await new FlowRunRepository(session).GetRecentAsync();
+
+        Assert.Equal(2, recent.Count);
+        Assert.Equal(template.Id, recent[0].TemplateId);
+        Assert.Equal("Cash Sale", recent[0].TemplateName);
+        Assert.True(recent[0].CreatedAt >= recent[1].CreatedAt);
+    }
+
+    [Fact]
     public async Task Deactivate_template_marks_it_inactive()
     {
         await using var session = await BookSession.CreateAsync(TempBook(), Settings());

@@ -89,6 +89,7 @@ public sealed class CompanyLibraryService
         try
         {
             await StarterChartOfAccounts.SeedAsync(session, cancellationToken);
+            await SampleFlows.SeedAsync(session, cancellationToken);
             await TrackAsync(session.Path, settings.Name, cancellationToken);
             return session;
         }

@@ -15,6 +15,16 @@ public sealed record FlowRun(
     string InputsJson,
     DateTimeOffset CreatedAt);
 
+/// <summary>A run row for the launcher's recent list, joined to its template name.</summary>
+public sealed record FlowRunListItem(
+    Guid Id,
+    Guid TemplateId,
+    string TemplateName,
+    DateTimeOffset CreatedAt)
+{
+    public string WhenText => CreatedAt.LocalDateTime.ToString("g", CultureInfo.CurrentCulture);
+}
+
 public sealed class FlowRunRepository(BookSession session)
 {
     public async Task InsertAsync(FlowRun run, SqliteTransaction tx, CancellationToken ct = default)
@@ -61,6 +71,41 @@ public sealed class FlowRunRepository(BookSession session)
                 cancellationToken: ct));
 
         return row?.ToFlowRun();
+    }
+
+    public async Task<IReadOnlyList<FlowRunListItem>> GetRecentAsync(
+        int limit = 10,
+        CancellationToken ct = default)
+    {
+        if (limit <= 0)
+            return [];
+
+        var rows = await session.Connection.QueryAsync<FlowRunListRow>(
+            new CommandDefinition(
+                """
+                SELECT r.id, r.template_id, t.name AS template_name, r.created_at
+                FROM flow_runs r
+                INNER JOIN flow_templates t ON t.id = r.template_id
+                ORDER BY r.created_at DESC, r.rowid DESC
+                LIMIT @limit;
+                """,
+                new { limit },
+                cancellationToken: ct));
+
+        return rows.Select(row => row.ToItem()).ToList();
+    }
+
+    private sealed record FlowRunListRow(
+        string id,
+        string template_id,
+        string template_name,
+        string created_at)
+    {
+        public FlowRunListItem ToItem() => new(
+            Guid.ParseExact(id, "N"),
+            Guid.ParseExact(template_id, "N"),
+            template_name,
+            DateTimeOffset.Parse(created_at, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind));
     }
 
     private sealed record FlowRunRow(
