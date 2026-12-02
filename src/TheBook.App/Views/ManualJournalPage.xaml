@@ -88,10 +88,18 @@
                             HorizontalAlignment="Stretch"
                             HorizontalContentAlignment="Left"
                             ToolTipService.ToolTip="Search account...">
-                            <StackPanel Orientation="Horizontal" Spacing="6">
-                                <FontIcon Glyph="&#xE721;" FontSize="14" />
-                                <TextBlock Text="{Binding AccountLabel}" TextTrimming="CharacterEllipsis" />
-                            </StackPanel>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <FontIcon Glyph="&#xE721;" FontSize="14" VerticalAlignment="Center" Margin="0,0,6,0" />
+                                <TextBlock
+                                    Grid.Column="1"
+                                    Text="{Binding AccountLabel}"
+                                    TextTrimming="CharacterEllipsis"
+                                    VerticalAlignment="Center" />
+                            </Grid>
                         </Button>
                         <ComboBox
                             Grid.Column="1"
