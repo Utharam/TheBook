@@ -38,7 +38,8 @@ public static class FlowTemplateSerializer
             // "debit"/"credit" lowercase; must precede the catch-all enum converter.
             new EnumNameConverter<DebitCredit>(value => value.ToString().ToLowerInvariant()),
             // "Journal", "Receipt", "Asset", ... PascalCase, as in the spec sketch.
-            new JsonStringEnumConverter(),
+            // Numeric enum tokens are not valid template JSON.
+            new JsonStringEnumConverter(allowIntegerValues: false),
         }
     };
 }
@@ -53,8 +54,10 @@ internal sealed class EnumNameConverter<TEnum>(Func<TEnum, string> format) : Jso
             throw new JsonException($"Expected a string value for {typeof(TEnum).Name}.");
 
         var text = reader.GetString()!;
-        return Enum.TryParse<TEnum>(text, ignoreCase: true, out var value)
-            ? value
+        var name = Enum.GetNames<TEnum>()
+            .FirstOrDefault(n => string.Equals(n, text, StringComparison.OrdinalIgnoreCase));
+        return name is not null
+            ? Enum.Parse<TEnum>(name)
             : throw new JsonException($"Unknown {typeof(TEnum).Name} value '{text}'.");
     }
 
@@ -82,7 +85,8 @@ internal sealed class FlowVariableConverter : JsonConverter<FlowVariable>
             {
                 if (key is null)
                     throw new JsonException("A flow variable must have a key.");
-                if (!Enum.TryParse<FlowVariableType>(type, ignoreCase: true, out var parsedType))
+                if (type is null || int.TryParse(type, out _) ||
+                    !Enum.TryParse<FlowVariableType>(type, ignoreCase: true, out var parsedType))
                     throw new JsonException($"Unknown flow variable type '{type ?? ""}'.");
 
                 var constraint = hasConstraint
@@ -147,9 +151,11 @@ internal sealed class FlowVariableConverter : JsonConverter<FlowVariable>
     private static AccountType? ParseAccountType(string? value)
         => value is null
             ? null
-            : Enum.TryParse<AccountType>(value, ignoreCase: true, out var parsed)
-                ? parsed
-                : throw new JsonException($"Unknown account type '{value}'.");
+            : int.TryParse(value, out _)
+                ? throw new JsonException($"Unknown account type '{value}'.")
+                : Enum.TryParse<AccountType>(value, ignoreCase: true, out var parsed)
+                    ? parsed
+                    : throw new JsonException($"Unknown account type '{value}'.");
 }
 
 internal sealed class FlowAccountBindingConverter : JsonConverter<FlowAccountBinding>

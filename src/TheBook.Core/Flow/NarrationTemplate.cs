@@ -106,7 +106,7 @@ public static partial class NarrationTemplate
         BookSettings settings)
     {
         if (inputs.Accounts.TryGetValue(key, out var accountId))
-            return accounts.TryGetValue(accountId, out var account) ? account.Name : string.Empty;
+            return accounts.TryGetValue(accountId, out var account) ? account.Name : null;
 
         if (inputs.Texts.TryGetValue(key, out var text))
             return text;

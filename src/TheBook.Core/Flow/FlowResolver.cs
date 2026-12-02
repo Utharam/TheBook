@@ -41,9 +41,14 @@ public static class FlowResolver
                 errors.Add($"Missing {variable.Type.ToString().ToLowerInvariant()} input '{variable.Key}'.");
         }
 
-        var constraints = (template.Variables ?? [])
-            .Where(v => v.Type == FlowVariableType.Account)
-            .ToDictionary(v => v.Key, v => v.AccountConstraint);
+        var constraints = new Dictionary<string, AccountConstraint?>(StringComparer.Ordinal);
+        foreach (var variable in template.Variables ?? [])
+        {
+            if (variable.Type != FlowVariableType.Account)
+                continue;
+            if (!constraints.TryAdd(variable.Key, variable.AccountConstraint))
+                errors.Add($"Duplicate account variable '{variable.Key}'.");
+        }
 
         var drafts = new List<(int Step, VoucherDraft Draft)>();
         var stepIndex = 0;
@@ -201,17 +206,23 @@ public static class FlowResolver
 
     private static bool InSubtree(Account account, Guid rootId, IReadOnlyDictionary<Guid, Account> accounts)
     {
-        var current = account;
-        while (true)
-        {
-            if (current.Id == rootId)
-                return true;
+        if (account.Id == rootId)
+            return false;
 
-            if (current.ParentId is not { } parentId || !accounts.TryGetValue(parentId, out var parent))
+        var seen = new HashSet<Guid>();
+        var current = account;
+        while (current.ParentId is { } parentId && accounts.TryGetValue(parentId, out var parent))
+        {
+            if (!seen.Add(parentId))
                 return false;
+
+            if (parentId == rootId)
+                return true;
 
             current = parent;
         }
+
+        return false;
     }
 
     private static bool HasChildren(Guid accountId, IReadOnlyDictionary<Guid, Account> accounts)

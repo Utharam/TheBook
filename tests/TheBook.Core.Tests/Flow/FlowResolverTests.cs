@@ -175,6 +175,7 @@ public class FlowResolverTests
 
         Assert.NotEmpty(result.Errors);
         Assert.Contains(result.Errors, e => e.Contains("books start date"));
+        Assert.Empty(result.Vouchers);
     }
 
     [Fact]
@@ -211,6 +212,53 @@ public class FlowResolverTests
         var debit = Assert.Single(result.Vouchers[0].Lines, l => l.AmountMinor < 0);
         Assert.Equal(CashId, debit.AccountId);
         Assert.Equal(-12345, debit.AmountMinor);
+    }
+
+    [Fact]
+    public void Resolver_does_not_hang_on_account_cycles()
+    {
+        var a = Guid.NewGuid();
+        var b = Guid.NewGuid();
+        var root = Guid.NewGuid();
+        var accounts = new Dictionary<Guid, Account>
+        {
+            [a] = new(a, b, "9000", "Cycle A", AccountType.Asset, false, true, null),
+            [b] = new(b, a, "9001", "Cycle B", AccountType.Asset, false, true, null),
+            [root] = new(root, null, "9100", "Constraint Root", AccountType.Asset, true, true, null),
+            [SalesId] = new(SalesId, null, "4000", "Sales", AccountType.Revenue, false, true, null),
+        };
+        var template = new FlowTemplate(
+            Version: 1,
+            Id: Guid.NewGuid(),
+            Name: "Cycle",
+            Category: "Test",
+            Description: null,
+            Variables: new FlowVariable[]
+            {
+                new("party", "Party", FlowVariableType.Account, true, null,
+                    new AccountConstraint(null, root, false, true)),
+                new("inv-date", "Invoice Date", FlowVariableType.Date, true, null, null),
+                new("amount", "Amount", FlowVariableType.Money, true, null, null),
+            },
+            Steps: new FlowStep[]
+            {
+                new(VoucherType.Journal, new FlowDateBinding("inv-date"), null, null, new FlowLine[]
+                {
+                    Leg(FlowAccountBinding.Variable("party"), DebitCredit.Debit, FlowAmountBinding.Variable("amount")),
+                    Leg(FlowAccountBinding.Fixed(SalesId), DebitCredit.Credit, FlowAmountBinding.Variable("amount")),
+                }),
+            },
+            IsActive: true);
+        var inputs = new FlowInputs(
+            new Dictionary<string, Guid> { ["party"] = a },
+            new Dictionary<string, string>(),
+            new Dictionary<string, DateOnly> { ["inv-date"] = new DateOnly(2026, 4, 5) },
+            new Dictionary<string, long> { ["amount"] = 100 });
+
+        var result = FlowResolver.Resolve(template, inputs, accounts, Settings());
+
+        Assert.NotEmpty(result.Errors);
+        Assert.Empty(result.Vouchers);
     }
 
     private static FlowTemplate SingleStepTemplate(FlowAccountBinding debitAccount) => new(

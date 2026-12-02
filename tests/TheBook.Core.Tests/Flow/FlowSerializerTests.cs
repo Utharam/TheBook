@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using TheBook.Core;
 using TheBook.Core.Flow;
@@ -67,6 +68,42 @@ public class FlowSerializerTests
         Assert.Equal(inputs.Texts, back.Texts);
         Assert.Equal(inputs.Dates, back.Dates);
         Assert.Equal(inputs.MoneyMinor, back.MoneyMinor);
+    }
+
+    [Fact]
+    public void Serializer_rejects_missing_step_type()
+    {
+        var root = JsonNode.Parse(FlowFixture.CashSaleJson())!;
+        root["steps"]![0]!.AsObject().Remove("type");
+
+        Assert.Throws<JsonException>(() => FlowTemplateSerializer.Deserialize(root.ToJsonString()));
+    }
+
+    [Fact]
+    public void Serializer_rejects_missing_line_side()
+    {
+        var root = JsonNode.Parse(FlowFixture.CashSaleJson())!;
+        root["steps"]![0]!["lines"]![0]!.AsObject().Remove("side");
+
+        Assert.Throws<JsonException>(() => FlowTemplateSerializer.Deserialize(root.ToJsonString()));
+    }
+
+    [Fact]
+    public void Serializer_rejects_unknown_step_property()
+    {
+        var root = JsonNode.Parse(FlowFixture.CashSaleJson())!;
+        root["steps"]![0]!["bogus"] = JsonValue.Create(true);
+
+        Assert.Throws<JsonException>(() => FlowTemplateSerializer.Deserialize(root.ToJsonString()));
+    }
+
+    [Fact]
+    public void Serializer_rejects_numeric_enum_values()
+    {
+        var root = JsonNode.Parse(FlowFixture.CashSaleJson())!;
+        root["steps"]![0]!["type"] = JsonValue.Create(0);
+
+        Assert.Throws<JsonException>(() => FlowTemplateSerializer.Deserialize(root.ToJsonString()));
     }
 
     private static FlowTemplate SingleStepFixedAmount(long minorUnits) => new(
