@@ -1,6 +1,9 @@
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
+using System;
 using TheBook.Core;
+using Windows.System;
 
 namespace TheBook_App.Views.Dialogs;
 
@@ -20,6 +23,7 @@ public sealed partial class AccountPickerDialog : ContentDialog
         _accounts = accounts;
         AccountList.SelectionChanged += OnSelectionChanged;
         PrimaryButtonClick += OnPrimaryButtonClick;
+        Opened += OnOpened;
         IsPrimaryButtonEnabled = false;
 
         ApplyFilter(string.Empty);
@@ -28,15 +32,28 @@ public sealed partial class AccountPickerDialog : ContentDialog
     /// <summary>The picked account; set only when the dialog was confirmed.</summary>
     public Account? SelectedAccount { get; private set; }
 
+    private void OnOpened(ContentDialog sender, ContentDialogOpenedEventArgs args)
+    {
+        SearchBox.Focus(FocusState.Programmatic);
+        SearchBox.SelectAll();
+    }
+
     private void ApplyFilter(string query)
     {
-        var filtered = _accounts.Where(account =>
-            string.IsNullOrWhiteSpace(query) ||
-            account.Code.Contains(query, StringComparison.OrdinalIgnoreCase) ||
-            account.Name.Contains(query, StringComparison.OrdinalIgnoreCase)).ToList();
-
+        var filtered = AccountSearch.Filter(_accounts, query);
         AccountList.ItemsSource = filtered;
         CountText.Text = $"{filtered.Count} of {_accounts.Count} posting accounts";
+
+        if (filtered.Count > 0)
+        {
+            AccountList.SelectedIndex = 0;
+        }
+        else
+        {
+            AccountList.SelectedIndex = -1;
+        }
+
+        IsPrimaryButtonEnabled = AccountList.SelectedItem is Account;
     }
 
     private void OnSearchTextChanged(object sender, TextChangedEventArgs args) =>
@@ -45,6 +62,26 @@ public sealed partial class AccountPickerDialog : ContentDialog
     private void OnSelectionChanged(object sender, SelectionChangedEventArgs args)
     {
         IsPrimaryButtonEnabled = AccountList.SelectedItem is Account;
+    }
+
+    private void OnSearchBoxKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key == VirtualKey.Enter && AccountList.SelectedItem is Account account)
+        {
+            SelectedAccount = account;
+            Hide();
+            e.Handled = true;
+        }
+    }
+
+    private void OnAccountListKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key == VirtualKey.Enter && AccountList.SelectedItem is Account account)
+        {
+            SelectedAccount = account;
+            Hide();
+            e.Handled = true;
+        }
     }
 
     private void OnListDoubleTapped(object sender, DoubleTappedRoutedEventArgs args)

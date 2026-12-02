@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Navigation;
 using TheBook.Data;
 using TheBook_App.Services;
 using TheBook_App.ViewModels;
@@ -16,6 +17,7 @@ public sealed partial class ShellPage : Page
     private readonly ShellViewModel _shell;
     private readonly ThemeService _theme;
     private bool _suppressNavSelection;
+    private bool _exitDialogOpen;
 
     public ShellPage()
     {
@@ -38,6 +40,7 @@ public sealed partial class ShellPage : Page
         SizeChanged += (_, _) => UpdateChromeLayout();
 
         // Start on the company library; the rail takes over once a book is open.
+        ContentFrame.Navigated += OnContentFrameNavigated;
         ContentFrame.Navigate(typeof(CompanyLibraryPage));
     }
 
@@ -194,6 +197,88 @@ public sealed partial class ShellPage : Page
     {
         SelectRail(null);
         ContentFrame.Navigate(typeof(CompanyLibraryPage));
+    }
+
+    private async void OnEscapeAccelerator(
+        KeyboardAccelerator sender,
+        KeyboardAcceleratorInvokedEventArgs args)
+    {
+        if (_exitDialogOpen)
+        {
+            args.Handled = false;
+            return;
+        }
+
+        args.Handled = true;
+
+        if (ContentFrame.Content is HomePage)
+        {
+            await ShowExitPromptAsync();
+            return;
+        }
+
+        if (ContentFrame.CanGoBack)
+        {
+            ContentFrame.GoBack();
+            return;
+        }
+
+        await ShowExitPromptAsync();
+    }
+
+    private async Task ShowExitPromptAsync()
+    {
+        if (_exitDialogOpen)
+        {
+            return;
+        }
+
+        _exitDialogOpen = true;
+        try
+        {
+            var dialog = new ContentDialog
+            {
+                XamlRoot = XamlRoot,
+                Title = "Exit The Book?",
+                Content = "Do you want to close the book and exit?",
+                PrimaryButtonText = "Exit",
+                CloseButtonText = "Stay",
+                DefaultButton = ContentDialogButton.Close,
+            };
+
+            if (await dialog.ShowAsync() == ContentDialogResult.Primary)
+            {
+                AppHost.MainWindow?.Close();
+            }
+        }
+        finally
+        {
+            _exitDialogOpen = false;
+        }
+    }
+
+    private void OnContentFrameNavigated(object sender, NavigationEventArgs e)
+    {
+        var tag = e.SourcePageType switch
+        {
+            Type t when t == typeof(HomePage) => "Home",
+            Type t when t == typeof(FlowLauncherPage) || t == typeof(FlowDesignerPage) => "Flows",
+            Type t when t == typeof(DaybookPage) => "Daybook",
+            Type t when t == typeof(LedgerPage) => "Ledger",
+            Type t when t == typeof(ReportsPage)
+                || t == typeof(TrialBalancePage)
+                || t == typeof(ProfitAndLossPage)
+                || t == typeof(BalanceSheetPage) => "Reports",
+            Type t when t == typeof(OpeningBalancesPage) => "OpeningBalances",
+            Type t when t == typeof(ChartOfAccountsPage) => "Accounts",
+            Type t when t == typeof(SettingsPage) => "Settings",
+            Type t when t == typeof(CompanyLibraryPage)
+                || t == typeof(ManualJournalPage)
+                || t == typeof(VoucherDetailPage) => null,
+            _ => null,
+        };
+
+        SelectRail(tag);
     }
 
     private void UpdateThemeToggle()

@@ -5,8 +5,17 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:controls="using:TheBook_App.Controls"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:local="using:TheBook_App.Views"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     mc:Ignorable="d">
+
+    <Page.KeyboardAccelerators>
+        <KeyboardAccelerator Modifiers="Control" Key="F" Invoked="OnFindAccelerator" />
+    </Page.KeyboardAccelerators>
+
+    <Page.Resources>
+        <local:BoolToVisibilityConverter x:Key="BoolToVisibilityConverter" />
+    </Page.Resources>
 
     <Grid Background="{ThemeResource TheBook.PaperBrush}" Padding="{StaticResource TheBook.PagePadding}">
         <Grid.RowDefinitions>
@@ -24,18 +33,52 @@
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
 
-            <!-- Account tree: groups and posting accounts, active and inactive. -->
-            <TreeView
-                ItemsSource="{Binding AccountRoots}"
-                SelectedItem="{Binding SelectedAccountItem, Mode=TwoWay}">
-                <TreeView.ItemTemplate>
-                    <DataTemplate>
-                        <TreeViewItem ItemsSource="{Binding Children}">
-                            <TextBlock Text="{Binding Label}" />
-                        </TreeViewItem>
-                    </DataTemplate>
-                </TreeView.ItemTemplate>
-            </TreeView>
+            <StackPanel Spacing="8">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <FontIcon Glyph="&#xE721;" VerticalAlignment="Center" Margin="0,0,8,0" />
+                    <TextBox
+                        x:Name="AccountSearchBox"
+                        Grid.Column="1"
+                        PlaceholderText="Search accounts"
+                        TextChanged="OnAccountSearchTextChanged"
+                        KeyDown="OnAccountSearchKeyDown" />
+                </Grid>
+                <TextBlock
+                    Text="{Binding AccountSearchStatusText}"
+                    Style="{StaticResource TheBook.HintTextBlockStyle}" />
+                <TreeView
+                    x:Name="AccountTree"
+                    ItemsSource="{Binding AccountRoots}"
+                    SelectedItem="{Binding SelectedAccountItem, Mode=TwoWay}"
+                    Visibility="{Binding IsAccountTreeVisible, Converter={StaticResource BoolToVisibilityConverter}}">
+                    <TreeView.ItemTemplate>
+                        <DataTemplate>
+                            <TreeViewItem ItemsSource="{Binding Children}">
+                                <TextBlock Text="{Binding Label}" />
+                            </TreeViewItem>
+                        </DataTemplate>
+                    </TreeView.ItemTemplate>
+                </TreeView>
+                <ListView
+                    x:Name="AccountSearchResultsList"
+                    ItemsSource="{Binding SearchResults}"
+                    SelectionMode="Single"
+                    SelectionChanged="OnAccountSearchResultsSelectionChanged"
+                    Visibility="{Binding IsAccountSearchActive, Converter={StaticResource BoolToVisibilityConverter}}">
+                    <ListView.ItemTemplate>
+                        <DataTemplate>
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <TextBlock Text="{Binding Account.Code}" MinWidth="48" />
+                                <TextBlock Text="{Binding Label}" />
+                            </StackPanel>
+                        </DataTemplate>
+                    </ListView.ItemTemplate>
+                </ListView>
+            </StackPanel>
 
             <Grid Grid.Column="1" Margin="16,0,0,0">
                 <Grid.RowDefinitions>

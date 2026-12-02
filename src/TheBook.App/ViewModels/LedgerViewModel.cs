@@ -38,6 +38,21 @@ public partial class LedgerViewModel : ReportViewModelBase
     [ObservableProperty]
     public partial LedgerAccountItem? SelectedAccountItem { get; set; }
 
+    /// <summary>Text typed in the ledger account search box.</summary>
+    [ObservableProperty]
+    public partial string AccountSearchText { get; set; } = string.Empty;
+
+    /// <summary>Flat results shown when <see cref="AccountSearchText"/> is non-empty.</summary>
+    public ObservableCollection<LedgerAccountItem> SearchResults { get; } = [];
+
+    /// <summary>Count / no-match line for the account search.</summary>
+    [ObservableProperty]
+    public partial string AccountSearchStatusText { get; set; } = string.Empty;
+
+    public bool IsAccountSearchActive => !string.IsNullOrWhiteSpace(AccountSearchText);
+
+    public bool IsAccountTreeVisible => !IsAccountSearchActive;
+
     /// <summary>The statement rows for the tree table; null until an account is chosen.</summary>
     public IReadOnlyList<TreeTableRow>? StatementRoots { get; private set; }
 
@@ -104,6 +119,8 @@ public partial class LedgerViewModel : ReportViewModelBase
         {
             AccountRoots.Add(ToItem(node));
         }
+
+        UpdateSearchResults();
     }
 
     private static LedgerAccountItem ToItem(AccountNode node)
@@ -169,6 +186,71 @@ public partial class LedgerViewModel : ReportViewModelBase
 
         _ = SaveSelectionAsync();
         _ = LoadStatementAsync();
+    }
+
+    partial void OnAccountSearchTextChanged(string value)
+    {
+        UpdateSearchResults();
+        OnPropertyChanged(nameof(IsAccountSearchActive));
+        OnPropertyChanged(nameof(IsAccountTreeVisible));
+    }
+
+    private void UpdateSearchResults()
+    {
+        SearchResults.Clear();
+        if (string.IsNullOrWhiteSpace(AccountSearchText))
+        {
+            AccountSearchStatusText = string.Empty;
+            return;
+        }
+
+        var all = Flatten(AccountRoots).ToList();
+        var byId = all.ToDictionary(item => item.Account.Id);
+        var matched = AccountSearch.Filter(all.Select(item => item.Account), AccountSearchText);
+        foreach (var account in matched)
+        {
+            if (byId.TryGetValue(account.Id, out var item))
+            {
+                SearchResults.Add(item);
+            }
+        }
+
+        AccountSearchStatusText = SearchResults.Count == 0
+            ? "No matching accounts"
+            : SearchResults.Count == 1
+                ? "1 match"
+                : $"{SearchResults.Count} matches";
+    }
+
+    private static IEnumerable<LedgerAccountItem> Flatten(IEnumerable<LedgerAccountItem> items)
+    {
+        foreach (var item in items)
+        {
+            yield return item;
+            foreach (var child in Flatten(item.Children))
+            {
+                yield return child;
+            }
+        }
+    }
+
+    /// <summary>Loads the statement for the first matching account (Enter in search).</summary>
+    public void LoadFirstSearchResult()
+    {
+        if (SearchResults.Count == 0)
+        {
+            return;
+        }
+
+        var first = SearchResults[0];
+        if (ReferenceEquals(SelectedAccountItem, first))
+        {
+            _ = LoadStatementAsync();
+        }
+        else
+        {
+            SelectedAccountItem = first;
+        }
     }
 
     private async Task SaveSelectionAsync()

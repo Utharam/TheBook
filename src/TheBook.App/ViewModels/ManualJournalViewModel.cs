@@ -19,7 +19,7 @@ public sealed partial class JournalLineRow : ObservableObject
 
     public Guid? AccountId => _account?.Id;
 
-    public string AccountLabel => _account is null ? "(no account)" : $"{_account.Code} {_account.Name}";
+    public string AccountLabel => _account is null ? "Search account..." : $"{_account.Code} {_account.Name}";
 
     /// <summary>Sets the picked account and refreshes the row's label.</summary>
     public void SetAccount(Account? account)

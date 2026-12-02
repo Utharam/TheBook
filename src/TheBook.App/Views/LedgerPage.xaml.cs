@@ -1,11 +1,13 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Navigation;
 using TheBook.Core;
 using TheBook_App.Controls;
 using TheBook_App.Services;
 using TheBook_App.ViewModels;
+using Windows.System;
 
 namespace TheBook_App.Views;
 
@@ -63,4 +65,58 @@ public sealed partial class LedgerPage : Page
 
     private void OnStatementRowClicked(TreeTableRow row) =>
         _viewModel.OpenVoucher(row);
+
+    private void OnAccountSearchTextChanged(object sender, TextChangedEventArgs args)
+    {
+        if (sender is TextBox box)
+        {
+            _viewModel.AccountSearchText = box.Text;
+        }
+    }
+
+    private void OnAccountSearchKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key == VirtualKey.Enter)
+        {
+            _viewModel.LoadFirstSearchResult();
+            e.Handled = true;
+            return;
+        }
+
+        if (e.Key == VirtualKey.Escape && !string.IsNullOrWhiteSpace(_viewModel.AccountSearchText))
+        {
+            _viewModel.AccountSearchText = string.Empty;
+            if (sender is TextBox box)
+            {
+                box.Text = string.Empty;
+            }
+
+            e.Handled = true;
+        }
+    }
+
+    private void OnAccountSearchResultsSelectionChanged(object sender, SelectionChangedEventArgs args)
+    {
+        if (AccountSearchResultsList.SelectedItem is LedgerAccountItem item)
+        {
+            _viewModel.SelectedAccountItem = item;
+        }
+    }
+
+    private void OnFindAccelerator(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        args.Handled = true;
+        AccountSearchBox.Focus(FocusState.Programmatic);
+        AccountSearchBox.SelectAll();
+    }
+
+    protected override void OnKeyDown(KeyRoutedEventArgs e)
+    {
+        base.OnKeyDown(e);
+        if (e.Key == VirtualKey.Escape && !string.IsNullOrWhiteSpace(_viewModel.AccountSearchText))
+        {
+            _viewModel.AccountSearchText = string.Empty;
+            e.Handled = true;
+        }
+    }
 }

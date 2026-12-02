@@ -84,10 +84,15 @@
                             <ColumnDefinition Width="40" />
                         </Grid.ColumnDefinitions>
                         <Button
-                            Content="{Binding AccountLabel}"
                             Click="OnPickAccount"
                             HorizontalAlignment="Stretch"
-                            HorizontalContentAlignment="Left" />
+                            HorizontalContentAlignment="Left"
+                            ToolTipService.ToolTip="Search account...">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <FontIcon Glyph="&#xE721;" FontSize="14" />
+                                <TextBlock Text="{Binding AccountLabel}" />
+                            </StackPanel>
+                        </Button>
                         <ComboBox
                             Grid.Column="1"
                             SelectedIndex="{Binding SideIndex, Mode=TwoWay}"

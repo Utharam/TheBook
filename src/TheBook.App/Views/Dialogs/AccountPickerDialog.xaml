@@ -16,13 +16,15 @@
         <TextBox
             x:Name="SearchBox"
             Header="Search"
-            PlaceholderText="Filter by code or name"
-            TextChanged="OnSearchTextChanged" />
+            PlaceholderText="Search account..."
+            TextChanged="OnSearchTextChanged"
+            KeyDown="OnSearchBoxKeyDown" />
         <ListView
             x:Name="AccountList"
             Height="320"
             SelectionMode="Single"
-            DoubleTapped="OnListDoubleTapped">
+            DoubleTapped="OnListDoubleTapped"
+            KeyDown="OnAccountListKeyDown">
             <ListView.ItemTemplate>
                 <DataTemplate>
                     <StackPanel Orientation="Horizontal" Spacing="8">
