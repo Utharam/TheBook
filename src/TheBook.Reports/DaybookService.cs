@@ -1,0 +1,148 @@
+using System.Globalization;
+using Dapper;
+using TheBook.Core;
+using TheBook.Data;
+
+namespace TheBook.Reports;
+
+/// <summary>
+/// One voucher in the daybook, with its lines and positive debit/credit totals.
+/// </summary>
+public sealed record DaybookEntry(
+    Guid VoucherId,
+    VoucherType Type,
+    string Number,
+    DateOnly Date,
+    string? Narration,
+    string? Reference,
+    long DebitMinor,
+    long CreditMinor,
+    IReadOnlyList<VoucherLine> Lines);
+
+/// <summary>
+/// Returns the vouchers in an inclusive date window, optionally filtered by type and by a
+/// case-insensitive search over number, narration, and reference. Each entry carries its lines
+/// and positive per-voucher debit/credit totals.
+/// </summary>
+public sealed class DaybookService
+{
+    public async Task<IReadOnlyList<DaybookEntry>> GetAsync(
+        BookSession session,
+        DateOnly start,
+        DateOnly end,
+        VoucherType? type,
+        string? search,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+
+        var parameters = new
+        {
+            start = Date(start),
+            end = Date(end),
+            type = type?.ToString(),
+        };
+
+        var vouchers = (await session.Connection.QueryAsync<VoucherRow>(
+            new CommandDefinition(
+                """
+                SELECT id, type, number, date, narration, reference
+                FROM vouchers
+                WHERE date >= @start AND date <= @end
+                  AND (@type IS NULL OR type = @type)
+                ORDER BY date, number;
+                """,
+                parameters,
+                cancellationToken: ct))).ToList();
+
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var term = search.Trim();
+            vouchers = vouchers
+                .Where(v => Matches(v.number, term)
+                            || Matches(v.narration, term)
+                            || Matches(v.reference, term))
+                .ToList();
+        }
+
+        var lines = await session.Connection.QueryAsync<LineRow>(
+            new CommandDefinition(
+                """
+                SELECT l.id, l.voucher_id, l.account_id, l.amount_minor, l.memo, l.sort_order
+                FROM voucher_lines l
+                JOIN vouchers v ON v.id = l.voucher_id
+                WHERE v.date >= @start AND v.date <= @end
+                  AND (@type IS NULL OR v.type = @type)
+                ORDER BY l.voucher_id, l.sort_order;
+                """,
+                parameters,
+                cancellationToken: ct));
+
+        var linesByVoucher = lines
+            .GroupBy(line => line.voucher_id)
+            .ToDictionary(
+                group => group.Key,
+                group => (IReadOnlyList<VoucherLine>)group.Select(ToLine).ToList());
+
+        var entries = new List<DaybookEntry>(vouchers.Count);
+        foreach (var voucher in vouchers)
+        {
+            var voucherLines = linesByVoucher.GetValueOrDefault(
+                voucher.id,
+                Array.Empty<VoucherLine>());
+
+            long debit = 0;
+            long credit = 0;
+            foreach (var line in voucherLines)
+            {
+                if (line.AmountMinor < 0)
+                    debit += -line.AmountMinor;
+                else
+                    credit += line.AmountMinor;
+            }
+
+            entries.Add(new DaybookEntry(
+                Guid.ParseExact(voucher.id, "N"),
+                Enum.Parse<VoucherType>(voucher.type),
+                voucher.number,
+                DateOnly.ParseExact(voucher.date, "yyyy-MM-dd", CultureInfo.InvariantCulture),
+                voucher.narration,
+                voucher.reference,
+                debit,
+                credit,
+                voucherLines));
+        }
+
+        return entries;
+    }
+
+    private static VoucherLine ToLine(LineRow row) => new(
+        Guid.ParseExact(row.id, "N"),
+        Guid.ParseExact(row.voucher_id, "N"),
+        Guid.ParseExact(row.account_id, "N"),
+        row.amount_minor,
+        row.memo,
+        (int)row.sort_order);
+
+    private static bool Matches(string? value, string term) =>
+        value is not null && value.Contains(term, StringComparison.OrdinalIgnoreCase);
+
+    private static string Date(DateOnly date) =>
+        date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+    private sealed record VoucherRow(
+        string id,
+        string type,
+        string number,
+        string date,
+        string? narration,
+        string? reference);
+
+    private sealed record LineRow(
+        string id,
+        string voucher_id,
+        string account_id,
+        long amount_minor,
+        string? memo,
+        long sort_order);
+}
