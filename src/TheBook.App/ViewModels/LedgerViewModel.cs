@@ -206,6 +206,7 @@ public partial class LedgerViewModel : ReportViewModelBase
 
         var all = Flatten(AccountRoots).ToList();
         var byId = all.ToDictionary(item => item.Account.Id);
+        var totalMatches = all.Count(item => AccountSearch.Matches(item.Account, AccountSearchText));
         var matched = AccountSearch.Filter(all.Select(item => item.Account), AccountSearchText);
         foreach (var account in matched)
         {
@@ -217,9 +218,11 @@ public partial class LedgerViewModel : ReportViewModelBase
 
         AccountSearchStatusText = SearchResults.Count == 0
             ? "No matching accounts"
-            : SearchResults.Count == 1
-                ? "1 match"
-                : $"{SearchResults.Count} matches";
+            : totalMatches > SearchResults.Count
+                ? $"50+ matches (showing first 50)"
+                : SearchResults.Count == 1
+                    ? "1 match"
+                    : $"{SearchResults.Count} matches";
     }
 
     private static IEnumerable<LedgerAccountItem> Flatten(IEnumerable<LedgerAccountItem> items)

@@ -2,8 +2,10 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Navigation;
 using TheBook.Data;
+using Windows.System;
 using TheBook_App.Services;
 using TheBook_App.ViewModels;
 
@@ -151,16 +153,19 @@ public sealed partial class ShellPage : Page
                 return;
             }
 
-            foreach (var item in EnumerateItems(NavRail.MenuItems))
+            foreach (var list in new[] { NavRail.MenuItems, NavRail.FooterMenuItems })
             {
-                if (item is NavigationViewItem { Tag: string itemTag } && itemTag == tag)
+                foreach (var item in EnumerateItems(list))
                 {
-                    if (!ReferenceEquals(NavRail.SelectedItem, item))
+                    if (item is NavigationViewItem { Tag: string itemTag } && itemTag == tag)
                     {
-                        NavRail.SelectedItem = item;
-                    }
+                        if (!ReferenceEquals(NavRail.SelectedItem, item))
+                        {
+                            NavRail.SelectedItem = item;
+                        }
 
-                    return;
+                        return;
+                    }
                 }
             }
         }
@@ -199,17 +204,32 @@ public sealed partial class ShellPage : Page
         ContentFrame.Navigate(typeof(CompanyLibraryPage));
     }
 
-    private async void OnEscapeAccelerator(
-        KeyboardAccelerator sender,
-        KeyboardAcceleratorInvokedEventArgs args)
+    private async void OnShellKeyDown(object sender, KeyRoutedEventArgs e)
     {
-        if (_exitDialogOpen)
+        if (e.Key != VirtualKey.Escape)
         {
-            args.Handled = false;
             return;
         }
 
-        args.Handled = true;
+        // A ContentDialog owns Escape; never steal it.
+        if (_exitDialogOpen)
+        {
+            return;
+        }
+
+        // If a dialog popup is open, let it own Escape.
+        if (XamlRoot is not null)
+        {
+            foreach (var popup in VisualTreeHelper.GetOpenPopupsForXamlRoot(XamlRoot))
+            {
+                if (popup.IsOpen && popup.Child is ContentDialog)
+                {
+                    return;
+                }
+            }
+        }
+
+        e.Handled = true;
 
         if (ContentFrame.Content is HomePage)
         {
@@ -272,6 +292,7 @@ public sealed partial class ShellPage : Page
             Type t when t == typeof(OpeningBalancesPage) => "OpeningBalances",
             Type t when t == typeof(ChartOfAccountsPage) => "Accounts",
             Type t when t == typeof(SettingsPage) => "Settings",
+            Type t when t == typeof(DebugTreeTablePage) => "DebugTree",
             Type t when t == typeof(CompanyLibraryPage)
                 || t == typeof(ManualJournalPage)
                 || t == typeof(VoucherDetailPage) => null,

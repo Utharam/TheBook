@@ -12,12 +12,9 @@
             Modifiers="Control"
             Key="K"
             Invoked="OnCommandPaletteAccelerator" />
-        <KeyboardAccelerator
-            Key="Escape"
-            Invoked="OnEscapeAccelerator" />
     </Page.KeyboardAccelerators>
 
-    <Grid Background="{ThemeResource TheBook.PaperBrush}">
+    <Grid Background="{ThemeResource TheBook.PaperBrush}" KeyDown="OnShellKeyDown">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />

@@ -83,6 +83,7 @@ public class AccountSearchTests
         var accounts = Enumerable.Range(1, 10).Select(i => Make(i.ToString("D4"), $"Name {i}")).ToArray();
         var result = AccountSearch.Filter(accounts, "", 3);
         Assert.Equal(3, result.Count);
+        Assert.Equal(new[] { "0001", "0002", "0003" }, result.Select(a => a.Code).ToArray());
     }
 
     [Fact]

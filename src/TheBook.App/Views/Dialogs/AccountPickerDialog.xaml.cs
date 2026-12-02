@@ -40,7 +40,7 @@ public sealed partial class AccountPickerDialog : ContentDialog
 
     private void ApplyFilter(string query)
     {
-        var filtered = AccountSearch.Filter(_accounts, query);
+        var filtered = AccountSearch.Filter(_accounts, query, int.MaxValue);
         AccountList.ItemsSource = filtered;
         CountText.Text = $"{filtered.Count} of {_accounts.Count} posting accounts";
 

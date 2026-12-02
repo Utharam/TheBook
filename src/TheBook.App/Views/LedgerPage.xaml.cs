@@ -66,14 +66,6 @@ public sealed partial class LedgerPage : Page
     private void OnStatementRowClicked(TreeTableRow row) =>
         _viewModel.OpenVoucher(row);
 
-    private void OnAccountSearchTextChanged(object sender, TextChangedEventArgs args)
-    {
-        if (sender is TextBox box)
-        {
-            _viewModel.AccountSearchText = box.Text;
-        }
-    }
-
     private void OnAccountSearchKeyDown(object sender, KeyRoutedEventArgs e)
     {
         if (e.Key == VirtualKey.Enter)
