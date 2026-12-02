@@ -23,6 +23,7 @@ The Book is built for one person to run their own books — and for the pleasure
 - Ledger statement with opening/running/closing balances
 - Trial balance with Opening / Debit / Credit / Closing, group rollups, contra and inactive balances
 - CSV/JSON export and CSV import for chart of accounts / opening balances
+- PDF and Excel (.xlsx) export for Trial Balance, Profit & Loss, and Balance Sheet
 - Backup, share-a-copy, per-book report preferences
 - Light / dark / system themes, persisted in local app settings
 - Per-user installer script (Inno Setup)
@@ -45,7 +46,7 @@ dotnet run --project src/TheBook.App/TheBook.App.csproj
 dotnet test TheBook.sln
 ```
 
-Current status: 234 tests passing (146 Core, 67 Data, 21 Reports).
+Current status: 263 tests passing (146 Core, 67 Data, 50 Reports).
 
 ## Publish
 
@@ -75,6 +76,6 @@ The publish output is verified; the install/launch/uninstall walkthrough is pend
 
 ## v1.1 and later
 
-Profit & Loss and Balance Sheet reports, PDF/Excel export, full command palette and status bar, tax/invoicing modules, multi-currency, and sync are intentionally deferred.
+Profit & Loss and Balance Sheet reports, full command palette and status bar, tax/invoicing modules, multi-currency, and sync are intentionally deferred.
 
 The design and implementation plan live under `docs/superpowers/`.

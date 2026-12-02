@@ -203,9 +203,13 @@ public partial class TrialBalanceViewModel : ReportViewModelBase
         }
     }
 
-    /// <summary>Exports the report as CSV and, because the JSON renderer ships, as JSON.</summary>
+    private string PeriodText(DateOnly start, DateOnly end) =>
+        $"{start.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)} to " +
+        $"{end.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}";
+
+    /// <summary>Exports the report as CSV.</summary>
     [RelayCommand]
-    private async Task ExportAsync()
+    private async Task ExportCsvAsync()
     {
         var session = _shell.Session;
         if (session is null)
@@ -213,21 +217,76 @@ public partial class TrialBalanceViewModel : ReportViewModelBase
             return;
         }
 
-        var (start, end) = ResolveWindow();
-        var context = new ReportRenderContext(session.Settings.Name, session.Settings);
-        var suggested = $"trial-balance-{start.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}" +
-            $"-to-{end.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}";
-        await ReportExport.ExportAsync(
-            suggested,
-        [
-            new ReportExportFormat(
-                "CSV files",
-                ".csv",
-                new CsvTrialBalanceRenderer().Render(_report, context)),
-            new ReportExportFormat(
-                "JSON files",
-                ".json",
-                new JsonTrialBalanceRenderer().Render(_report, context)),
-        ]);
+        try
+        {
+            var (start, end) = ResolveWindow();
+            var context = new ReportRenderContext(session.Settings.Name, session.Settings, PeriodText(start, end));
+            var suggested = $"trial-balance-{start.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}" +
+                $"-to-{end.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}";
+            await ReportExport.ExportAsync(
+                suggested,
+                [
+                    new ReportExportFormat(
+                        "CSV files",
+                        ".csv",
+                        new CsvTrialBalanceRenderer().Render(_report, context)),
+                ]);
+        }
+        catch (Exception exception)
+        {
+            ErrorText = "The trial balance could not be exported: " + exception.Message;
+        }
+    }
+
+    /// <summary>Exports the report as Excel.</summary>
+    [RelayCommand]
+    private async Task ExportExcelAsync()
+    {
+        var session = _shell.Session;
+        if (session is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var (start, end) = ResolveWindow();
+            var context = new ReportRenderContext(session.Settings.Name, session.Settings, PeriodText(start, end));
+            var document = ReportDocumentBuilder.ForTrialBalance(_report, context);
+            var bytes = new XlsxReportRenderer().Render(document);
+            var suggested = $"trial-balance-{start.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}" +
+                $"-to-{end.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}";
+            await ReportExport.ExportBytesAsync(suggested, ".xlsx", "Excel files", bytes);
+        }
+        catch (Exception exception)
+        {
+            ErrorText = "The trial balance could not be exported: " + exception.Message;
+        }
+    }
+
+    /// <summary>Exports the report as PDF.</summary>
+    [RelayCommand]
+    private async Task ExportPdfAsync()
+    {
+        var session = _shell.Session;
+        if (session is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var (start, end) = ResolveWindow();
+            var context = new ReportRenderContext(session.Settings.Name, session.Settings, PeriodText(start, end));
+            var document = ReportDocumentBuilder.ForTrialBalance(_report, context);
+            var bytes = new PdfReportRenderer().Render(document);
+            var suggested = $"trial-balance-{start.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}" +
+                $"-to-{end.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}";
+            await ReportExport.ExportBytesAsync(suggested, ".pdf", "PDF files", bytes);
+        }
+        catch (Exception exception)
+        {
+            ErrorText = "The trial balance could not be exported: " + exception.Message;
+        }
     }
 }

@@ -223,16 +223,71 @@ public partial class BalanceSheetViewModel : ObservableObject
             return;
         }
 
-        var asOf = DateOnly.FromDateTime(AsOf.Date);
-        var context = new ReportRenderContext(session.Settings.Name, session.Settings);
-        var suggested = $"balance-sheet-{asOf.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}";
-        await ReportExport.ExportAsync(
-            suggested,
-            [
-                new ReportExportFormat(
-                    "CSV files",
-                    ".csv",
-                    new CsvBalanceSheetRenderer().Render(_report, context)),
-            ]);
+        try
+        {
+            var asOf = DateOnly.FromDateTime(AsOf.Date);
+            var context = new ReportRenderContext(session.Settings.Name, session.Settings, $"As of {asOf.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}");
+            var suggested = $"balance-sheet-{asOf.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}";
+            await ReportExport.ExportAsync(
+                suggested,
+                [
+                    new ReportExportFormat(
+                        "CSV files",
+                        ".csv",
+                        new CsvBalanceSheetRenderer().Render(_report, context)),
+                ]);
+        }
+        catch (Exception exception)
+        {
+            ErrorText = "The balance sheet could not be exported: " + exception.Message;
+        }
+    }
+
+    [RelayCommand]
+    private async Task ExportExcelAsync()
+    {
+        var session = _shell.Session;
+        if (session is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var asOf = DateOnly.FromDateTime(AsOf.Date);
+            var context = new ReportRenderContext(session.Settings.Name, session.Settings, $"As of {asOf.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}");
+            var document = ReportDocumentBuilder.ForBalanceSheet(_report, context);
+            var bytes = new XlsxReportRenderer().Render(document);
+            var suggested = $"balance-sheet-{asOf.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}";
+            await ReportExport.ExportBytesAsync(suggested, ".xlsx", "Excel files", bytes);
+        }
+        catch (Exception exception)
+        {
+            ErrorText = "The balance sheet could not be exported: " + exception.Message;
+        }
+    }
+
+    [RelayCommand]
+    private async Task ExportPdfAsync()
+    {
+        var session = _shell.Session;
+        if (session is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var asOf = DateOnly.FromDateTime(AsOf.Date);
+            var context = new ReportRenderContext(session.Settings.Name, session.Settings, $"As of {asOf.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}");
+            var document = ReportDocumentBuilder.ForBalanceSheet(_report, context);
+            var bytes = new PdfReportRenderer().Render(document);
+            var suggested = $"balance-sheet-{asOf.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}";
+            await ReportExport.ExportBytesAsync(suggested, ".pdf", "PDF files", bytes);
+        }
+        catch (Exception exception)
+        {
+            ErrorText = "The balance sheet could not be exported: " + exception.Message;
+        }
     }
 }

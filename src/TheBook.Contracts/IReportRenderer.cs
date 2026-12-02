@@ -16,7 +16,7 @@ public interface IReportRenderer<in TReport>
 /// <summary>
 /// Ambient information a renderer may need that is not part of the report itself.
 /// </summary>
-public sealed record ReportRenderContext(string BookName, BookSettings Settings);
+public sealed record ReportRenderContext(string BookName, BookSettings Settings, string? PeriodText = null);
 
 /// <summary>
 /// Parses an external file into keyed rows for import. No provider ships in v1's report task.

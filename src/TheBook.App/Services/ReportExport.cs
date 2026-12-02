@@ -53,4 +53,42 @@ public static class ReportExport
         await Windows.Storage.FileIO.WriteTextAsync(file, chosen.Content);
         return true;
     }
+
+    public static async Task<bool> ExportBytesAsync(
+        string suggestedName,
+        string extension,
+        string fileTypeLabel,
+        byte[] content)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(suggestedName);
+        ArgumentException.ThrowIfNullOrWhiteSpace(extension);
+        ArgumentException.ThrowIfNullOrWhiteSpace(fileTypeLabel);
+        ArgumentNullException.ThrowIfNull(content);
+
+        var window = AppHost.MainWindow;
+        if (window is null)
+        {
+            return false;
+        }
+
+        var picker = new FileSavePicker
+        {
+            SuggestedFileName = suggestedName,
+            SuggestedStartLocation = PickerLocationId.DocumentsLibrary,
+        };
+        picker.FileTypeChoices.Add(fileTypeLabel, [extension]);
+
+        WinRT.Interop.InitializeWithWindow.Initialize(
+            picker,
+            WinRT.Interop.WindowNative.GetWindowHandle(window));
+
+        var file = await picker.PickSaveFileAsync();
+        if (file is null)
+        {
+            return false;
+        }
+
+        await Windows.Storage.FileIO.WriteBytesAsync(file, content);
+        return true;
+    }
 }

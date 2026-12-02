@@ -176,6 +176,10 @@ public partial class ProfitAndLossViewModel : ReportViewModelBase
         }
     }
 
+    private string PeriodText(DateOnly start, DateOnly end) =>
+        $"{start.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)} to " +
+        $"{end.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}";
+
     /// <summary>Exports the report as CSV through the shared file picker.</summary>
     [RelayCommand]
     private async Task ExportCsvAsync()
@@ -186,17 +190,74 @@ public partial class ProfitAndLossViewModel : ReportViewModelBase
             return;
         }
 
-        var (start, end) = ResolveWindow();
-        var context = new ReportRenderContext(session.Settings.Name, session.Settings);
-        var suggested = $"profit-and-loss-{start.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}" +
-            $"-to-{end.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}";
-        await ReportExport.ExportAsync(
-            suggested,
-            [
-                new ReportExportFormat(
-                    "CSV files",
-                    ".csv",
-                    new CsvProfitAndLossRenderer().Render(_report, context)),
-            ]);
+        try
+        {
+            var (start, end) = ResolveWindow();
+            var context = new ReportRenderContext(session.Settings.Name, session.Settings, PeriodText(start, end));
+            var suggested = $"profit-and-loss-{start.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}" +
+                $"-to-{end.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}";
+            await ReportExport.ExportAsync(
+                suggested,
+                [
+                    new ReportExportFormat(
+                        "CSV files",
+                        ".csv",
+                        new CsvProfitAndLossRenderer().Render(_report, context)),
+                ]);
+        }
+        catch (Exception exception)
+        {
+            ErrorText = "The profit and loss could not be exported: " + exception.Message;
+        }
+    }
+
+    [RelayCommand]
+    private async Task ExportExcelAsync()
+    {
+        var session = _shell.Session;
+        if (session is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var (start, end) = ResolveWindow();
+            var context = new ReportRenderContext(session.Settings.Name, session.Settings, PeriodText(start, end));
+            var document = ReportDocumentBuilder.ForProfitAndLoss(_report, context);
+            var bytes = new XlsxReportRenderer().Render(document);
+            var suggested = $"profit-and-loss-{start.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}" +
+                $"-to-{end.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}";
+            await ReportExport.ExportBytesAsync(suggested, ".xlsx", "Excel files", bytes);
+        }
+        catch (Exception exception)
+        {
+            ErrorText = "The profit and loss could not be exported: " + exception.Message;
+        }
+    }
+
+    [RelayCommand]
+    private async Task ExportPdfAsync()
+    {
+        var session = _shell.Session;
+        if (session is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var (start, end) = ResolveWindow();
+            var context = new ReportRenderContext(session.Settings.Name, session.Settings, PeriodText(start, end));
+            var document = ReportDocumentBuilder.ForProfitAndLoss(_report, context);
+            var bytes = new PdfReportRenderer().Render(document);
+            var suggested = $"profit-and-loss-{start.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}" +
+                $"-to-{end.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}";
+            await ReportExport.ExportBytesAsync(suggested, ".pdf", "PDF files", bytes);
+        }
+        catch (Exception exception)
+        {
+            ErrorText = "The profit and loss could not be exported: " + exception.Message;
+        }
     }
 }

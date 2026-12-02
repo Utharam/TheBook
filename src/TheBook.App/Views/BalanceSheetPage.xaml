@@ -31,10 +31,17 @@
                 MinWidth="180"
                 Date="{Binding AsOf, Mode=TwoWay}" />
             <Button
-                Content="Export CSV..."
+                Content="Export..."
                 Margin="8,0,0,0"
-                VerticalAlignment="Bottom"
-                Command="{Binding ExportCsvCommand}" />
+                VerticalAlignment="Bottom">
+                <Button.Flyout>
+                    <MenuFlyout>
+                        <MenuFlyoutItem Text="CSV" Command="{Binding ExportCsvCommand}" />
+                        <MenuFlyoutItem Text="Excel (.xlsx)" Command="{Binding ExportExcelCommand}" />
+                        <MenuFlyoutItem Text="PDF (.pdf)" Command="{Binding ExportPdfCommand}" />
+                    </MenuFlyout>
+                </Button.Flyout>
+            </Button>
             <HyperlinkButton
                 Content="All reports"
                 VerticalAlignment="Bottom"
