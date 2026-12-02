@@ -103,6 +103,8 @@ public partial class TrialBalanceViewModel : ReportViewModelBase
             return;
         }
 
+        IsExportEnabled = false;
+
         if (!_suppressPreferenceWrites)
         {
             var custom = (DatePreset)PresetIndex == DatePreset.Custom;

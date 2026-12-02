@@ -80,6 +80,8 @@ public partial class ProfitAndLossViewModel : ReportViewModelBase
             return;
         }
 
+        IsExportEnabled = false;
+
         if (!_suppressPreferenceWrites)
         {
             var custom = (DatePreset)PresetIndex == DatePreset.Custom;

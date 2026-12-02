@@ -65,7 +65,7 @@
                         <TreeView.ItemTemplate>
                             <DataTemplate>
                                 <TreeViewItem ItemsSource="{Binding Children}">
-                                    <TextBlock Text="{Binding Label}" />
+                                    <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" />
                                 </TreeViewItem>
                             </DataTemplate>
                         </TreeView.ItemTemplate>
@@ -78,10 +78,14 @@
                         Visibility="{Binding IsAccountSearchActive, Converter={StaticResource BoolToVisibilityConverter}}">
                         <ListView.ItemTemplate>
                             <DataTemplate>
-                                <StackPanel Orientation="Horizontal" Spacing="8">
-                                    <TextBlock Text="{Binding Account.Code}" MinWidth="48" />
-                                    <TextBlock Text="{Binding Label}" />
-                                </StackPanel>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="48" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="{Binding Account.Code}" />
+                                    <TextBlock Grid.Column="1" Text="{Binding Label}" TextTrimming="CharacterEllipsis" />
+                                </Grid>
                             </DataTemplate>
                         </ListView.ItemTemplate>
                     </ListView>

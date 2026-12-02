@@ -90,7 +90,7 @@
                             ToolTipService.ToolTip="Search account...">
                             <StackPanel Orientation="Horizontal" Spacing="6">
                                 <FontIcon Glyph="&#xE721;" FontSize="14" />
-                                <TextBlock Text="{Binding AccountLabel}" />
+                                <TextBlock Text="{Binding AccountLabel}" TextTrimming="CharacterEllipsis" />
                             </StackPanel>
                         </Button>
                         <ComboBox
@@ -117,7 +117,8 @@
                             Grid.Column="4"
                             Margin="8,0,0,0"
                             Click="OnRemoveLine"
-                            ToolTipService.ToolTip="Remove line" />
+                            ToolTipService.ToolTip="Remove line"
+                            AutomationProperties.Name="Remove line" />
                     </Grid>
                 </DataTemplate>
             </ListView.ItemTemplate>

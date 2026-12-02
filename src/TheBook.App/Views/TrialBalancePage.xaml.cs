@@ -49,6 +49,16 @@ public sealed partial class TrialBalancePage : Page
         DispatcherQueue.TryEnqueue(() =>
             BalanceTable.SetRows(_viewModel.Roots ?? []));
 
-    private void OnAllReportsClick(object sender, RoutedEventArgs args) =>
-        Frame?.Navigate(typeof(ReportsPage));
+    private void OnAllReportsClick(object sender, RoutedEventArgs args)
+    {
+        if (Frame is not null && Frame.BackStack.Count > 0 &&
+            Frame.BackStack[^1].SourcePageType == typeof(ReportsPage))
+        {
+            Frame.GoBack();
+        }
+        else
+        {
+            Frame?.Navigate(typeof(ReportsPage));
+        }
+    }
 }

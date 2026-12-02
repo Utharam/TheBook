@@ -38,7 +38,7 @@
                 IsEnabled="{Binding IsExportEnabled}">
                 <Button.Flyout>
                     <MenuFlyout>
-                        <MenuFlyoutItem Text="CSV" Command="{Binding ExportCsvCommand}" />
+                        <MenuFlyoutItem Text="CSV (.csv)" Command="{Binding ExportCsvCommand}" />
                         <MenuFlyoutItem Text="Excel (.xlsx)" Command="{Binding ExportExcelCommand}" />
                         <MenuFlyoutItem Text="PDF (.pdf)" Command="{Binding ExportPdfCommand}" />
                         <MenuFlyoutItem Text="JSON" Command="{Binding ExportJsonCommand}" />
@@ -97,7 +97,7 @@
                 Visibility="{Binding BalancedBadgeVisibility}">
                 <TextBlock
                     Text="{Binding BalanceBadgeText}"
-                    Foreground="White"
+                    Foreground="{ThemeResource TheBook.AccentForegroundBrush}"
                     FontWeight="SemiBold" />
             </Border>
             <Border
@@ -107,7 +107,7 @@
                 Visibility="{Binding UnbalancedBadgeVisibility}">
                 <TextBlock
                     Text="{Binding BalanceBadgeText}"
-                    Foreground="White"
+                    Foreground="{ThemeResource TheBook.AccentForegroundBrush}"
                     FontWeight="SemiBold" />
             </Border>
         </StackPanel>

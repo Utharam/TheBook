@@ -126,9 +126,12 @@ public partial class LedgerViewModel : ReportViewModelBase
     private static LedgerAccountItem ToItem(AccountNode node)
     {
         var children = node.Children.Select(ToItem).ToList();
+        var baseLabel = node.Account.IsGroup
+            ? $"{node.Account.Name} (group)"
+            : node.Account.Name;
         var label = node.Account.IsActive
-            ? node.Account.Name
-            : $"{node.Account.Name} (inactive)";
+            ? baseLabel
+            : $"{baseLabel} (inactive)";
         return new LedgerAccountItem(node.Account, label, children);
     }
 

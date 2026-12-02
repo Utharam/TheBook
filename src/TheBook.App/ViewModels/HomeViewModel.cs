@@ -209,7 +209,7 @@ public partial class HomeViewModel : ObservableObject
         var difference = Math.Abs(
             totals.AssetsMinor - totals.LiabilitiesMinor - totals.EquityMinor);
         var amount = ReportFormatting.Amount(difference, settings);
-        BalanceBadgeText = $"OUT OF BALANCE BY {amount}";
+        BalanceBadgeText = $"OUT OF BALANCE BY {amount} \u2192";
         BalanceStateText = $"Out of balance by {amount}";
         OutOfBalanceVisibility = Visibility.Visible;
     }

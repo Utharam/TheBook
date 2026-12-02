@@ -37,7 +37,7 @@
                 IsEnabled="{Binding IsExportEnabled}">
                 <Button.Flyout>
                     <MenuFlyout>
-                        <MenuFlyoutItem Text="CSV" Command="{Binding ExportCsvCommand}" />
+                        <MenuFlyoutItem Text="CSV (.csv)" Command="{Binding ExportCsvCommand}" />
                         <MenuFlyoutItem Text="Excel (.xlsx)" Command="{Binding ExportExcelCommand}" />
                         <MenuFlyoutItem Text="PDF (.pdf)" Command="{Binding ExportPdfCommand}" />
                     </MenuFlyout>

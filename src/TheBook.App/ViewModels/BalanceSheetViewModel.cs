@@ -118,6 +118,8 @@ public partial class BalanceSheetViewModel : ObservableObject
             return;
         }
 
+        IsExportEnabled = false;
+
         var asOf = DateOnly.FromDateTime(AsOf.Date);
         await _preferences.UpdateAsync(
             session.Path,

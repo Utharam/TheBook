@@ -260,7 +260,9 @@ public sealed partial class ShellPage : Page
             {
                 XamlRoot = XamlRoot,
                 Title = "Exit The Book?",
-                Content = "Do you want to close the book and exit?",
+                Content = _shell.HasBook
+                    ? "Do you want to close the book and exit?"
+                    : "Do you want to exit The Book?",
                 PrimaryButtonText = "Exit",
                 CloseButtonText = "Stay",
                 DefaultButton = ContentDialogButton.Close,
