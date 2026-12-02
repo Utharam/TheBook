@@ -1,0 +1,270 @@
+using System.Data;
+using System.Globalization;
+using Dapper;
+using Microsoft.Data.Sqlite;
+using TheBook.Core;
+
+namespace TheBook.Data;
+
+public sealed record PostResult(bool Success, Voucher? Voucher, IReadOnlyList<string> Errors);
+
+/// <summary>
+/// The first write path into the ledger. Every voucher is inserted inside a single
+/// BEGIN IMMEDIATE transaction: validate, allocate the number, insert, commit.
+/// </summary>
+public sealed class PostingService(BookSession session)
+{
+    public async Task<PostResult> PostManualAsync(VoucherDraft draft, CancellationToken ct = default)
+    {
+        if (draft is null)
+        {
+            return Fail("A voucher draft is required.");
+        }
+
+        if (draft.Type == VoucherType.Opening)
+        {
+            return Fail("Manual posting cannot create an opening voucher. Use the opening balance flow.");
+        }
+
+        await using var tx = BeginImmediate();
+        try
+        {
+            var accounts = await LoadAccountsAsync(tx, ct);
+            var validation = VoucherValidator.Validate(draft, accounts, session.Settings, isOpening: false);
+            if (!validation.IsValid)
+            {
+                await RollbackAsync(tx);
+                return new PostResult(false, null, validation.Errors);
+            }
+
+            var voucher = await InsertVoucherAsync(draft, isOpening: false, tx, ct);
+            await tx.CommitAsync(ct);
+            return new PostResult(true, voucher, []);
+        }
+        catch (SqliteException ex)
+        {
+            await RollbackAsync(tx);
+            return Fail(DatabaseError("posting", ex));
+        }
+    }
+
+    public async Task<PostResult> PostOpeningAsync(VoucherDraft draft, CancellationToken ct = default)
+    {
+        if (draft is null)
+        {
+            return Fail("A voucher draft is required.");
+        }
+
+        if (draft.Type != VoucherType.Opening)
+        {
+            return Fail("An opening voucher must have the Opening type.");
+        }
+
+        var openingDate = session.Settings.BooksStartDate.AddDays(-1);
+        if (draft.Date != openingDate)
+        {
+            return Fail(
+                $"An opening voucher must be dated {openingDate:yyyy-MM-dd}, one day before the books start date.");
+        }
+
+        await using var tx = BeginImmediate();
+        try
+        {
+            var accounts = await LoadAccountsAsync(tx, ct);
+            var validation = VoucherValidator.Validate(draft, accounts, session.Settings, isOpening: true);
+            if (!validation.IsValid)
+            {
+                await RollbackAsync(tx);
+                return new PostResult(false, null, validation.Errors);
+            }
+
+            var existingOpening = await session.Connection.ExecuteScalarAsync<int>(
+                new CommandDefinition(
+                    "SELECT COUNT(*) FROM vouchers WHERE type = 'Opening' AND is_reversed = 0;",
+                    transaction: tx,
+                    cancellationToken: ct));
+            if (existingOpening > 0)
+            {
+                await RollbackAsync(tx);
+                return Fail("An opening voucher already exists. Reverse it before posting a new one.");
+            }
+
+            var voucher = await InsertVoucherAsync(draft, isOpening: true, tx, ct);
+            await tx.CommitAsync(ct);
+            return new PostResult(true, voucher, []);
+        }
+        catch (SqliteException ex)
+        {
+            await RollbackAsync(tx);
+            return Fail(DatabaseError("posting the opening voucher", ex));
+        }
+    }
+
+    public async Task<PostResult> ReverseAsync(
+        Guid voucherId,
+        DateOnly reversalDate,
+        string? narration,
+        CancellationToken ct = default)
+    {
+        if (reversalDate < session.Settings.BooksStartDate)
+        {
+            return Fail(
+                $"A reversal must be dated on or after the books start date {session.Settings.BooksStartDate:yyyy-MM-dd}.");
+        }
+
+        await using var tx = BeginImmediate();
+        try
+        {
+            var repository = new VoucherRepository(session);
+            var original = await repository.GetAsync(voucherId, tx);
+            if (original is null)
+            {
+                await RollbackAsync(tx);
+                return Fail("The voucher to reverse was not found.");
+            }
+
+            if (original.IsReversal)
+            {
+                await RollbackAsync(tx);
+                return Fail("A reversal voucher cannot itself be reversed.");
+            }
+
+            if (original.IsReversed)
+            {
+                await RollbackAsync(tx);
+                return Fail("The voucher has already been reversed.");
+            }
+
+            var existingReversal = await session.Connection.ExecuteScalarAsync<int>(
+                new CommandDefinition(
+                    "SELECT COUNT(*) FROM vouchers WHERE reversal_of_id = @id;",
+                    new { id = voucherId.ToString("N", CultureInfo.InvariantCulture) },
+                    tx,
+                    cancellationToken: ct));
+            if (existingReversal > 0)
+            {
+                await RollbackAsync(tx);
+                return Fail("The voucher already has a reversal.");
+            }
+
+            const string prefix = "REV";
+            var fiscalYear = FiscalYear.Label(reversalDate, session.Settings.FiscalYearStartMonth);
+            var sequence = await new SequenceRepository(session).NextAsync(tx, prefix, fiscalYear, ct);
+
+            var reversalId = Guid.NewGuid();
+            var lines = original.Lines
+                .Select(line => new VoucherLine(
+                    Guid.NewGuid(),
+                    reversalId,
+                    line.AccountId,
+                    checked(-line.AmountMinor),
+                    line.Memo,
+                    line.SortOrder))
+                .ToList();
+
+            var reversal = new Voucher(
+                reversalId,
+                original.Type,
+                VoucherNumbering.Format(prefix, fiscalYear, sequence),
+                reversalDate,
+                narration,
+                original.Reference,
+                null,
+                voucherId,
+                true,
+                false,
+                lines);
+
+            // The original is flagged first: the partial unique index on Opening vouchers
+            // counts rows with is_reversed = 0, so the reversal of an Opening voucher may
+            // only be inserted once the original has left that index. Both writes share
+            // this transaction, so a failure rolls back the flag too.
+            await repository.SetReversedAsync(voucherId, tx);
+            await repository.InsertAsync(reversal, tx);
+            await tx.CommitAsync(ct);
+            return new PostResult(true, reversal, []);
+        }
+        catch (SqliteException ex)
+        {
+            await RollbackAsync(tx);
+            return Fail(DatabaseError("reversing", ex));
+        }
+    }
+
+    private SqliteTransaction BeginImmediate() =>
+        session.Connection.BeginTransaction(IsolationLevel.Serializable, deferred: false);
+
+    private async Task<IReadOnlyDictionary<Guid, Account>> LoadAccountsAsync(
+        SqliteTransaction tx,
+        CancellationToken ct) =>
+        (await new AccountRepository(session).GetAllAsync(tx, ct)).ToDictionary(a => a.Id);
+
+    private async Task<Voucher> InsertVoucherAsync(
+        VoucherDraft draft,
+        bool isOpening,
+        SqliteTransaction tx,
+        CancellationToken ct)
+    {
+        var type = isOpening ? VoucherType.Opening : draft.Type;
+        var prefix = VoucherNumbering.PrefixFor(type, isReversal: false);
+        var fiscalYear = FiscalYear.Label(draft.Date, session.Settings.FiscalYearStartMonth);
+        var sequence = await new SequenceRepository(session).NextAsync(tx, prefix, fiscalYear, ct);
+
+        var voucherId = Guid.NewGuid();
+        var lines = draft.Lines
+            .Select((line, index) => new VoucherLine(
+                Guid.NewGuid(),
+                voucherId,
+                line.AccountId,
+                line.AmountMinor,
+                line.Memo,
+                index))
+            .ToList();
+
+        var voucher = new Voucher(
+            voucherId,
+            type,
+            VoucherNumbering.Format(prefix, fiscalYear, sequence),
+            draft.Date,
+            draft.Narration,
+            draft.Reference,
+            null,
+            null,
+            false,
+            false,
+            lines);
+
+        await new VoucherRepository(session).InsertAsync(voucher, tx);
+        return voucher;
+    }
+
+    private static PostResult Fail(string error) => new(false, null, [error]);
+
+    private static async Task RollbackAsync(SqliteTransaction tx)
+    {
+        try
+        {
+            await tx.RollbackAsync(CancellationToken.None);
+        }
+        catch (InvalidOperationException)
+        {
+            // The transaction was already completed; there is nothing left to undo.
+        }
+    }
+
+    private static string DatabaseError(string action, SqliteException ex)
+    {
+        var message = ex.Message;
+        if (message.Contains("ux_vouchers_opening", StringComparison.Ordinal))
+        {
+            return "An opening voucher already exists. Reverse it before posting a new one.";
+        }
+
+        if (message.Contains("ux_vouchers_reversal", StringComparison.Ordinal))
+        {
+            return "The voucher already has a reversal.";
+        }
+
+        return $"A database error prevented {action}: {message}";
+    }
+}
