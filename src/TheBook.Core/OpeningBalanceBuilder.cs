@@ -44,14 +44,29 @@ public static class OpeningBalanceBuilder
                 continue;
             }
 
-            if (!accounts.ContainsKey(input.AccountId))
+            if (!accounts.TryGetValue(input.AccountId, out var account))
             {
                 errors.Add($"Opening balance line {i + 1} references an unknown account.");
                 continue;
             }
 
+            if (account.IsGroup)
+            {
+                errors.Add($"Opening balance line {i + 1} references a group account.");
+                continue;
+            }
+
+            if (!account.IsActive)
+            {
+                errors.Add($"Opening balance line {i + 1} references an inactive account.");
+                continue;
+            }
+
             lines.Add(VoucherDraftFactory.Line(input.AccountId, input.Side, input.AmountMinor));
         }
+
+        if (lines.Count < 2)
+            errors.Add("An opening voucher requires at least two posting lines.");
 
         Int128 sum = 0;
         foreach (var line in lines)

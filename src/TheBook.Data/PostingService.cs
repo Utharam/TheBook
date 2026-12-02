@@ -151,6 +151,12 @@ public sealed class PostingService(BookSession session)
             var fiscalYear = FiscalYear.Label(reversalDate, session.Settings.FiscalYearStartMonth);
             var sequence = await new SequenceRepository(session).NextAsync(tx, prefix, fiscalYear, ct);
 
+            if (original.Lines.Any(line => line.AmountMinor == long.MinValue))
+            {
+                await RollbackAsync(tx);
+                return Fail("Cannot reverse a line with the minimum representable amount.");
+            }
+
             var reversalId = Guid.NewGuid();
             var lines = original.Lines
                 .Select(line => new VoucherLine(
@@ -175,10 +181,11 @@ public sealed class PostingService(BookSession session)
                 false,
                 lines);
 
-            // The original is flagged first: the partial unique index on Opening vouchers
-            // counts rows with is_reversed = 0, so the reversal of an Opening voucher may
-            // only be inserted once the original has left that index. Both writes share
-            // this transaction, so a failure rolls back the flag too.
+            // Flag the original before inserting the reversal so the final state is
+            // internally consistent at every point in the transaction. The opening index
+            // excludes both is_reversed originals and is_reversal rows, so the order is
+            // not required for uniqueness; both writes still share this transaction and
+            // roll back together.
             await repository.SetReversedAsync(voucherId, tx);
             await repository.InsertAsync(reversal, tx);
             await tx.CommitAsync(ct);

@@ -15,6 +15,9 @@ public static class VoucherValidator
     {
         var errors = new List<string>();
 
+        if (!Enum.IsDefined(draft.Type))
+            errors.Add("Unknown voucher type.");
+
         if (draft.Lines.Count < 2)
             errors.Add("A voucher must have at least two lines.");
 

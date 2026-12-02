@@ -12,7 +12,7 @@ public sealed class SequenceRepository(BookSession session)
         SqliteTransaction tx,
         string prefix,
         int fiscalYear,
-        CancellationToken cancellationToken = default)
+        CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(tx);
         ArgumentException.ThrowIfNullOrWhiteSpace(prefix);
@@ -27,6 +27,6 @@ public sealed class SequenceRepository(BookSession session)
                 """,
                 new { prefix, fiscalYear },
                 tx,
-                cancellationToken: cancellationToken));
+                cancellationToken: ct));
     }
 }

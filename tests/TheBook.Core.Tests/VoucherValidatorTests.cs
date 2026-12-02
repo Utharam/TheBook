@@ -139,6 +139,18 @@ public class VoucherValidatorTests
         => Assert.True(VoucherValidator.Validate(Draft(-100, 100), Accounts(), Settings()).IsValid);
 
     [Fact]
+    public void Validator_rejects_undefined_voucher_type()
+    {
+        var draft = new VoucherDraft((VoucherType)999, new DateOnly(2026, 4, 1), null, null,
+            new[] { new VoucherLineDraft(CashId, -100, null), new VoucherLineDraft(SalesId, 100, null) });
+
+        var result = VoucherValidator.Validate(draft, Accounts(), Settings());
+
+        Assert.False(result.IsValid);
+        Assert.Contains("type", string.Join(" ", result.Errors), StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public void Validator_collects_multiple_errors()
     {
         var draft = new VoucherDraft(VoucherType.Journal, new DateOnly(2026, 1, 1), null, null,

@@ -39,6 +39,22 @@ public sealed class ReversalTests : PostingTestBase
     }
 
     [Fact]
+    public async Task Reversal_creates_inverse_and_second_reversal_is_refused()
+    {
+        await using var session = await BookSession.CreateAsync(TempBook(), Settings());
+        await SeedCashAndSales(session);
+        var service = new PostingService(session);
+        var original = await service.PostManualAsync(Draft(-1000, 1000, new DateOnly(2026, 4, 2)));
+        var first = await service.ReverseAsync(original.Voucher!.Id, new DateOnly(2026, 4, 3), null);
+
+        var second = await service.ReverseAsync(original.Voucher.Id, new DateOnly(2026, 4, 4), null);
+
+        Assert.True(first.Success, string.Join(" ", first.Errors));
+        Assert.False(second.Success);
+        Assert.True((await new VoucherRepository(session).GetAsync(original.Voucher.Id))!.IsReversed);
+    }
+
+    [Fact]
     public async Task Reversal_of_missing_voucher_is_refused()
     {
         await using var session = await BookSession.CreateAsync(TempBook(), Settings());
