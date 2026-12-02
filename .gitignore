@@ -1,0 +1,8 @@
+bin/
+obj/
+.vs/
+TestResults/
+publish/
+installer/Output/
+*.ledger
+*.ledger.lock
