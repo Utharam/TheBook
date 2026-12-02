@@ -8,10 +8,15 @@ public abstract class BookTest : IDisposable
 
     protected string TempBook()
     {
+        return Path.Combine(TempDirectory(), "book.ledger");
+    }
+
+    protected string TempDirectory()
+    {
         var directory = Path.Combine(Path.GetTempPath(), "thebook-data-tests", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(directory);
         _directories.Add(directory);
-        return Path.Combine(directory, "book.ledger");
+        return directory;
     }
 
     protected static BookSettings Settings() =>
