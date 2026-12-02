@@ -107,7 +107,4 @@ public partial class CompanyLibraryViewModel : ObservableObject
         var result = builder.ToString().Trim();
         return result.Length == 0 ? "Company" : result;
     }
-
-    public static string FormatLastOpened(DateTimeOffset lastOpened) =>
-        new RecentBookItem(string.Empty, string.Empty, lastOpened).LastOpenedText;
 }
