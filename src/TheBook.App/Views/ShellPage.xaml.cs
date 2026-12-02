@@ -25,6 +25,16 @@ public sealed partial class ShellPage : Page
     {
         InitializeComponent();
 
+#if DEBUG
+        // Developer-only scaffold; Release builds must never show it.
+        NavRail.FooterMenuItems.Add(new NavigationViewItem
+        {
+            Content = "Debug: Tree table",
+            Tag = "DebugTree",
+            Icon = new FontIcon { Glyph = "\uE943" },
+        });
+#endif
+
         _shell = AppHost.Services.GetRequiredService<ShellViewModel>();
         _theme = AppHost.Services.GetRequiredService<ThemeService>();
 
@@ -38,22 +48,9 @@ public sealed partial class ShellPage : Page
         BookNameText.Text = _shell.BookName;
         UpdateThemeToggle();
 
-        Loaded += (_, _) => UpdateChromeLayout();
-        SizeChanged += (_, _) => UpdateChromeLayout();
-
         // Start on the company library; the rail takes over once a book is open.
         ContentFrame.Navigated += OnContentFrameNavigated;
         ContentFrame.Navigate(typeof(CompanyLibraryPage));
-    }
-
-    /// <summary>
-    /// Drops the keyboard-hint text when the window is too narrow for the
-    /// command header, so the remaining controls never overlap.
-    /// </summary>
-    private void UpdateChromeLayout()
-    {
-        var width = XamlRoot?.Size.Width ?? ActualWidth;
-        CommandHintText.Visibility = width < 1100 ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private void OnBookOpened()
@@ -345,19 +342,4 @@ public sealed partial class ShellPage : Page
         }
     }
 
-    private async void OnCommandPaletteAccelerator(
-        KeyboardAccelerator sender,
-        KeyboardAcceleratorInvokedEventArgs args)
-    {
-        args.Handled = true;
-        var dialog = new ContentDialog
-        {
-            XamlRoot = XamlRoot,
-            Title = "Command palette",
-            Content = "The command palette arrives in a later milestone.",
-            CloseButtonText = "OK",
-            DefaultButton = ContentDialogButton.Close,
-        };
-        await dialog.ShowAsync();
-    }
 }

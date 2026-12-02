@@ -59,7 +59,6 @@ Current status: 276 tests passing (157 Core, 67 Data, 52 Reports).
 - `Esc` — go back one screen. On the book home, it opens the Exit / Stay prompt.
 - `Enter` — activate the focused or selected row. In account search, it picks the first match.
 - `Ctrl+F` — focus the Ledger account search. `Esc` clears the search first.
-- `Ctrl+K` — command palette placeholder (arrives in a later milestone).
 
 In Manual Journal, the account button opens the searchable account picker; type a code or name and press Enter.
 

@@ -7,13 +7,6 @@
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     mc:Ignorable="d">
 
-    <Page.KeyboardAccelerators>
-        <KeyboardAccelerator
-            Modifiers="Control"
-            Key="K"
-            Invoked="OnCommandPaletteAccelerator" />
-    </Page.KeyboardAccelerators>
-
     <Grid Background="{ThemeResource TheBook.PaperBrush}" KeyDown="OnShellKeyDown">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
@@ -86,13 +79,6 @@
                         Click="OnCompanySwitcherClick" />
                 </StackPanel>
 
-                <TextBlock
-                    x:Name="CommandHintText"
-                    Grid.Column="3"
-                    VerticalAlignment="Center"
-                    Style="{StaticResource TheBook.HintTextBlockStyle}"
-                    Margin="0,0,12,0"
-                    Text="Ctrl+K for commands" />
                 <Button
                     x:Name="ThemeToggleButton"
                     Grid.Column="4"
@@ -152,14 +138,6 @@
                     </NavigationViewItem.Icon>
                 </NavigationViewItem>
             </NavigationView.MenuItems>
-
-            <NavigationView.FooterMenuItems>
-                <NavigationViewItem Content="Debug: Tree table" Tag="DebugTree">
-                    <NavigationViewItem.Icon>
-                        <FontIcon Glyph="&#xE943;" />
-                    </NavigationViewItem.Icon>
-                </NavigationViewItem>
-            </NavigationView.FooterMenuItems>
 
             <NavigationView.Content>
                 <Frame x:Name="ContentFrame" />
