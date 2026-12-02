@@ -43,6 +43,14 @@ public partial class ShellViewModel : ObservableObject
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
 
+        var fullPath = Path.GetFullPath(path);
+        if (_session is not null &&
+            string.Equals(Path.GetFullPath(_session.Path), fullPath, StringComparison.OrdinalIgnoreCase))
+        {
+            BookOpened?.Invoke();
+            return;
+        }
+
         var session = await _library.OpenAsync(path);
         await SwapSessionAsync(session);
     }

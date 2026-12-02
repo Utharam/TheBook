@@ -22,7 +22,7 @@
             Margin="0,12,0,12">
             <Button
                 Content="Create book"
-                Style="{StaticResource AccentButtonStyle}"
+                Style="{StaticResource TheBook.AccentButtonStyle}"
                 Click="OnCreateClick" />
             <Button
                 Content="Refresh"

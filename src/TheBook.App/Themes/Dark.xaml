@@ -12,6 +12,9 @@
             <SolidColorBrush x:Key="TheBook.LineBrush" Color="#3B3B42" />
             <SolidColorBrush x:Key="TheBook.InkBrush" Color="#F2EFE9" />
             <SolidColorBrush x:Key="TheBook.InkSecondaryBrush" Color="#A9A49B" />
+            <SolidColorBrush x:Key="TheBook.DangerBrush" Color="#E07A5F" />
+            <SolidColorBrush x:Key="TheBook.WarningBrush" Color="#D8A657" />
+            <SolidColorBrush x:Key="TheBook.SuccessBrush" Color="#7BC49B" />
 
             <!-- Jade accent, brightened for charcoal; accent text stays legible. -->
             <SolidColorBrush x:Key="TheBook.AccentBrush" Color="#4FBE93" />

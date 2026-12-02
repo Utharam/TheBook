@@ -116,17 +116,21 @@ public sealed class CreateBookDialog : ContentDialog
             return;
         }
 
-        if (_decimalsBox.Value is < 0 or > 4 || double.IsNaN(_decimalsBox.Value))
+        if (_decimalsBox.Value is < 0 or > 4 ||
+            double.IsNaN(_decimalsBox.Value) ||
+            _decimalsBox.Value != Math.Truncate(_decimalsBox.Value))
         {
             args.Cancel = true;
-            _errorText.Text = "Decimal places must be between 0 and 4.";
+            _errorText.Text = "Decimal places must be a whole number between 0 and 4.";
             return;
         }
 
-        if (_fiscalYearBox.Value is < 1 or > 12 || double.IsNaN(_fiscalYearBox.Value))
+        if (_fiscalYearBox.Value is < 1 or > 12 ||
+            double.IsNaN(_fiscalYearBox.Value) ||
+            _fiscalYearBox.Value != Math.Truncate(_fiscalYearBox.Value))
         {
             args.Cancel = true;
-            _errorText.Text = "Fiscal year start month must be between 1 and 12.";
+            _errorText.Text = "Fiscal year start month must be a whole number between 1 and 12.";
             return;
         }
 

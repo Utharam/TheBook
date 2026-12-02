@@ -14,7 +14,6 @@ public sealed partial class ShellPage : Page
 {
     private readonly ShellViewModel _shell;
     private readonly ThemeService _theme;
-    private readonly CompanyLibraryViewModel _library;
 
     public ShellPage()
     {
@@ -22,7 +21,6 @@ public sealed partial class ShellPage : Page
 
         _shell = AppHost.Services.GetRequiredService<ShellViewModel>();
         _theme = AppHost.Services.GetRequiredService<ThemeService>();
-        _library = AppHost.Services.GetRequiredService<CompanyLibraryViewModel>();
 
         _shell.PropertyChanged += (_, _) => BookNameText.Text = _shell.BookName;
         _shell.BookOpened += OnBookOpened;

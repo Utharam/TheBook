@@ -6,12 +6,15 @@
     <ResourceDictionary.ThemeDictionaries>
         <ResourceDictionary x:Key="Light">
 
-            <SolidColorBrush x:Key="TheBook.PaperBrush" Color="#FBF7F0" />
-            <SolidColorBrush x:Key="TheBook.SurfaceBrush" Color="#FFFFFF" />
+            <SolidColorBrush x:Key="TheBook.PaperBrush" Color="#F6F1E7" />
+            <SolidColorBrush x:Key="TheBook.SurfaceBrush" Color="#FBF7F0" />
             <SolidColorBrush x:Key="TheBook.SurfaceAltBrush" Color="#F3EDE2" />
             <SolidColorBrush x:Key="TheBook.LineBrush" Color="#E3DACA" />
             <SolidColorBrush x:Key="TheBook.InkBrush" Color="#322D26" />
             <SolidColorBrush x:Key="TheBook.InkSecondaryBrush" Color="#6E675C" />
+            <SolidColorBrush x:Key="TheBook.DangerBrush" Color="#A63D2F" />
+            <SolidColorBrush x:Key="TheBook.WarningBrush" Color="#B7791F" />
+            <SolidColorBrush x:Key="TheBook.SuccessBrush" Color="#2F7D5A" />
 
             <!-- Jade accent. The text variant is deepened so jade text on
                  warm paper clears WCAG AA; the fill variant is paired with

@@ -44,6 +44,7 @@ public sealed partial class TreeTable : UserControl
         InitializeComponent();
         RowsList.ItemClick += OnRowClick;
         RowsList.ContainerContentChanging += OnContainerContentChanging;
+        RowsList.SizeChanged += OnRowsSizeChanged;
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;
     }
@@ -83,30 +84,25 @@ public sealed partial class TreeTable : UserControl
         }
     }
 
-    private async void Refresh(bool preserveScroll)
+    private void Refresh(bool preserveScroll)
     {
-        try
+        double offset = 0;
+        if (preserveScroll && _rowsScrollViewer is not null)
         {
-            double offset = 0;
-            if (preserveScroll && _rowsScrollViewer is not null)
-            {
-                offset = _rowsScrollViewer.VerticalOffset;
-            }
-
-            RowsList.ItemsSource = _roots is null
-                ? null
-                : TreeTableFlattener.Flatten(_roots, row => _expandedRows.Contains(row));
-
-            if (preserveScroll)
-            {
-                RowsList.UpdateLayout();
-                _rowsScrollViewer?.ChangeView(null, offset, null, disableAnimation: true);
-            }
+            offset = _rowsScrollViewer.VerticalOffset;
         }
-        catch (Exception)
+
+        RowsList.ItemsSource = _roots is null
+            ? null
+            : TreeTableFlattener.Flatten(_roots, row => _expandedRows.Contains(row));
+
+        if (preserveScroll)
         {
-            // Rebinding after disposal of the visual tree is not fatal for the spike.
+            RowsList.UpdateLayout();
+            _rowsScrollViewer?.ChangeView(null, offset, null, disableAnimation: true);
         }
+
+        UpdateHeaderWidth();
     }
 
     private void ToggleRow(TreeTableRow row)
@@ -192,7 +188,10 @@ public sealed partial class TreeTable : UserControl
 
                 if (row.IsGroup)
                 {
-                    var panel = new StackPanel { Orientation = Orientation.Horizontal };
+                    var panel = new Grid { Margin = new Thickness(indent, 0, 0, 0) };
+                    panel.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                    panel.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+
                     var chevron = new FontIcon
                     {
                         Glyph = _expandedRows.Contains(row) ? "\uE70D" : "\uE76C",
@@ -205,9 +204,13 @@ public sealed partial class TreeTable : UserControl
                     };
                     AutomationProperties.SetName(toggle, cell);
                     toggle.Click += (_, _) => ToggleRow(row);
+                    Grid.SetColumn(toggle, 0);
                     panel.Children.Add(toggle);
+
+                    text.Margin = new Thickness(4, 0, 0, 0);
+                    Grid.SetColumn(text, 1);
                     panel.Children.Add(text);
-                    panel.Margin = new Thickness(indent, 0, 0, 0);
+
                     Grid.SetColumn(panel, 0);
                     root.Children.Add(panel);
                     continue;
@@ -225,6 +228,23 @@ public sealed partial class TreeTable : UserControl
     {
         BuildHeader();
         AttachScrollViewer();
+        UpdateHeaderWidth();
+    }
+
+    private void OnRowsSizeChanged(object sender, SizeChangedEventArgs args)
+    {
+        UpdateHeaderWidth();
+    }
+
+    private void UpdateHeaderWidth()
+    {
+        if (_rowsScrollViewer is null)
+        {
+            return;
+        }
+
+        var scrollBarWidth = Math.Max(0, RowsList.ActualWidth - _rowsScrollViewer.ViewportWidth);
+        HeaderGrid.Margin = new Thickness(0, 0, scrollBarWidth, 0);
     }
 
     private void OnUnloaded(object sender, RoutedEventArgs args)
@@ -258,6 +278,8 @@ public sealed partial class TreeTable : UserControl
         {
             HeaderTranslate.X = -_rowsScrollViewer.HorizontalOffset;
         }
+
+        UpdateHeaderWidth();
     }
 
     private void BuildHeader()

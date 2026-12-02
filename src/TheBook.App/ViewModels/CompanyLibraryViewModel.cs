@@ -33,9 +33,6 @@ public partial class CompanyLibraryViewModel : ObservableObject
 
     public ObservableCollection<RecentBookItem> Recent { get; } = [];
 
-    [ObservableProperty]
-    public partial bool HasRecent { get; set; }
-
     [RelayCommand]
     public async Task LoadAsync()
     {
@@ -45,8 +42,6 @@ public partial class CompanyLibraryViewModel : ObservableObject
         {
             Recent.Add(new RecentBookItem(book.Path, book.Name, book.LastOpened));
         }
-
-        HasRecent = Recent.Count > 0;
     }
 
     public async Task CreateBookAsync(BookSettings settings)
@@ -54,6 +49,12 @@ public partial class CompanyLibraryViewModel : ObservableObject
         ArgumentNullException.ThrowIfNull(settings);
 
         var path = ComputeBookPath(settings.Name);
+        var directory = Path.GetDirectoryName(path);
+        if (!string.IsNullOrEmpty(directory))
+        {
+            Directory.CreateDirectory(directory);
+        }
+
         await _shell.CreateBookAsync(path, settings);
     }
 
@@ -82,7 +83,6 @@ public partial class CompanyLibraryViewModel : ObservableObject
         var directory = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
             "The Book");
-        Directory.CreateDirectory(directory);
 
         var candidate = Path.Combine(directory, safeName + ".ledger");
         var index = 2;
