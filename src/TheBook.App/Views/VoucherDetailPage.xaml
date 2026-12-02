@@ -39,13 +39,13 @@
         <StackPanel Grid.Row="1" Margin="0,12,0,0">
             <Border
                 Padding="8"
-                BorderBrush="#FFC42B1A"
+                BorderBrush="{ThemeResource TheBook.DangerBrush}"
                 BorderThickness="1"
                 Visibility="{x:Bind ToVisibility(_viewModel.HasErrorText), Mode=OneWay}">
                 <TextBlock
                     Text="{x:Bind _viewModel.ErrorText, Mode=OneWay}"
                     TextWrapping="Wrap"
-                    Foreground="#FFC42B1A" />
+                    Foreground="{ThemeResource TheBook.DangerBrush}" />
             </Border>
             <TextBlock
                 Text="{x:Bind _viewModel.StatusText, Mode=OneWay}"

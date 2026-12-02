@@ -19,6 +19,8 @@
             <!-- Jade accent, brightened for charcoal; accent text stays legible. -->
             <SolidColorBrush x:Key="TheBook.AccentBrush" Color="#4FBE93" />
             <SolidColorBrush x:Key="TheBook.AccentInkBrush" Color="#6FD3A9" />
+            <SolidColorBrush x:Key="TheBook.AccentFillBrush" Color="#4FBE93" />
+            <SolidColorBrush x:Key="TheBook.AccentForegroundBrush" Color="#12251D" />
             <SolidColorBrush x:Key="TheBook.AccentSoftBrush" Color="#2A3A33" />
 
         </ResourceDictionary>

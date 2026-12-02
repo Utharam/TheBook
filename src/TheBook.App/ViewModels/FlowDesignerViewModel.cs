@@ -447,8 +447,8 @@ public partial class FlowDesignerViewModel : ObservableObject
             var template = await new FlowTemplateRepository(session).GetAsync(id);
             if (template is null)
             {
-                ErrorText = "The flow template was not found in this book.";
                 Rebuild();
+                ErrorText = "The flow template was not found in this book.";
                 return;
             }
 

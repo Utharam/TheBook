@@ -27,7 +27,7 @@
             <TextBlock
                 x:Name="ErrorText"
                 TextWrapping="Wrap"
-                Foreground="#FFC42B1A" />
+                Foreground="{ThemeResource TheBook.DangerBrush}" />
         </StackPanel>
     </ScrollViewer>
 </ContentDialog>

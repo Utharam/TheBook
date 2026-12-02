@@ -54,7 +54,7 @@
             <TextBlock
                 Text="{Binding ErrorText}"
                 TextWrapping="Wrap"
-                Foreground="#FFC42B1A" />
+                Foreground="{ThemeResource TheBook.DangerBrush}" />
             <TextBlock
                 Text="{Binding StatusText}"
                 Style="{StaticResource TheBook.HintTextBlockStyle}" />

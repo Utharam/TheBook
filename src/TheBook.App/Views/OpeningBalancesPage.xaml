@@ -36,9 +36,9 @@
             Grid.Row="2"
             Margin="0,8,0,0"
             Padding="8"
-            BorderBrush="#FFC42B1A"
+            BorderBrush="{ThemeResource TheBook.DangerBrush}"
             BorderThickness="1">
-            <TextBlock Text="{Binding ErrorText}" TextWrapping="Wrap" Foreground="#FFC42B1A" />
+            <TextBlock Text="{Binding ErrorText}" TextWrapping="Wrap" Foreground="{ThemeResource TheBook.DangerBrush}" />
         </Border>
 
         <Grid Grid.Row="3" Margin="0,12,0,4">

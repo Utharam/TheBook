@@ -22,10 +22,9 @@ public sealed class TreeTableColumn
 }
 
 /// <summary>
-/// Virtualized tree table for the M0 spike. Rows come from
+/// Virtualized tree table used by the trial balance and ledger. Rows come from
 /// <see cref="TreeTableFlattener"/>; group rows toggle with a chevron or a
-/// row click. Keep this behind the debug page — it is not the production
-/// report UI.
+/// row click.
 /// </summary>
 public sealed partial class TreeTable : UserControl
 {

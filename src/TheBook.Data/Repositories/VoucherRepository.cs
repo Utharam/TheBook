@@ -133,7 +133,7 @@ public sealed class VoucherRepository(BookSession session)
                         currency_code, fx_rate)
                     VALUES (
                         @id, @voucherId, @accountId, @amountMinor, @memo, @sortOrder,
-                        NULL, NULL);
+                        @currencyCode, NULL);
                     """,
                     new
                     {
@@ -143,6 +143,7 @@ public sealed class VoucherRepository(BookSession session)
                         amountMinor = line.AmountMinor,
                         memo = line.Memo,
                         sortOrder = line.SortOrder,
+                        currencyCode = session.Settings.Currency,
                     },
                     tx));
         }

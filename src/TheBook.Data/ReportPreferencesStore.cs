@@ -86,8 +86,25 @@ public sealed class ReportPreferencesStore
                 Directory.CreateDirectory(directory);
             }
 
-            await using var stream = File.Create(_filePath);
-            await JsonSerializer.SerializeAsync(stream, _cache, SerializerOptions, cancellationToken);
+            var temp = _filePath + ".tmp-" + Guid.NewGuid().ToString("N");
+            try
+            {
+                await using (var stream = File.Create(temp))
+                {
+                    await JsonSerializer.SerializeAsync(
+                        stream,
+                        _cache,
+                        SerializerOptions,
+                        cancellationToken);
+                }
+
+                File.Move(temp, _filePath, overwrite: true);
+            }
+            catch
+            {
+                TryDelete(temp);
+                throw;
+            }
         }
         finally
         {
@@ -132,12 +149,36 @@ public sealed class ReportPreferencesStore
             return;
         }
 
-        await using var stream = File.OpenRead(_filePath);
-        _cache = await JsonSerializer.DeserializeAsync<Dictionary<string, ReportPreferences>>(
-            stream,
-            SerializerOptions,
-            cancellationToken)
-            ?? new Dictionary<string, ReportPreferences>(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            await using var stream = File.OpenRead(_filePath);
+            _cache = await JsonSerializer.DeserializeAsync<Dictionary<string, ReportPreferences>>(
+                stream,
+                SerializerOptions,
+                cancellationToken)
+                ?? new Dictionary<string, ReportPreferences>(StringComparer.OrdinalIgnoreCase);
+        }
+        catch (JsonException)
+        {
+            // App state is replaceable: a corrupt preferences file falls back to
+            // defaults instead of breaking every report screen.
+            _cache = new Dictionary<string, ReportPreferences>(StringComparer.OrdinalIgnoreCase);
+        }
+    }
+
+    private static void TryDelete(string path)
+    {
+        try
+        {
+            if (File.Exists(path))
+            {
+                File.Delete(path);
+            }
+        }
+        catch (IOException)
+        {
+            // The original preferences file is still intact.
+        }
     }
 
     private static string Key(string bookPath) => Path.GetFullPath(bookPath);

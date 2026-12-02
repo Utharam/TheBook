@@ -52,7 +52,7 @@ public sealed class CreateBookDialog : ContentDialog
         _startDatePicker.Date = new DateTimeOffset(new DateTime(DateTime.Now.Year, 1, 1));
         _errorText = new TextBlock
         {
-            Foreground = new Microsoft.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(0xFF, 0xC4, 0x2B, 0x1A)),
+            Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["TheBook.DangerBrush"],
             TextWrapping = TextWrapping.Wrap,
         };
         _pathText = new TextBlock

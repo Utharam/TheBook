@@ -107,9 +107,12 @@ public static class CsvImporter
 
         // Parents must exist in the file or the book, and the file's own
         // parent chain must not loop.
-        var existingCodes = (await new AccountRepository(session)
-                .GetAllAsync(null, cancellationToken))
+        var existingAccounts = await new AccountRepository(session)
+            .GetAllAsync(null, cancellationToken);
+        var existingCodes = existingAccounts
             .ToDictionary(account => account.Code, account => account.Id, StringComparer.Ordinal);
+        var existingByCode = existingAccounts
+            .ToDictionary(account => account.Code, StringComparer.Ordinal);
         var rowByCode = parsed.ToDictionary(row => row.Code, StringComparer.Ordinal);
 
         foreach (var row in parsed)
@@ -131,8 +134,15 @@ public static class CsvImporter
                 continue;
             }
 
-            if (fileCodes.ContainsKey(row.Parent) || existingCodes.ContainsKey(row.Parent))
+            if (rowByCode.TryGetValue(row.Parent, out var parentRow))
             {
+                ValidateParent(row, parentRow.Group, parentRow.Type, errors);
+                continue;
+            }
+
+            if (existingByCode.TryGetValue(row.Parent, out var existingParent))
+            {
+                ValidateParent(row, existingParent.IsGroup, existingParent.Type, errors);
                 continue;
             }
 
@@ -308,23 +318,16 @@ public static class CsvImporter
             }
 
             var text = hasDebit ? debitText : creditText;
-            if (!decimal.TryParse(
+            if (!OpeningBalanceAmount.TryParseMinor(
                     text,
-                    NumberStyles.Number | NumberStyles.AllowThousands,
+                    session.Settings.DecimalPlaces,
                     CultureInfo.InvariantCulture,
-                    out var amount))
+                    out var minor) ||
+                minor <= 0)
             {
-                errors.Add($"Row {rowNumber}: '{text}' is not a valid amount.");
-                continue;
-            }
-
-            var minor = Money.FromMajor(
-                amount,
-                session.Settings.DecimalPlaces,
-                session.Settings.Currency).MinorUnits;
-            if (minor <= 0)
-            {
-                errors.Add($"Row {rowNumber}: the amount must be greater than zero.");
+                errors.Add(
+                    $"Row {rowNumber}: '{text}' is not a valid positive amount at " +
+                    $"{session.Settings.DecimalPlaces} decimal places.");
                 continue;
             }
 
@@ -374,6 +377,26 @@ public static class CsvImporter
             default:
                 value = false;
                 return false;
+        }
+    }
+
+    private static void ValidateParent(
+        CoaRow row,
+        bool parentIsGroup,
+        AccountType parentType,
+        List<string> errors)
+    {
+        if (!parentIsGroup)
+        {
+            errors.Add(
+                $"Row {row.RowNumber}: the parent account '{row.Parent}' is a posting account; " +
+                "only group accounts can be parents.");
+        }
+        else if (parentType != row.Type)
+        {
+            errors.Add(
+                $"Row {row.RowNumber}: the account type {row.Type} does not match " +
+                $"its parent group's type {parentType}.");
         }
     }
 

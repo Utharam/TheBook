@@ -1,8 +1,6 @@
 using System.Collections.ObjectModel;
-using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
-using Dapper;
 using TheBook.Core;
 using TheBook.Data;
 
@@ -187,22 +185,13 @@ public partial class ChartOfAccountsViewModel : ObservableObject
             return;
         }
 
-        var references = await session.Connection.ExecuteScalarAsync<int>(
-            new CommandDefinition(
-                "SELECT COUNT(*) FROM voucher_lines WHERE account_id = @id;",
-                new { id = node.Account.Id.ToString("N", CultureInfo.InvariantCulture) }));
-        if (references > 0)
-        {
-            ErrorText =
-                $"Cannot deactivate {node.Account.Code}: it is referenced by {references} voucher " +
-                $"line{(references == 1 ? string.Empty : "s")}. Deactivation is refused for accounts used in vouchers.";
-            return;
-        }
-
+        // Deactivation is allowed for accounts with history: posted vouchers stay
+        // immutable and the account remains in reports, but it cannot accept new
+        // postings. Deletion is the operation the spec forbids for referenced accounts.
         await new AccountRepository(session).DeactivateAsync(node.Account.Id);
         ErrorText = string.Empty;
         await LoadAsync();
-        StatusText = $"{node.Account.Code} deactivated.";
+        StatusText = $"{node.Account.Code} deactivated. Its history remains in reports.";
     }
 
     [RelayCommand]

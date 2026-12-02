@@ -52,12 +52,18 @@ public sealed class BookSession : IAsyncDisposable
         }
         catch
         {
-            if (connection is not null)
+            try
             {
-                await connection.DisposeAsync();
+                if (connection is not null)
+                {
+                    await connection.DisposeAsync();
+                }
+            }
+            finally
+            {
+                fileLock.Dispose();
             }
 
-            fileLock.Dispose();
             throw;
         }
     }
@@ -101,12 +107,18 @@ public sealed class BookSession : IAsyncDisposable
         }
         catch
         {
-            if (connection is not null)
+            try
             {
-                await connection.DisposeAsync();
+                if (connection is not null)
+                {
+                    await connection.DisposeAsync();
+                }
+            }
+            finally
+            {
+                fileLock.Dispose();
             }
 
-            fileLock.Dispose();
             throw;
         }
     }

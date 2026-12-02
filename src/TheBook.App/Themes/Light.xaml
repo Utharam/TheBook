@@ -21,6 +21,8 @@
                  near-white text on accent fills. -->
             <SolidColorBrush x:Key="TheBook.AccentBrush" Color="#2E8C6A" />
             <SolidColorBrush x:Key="TheBook.AccentInkBrush" Color="#1E6B4F" />
+            <SolidColorBrush x:Key="TheBook.AccentFillBrush" Color="#1F6F5C" />
+            <SolidColorBrush x:Key="TheBook.AccentForegroundBrush" Color="#FFFFFF" />
             <SolidColorBrush x:Key="TheBook.AccentSoftBrush" Color="#E2F0E9" />
 
         </ResourceDictionary>

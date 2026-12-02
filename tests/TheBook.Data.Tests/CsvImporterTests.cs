@@ -21,15 +21,16 @@ public class CsvImporterTests : BookTest
             code,name,type,parent,group,active
             1,Assets,Asset,,true,
             1000,Cash,Asset,1,false,true
-            3000,Capital,Equity,1,false,
+            3,Equity,Equity,,true,
+            3000,Capital,Equity,3,false,
             """;
         var coaResult = await CsvImporter.ImportChartOfAccountsAsync(session, Csv(coa));
         Assert.True(coaResult.Success);
-        Assert.Equal(3, coaResult.Imported);
+        Assert.Equal(4, coaResult.Imported);
         Assert.Empty(coaResult.Errors);
 
         var accounts = await new AccountRepository(session).GetAllAsync();
-        Assert.Equal(3, accounts.Count);
+        Assert.Equal(4, accounts.Count);
         var assets = accounts.Single(a => a.Code == "1");
         var cash = accounts.Single(a => a.Code == "1000");
         Assert.True(assets.IsGroup);
@@ -78,6 +79,64 @@ public class CsvImporterTests : BookTest
         var accounts = await new AccountRepository(session).GetAllAsync();
         var assets = accounts.Single(a => a.Code == "1");
         Assert.Equal(assets.Id, accounts.Single(a => a.Code == "1000").ParentId);
+    }
+
+    [Fact]
+    public async Task Csv_rejects_posting_parents_and_type_mismatches()
+    {
+        var path = TempBook();
+        await using var session = await BookSession.CreateAsync(path, Settings());
+
+        const string postingParent = """
+            code,name,type,parent,group,active
+            1,Assets,Asset,,false,
+            1000,Cash,Asset,1,false,true
+            """;
+        var postingResult = await CsvImporter.ImportChartOfAccountsAsync(session, Csv(postingParent));
+        Assert.False(postingResult.Success);
+        Assert.Contains(
+            postingResult.Errors,
+            error => error.Contains("posting account", StringComparison.OrdinalIgnoreCase));
+
+        const string typeMismatch = """
+            code,name,type,parent,group,active
+            2,Assets,Asset,,true,
+            2000,Loan,Liability,2,false,true
+            """;
+        var mismatchResult = await CsvImporter.ImportChartOfAccountsAsync(session, Csv(typeMismatch));
+        Assert.False(mismatchResult.Success);
+        Assert.Contains(
+            mismatchResult.Errors,
+            error => error.Contains("does not match", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public async Task Csv_opening_rejects_amounts_beyond_book_precision()
+    {
+        var path = TempBook();
+        await using var session = await BookSession.CreateAsync(path, Settings());
+
+        const string coa = """
+            code,name,type
+            1000,Cash,Asset
+            3000,Capital,Equity
+            """;
+        Assert.True((await CsvImporter.ImportChartOfAccountsAsync(session, Csv(coa))).Success);
+
+        const string opening = """
+            code,debit,credit
+            1000,500.125,
+            3000,,500.12
+            """;
+        var result = await CsvImporter.ImportOpeningBalancesAsync(session, Csv(opening));
+
+        Assert.False(result.Success);
+        Assert.Contains(
+            result.Errors,
+            error => error.Contains("decimal places", StringComparison.OrdinalIgnoreCase));
+        var vouchers = await session.Connection.ExecuteScalarAsync<long>(
+            "SELECT COUNT(*) FROM vouchers;");
+        Assert.Equal(0, vouchers);
     }
 
     [Fact]
