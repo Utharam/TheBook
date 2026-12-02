@@ -10,8 +10,10 @@ public class CompanyLibraryServiceTests : BookTest
 
     private CompanyLibraryService NewService()
     {
-        _recentStorePath = Path.Combine(TempDirectory(), "recent-books.json");
-        return new CompanyLibraryService(new RecentBooksStore(_recentStorePath));
+        // Recent books live in the app-wide settings.json store.
+        _recentStorePath = Path.Combine(TempDirectory(), "settings.json");
+        return new CompanyLibraryService(
+            new RecentBooksStore(new AppSettingsStore(_recentStorePath)));
     }
 
     [Fact]
@@ -95,7 +97,8 @@ public class CompanyLibraryServiceTests : BookTest
         Assert.Equal(secondPath, recent[0].Path);
 
         // A fresh service reading the same store file sees the same list.
-        var reopenedService = new CompanyLibraryService(new RecentBooksStore(_recentStorePath!));
+        var reopenedService = new CompanyLibraryService(
+            new RecentBooksStore(new AppSettingsStore(_recentStorePath!)));
         var persisted = await reopenedService.GetRecentAsync();
         Assert.Equal(recent[0].Path, persisted[0].Path);
         Assert.Equal(recent[1].Path, persisted[1].Path);
@@ -116,7 +119,8 @@ public class CompanyLibraryServiceTests : BookTest
         }
 
         var json = await File.ReadAllTextAsync(_recentStorePath!);
-        var array = JsonNode.Parse(json)!.AsArray();
+        var root = JsonNode.Parse(json)!.AsObject();
+        var array = root["recentBooks"]!.AsArray();
         Assert.Single(array);
     }
 }

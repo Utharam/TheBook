@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
+using TheBook.Data;
 using TheBook_App.Services;
 using TheBook_App.ViewModels;
 
@@ -160,6 +161,9 @@ public sealed partial class ShellPage : Page
             case "Flows":
                 ContentFrame.Navigate(typeof(FlowLauncherPage));
                 return;
+            case "Settings":
+                ContentFrame.Navigate(typeof(SettingsPage));
+                return;
         }
 
         ContentFrame.Navigate(typeof(PlaceholderPage), tag);
@@ -191,6 +195,10 @@ public sealed partial class ShellPage : Page
         };
         _theme.Apply(next);
         UpdateThemeToggle();
+
+        // The header toggle follows the same persistence as the Settings page.
+        var settings = AppHost.Services.GetRequiredService<AppSettingsStore>();
+        _ = settings.MutateAsync(current => current with { Theme = ThemeService.ToName(next) });
     }
 
     private async void OnCommandPaletteAccelerator(

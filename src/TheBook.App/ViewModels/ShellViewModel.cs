@@ -93,6 +93,24 @@ public partial class ShellViewModel : ObservableObject
         }
     }
 
+    /// <summary>
+    /// Closes the open book without leaving the app: the session is disposed
+    /// and the .lock released, but the shell stays alive for reopening.
+    /// </summary>
+    public async Task CloseBookAsync()
+    {
+        if (_session is null)
+        {
+            return;
+        }
+
+        var session = _session;
+        _session = null;
+        BookName = "No book open";
+        OnPropertyChanged(nameof(HasBook));
+        await session.DisposeAsync();
+    }
+
     private async Task SwapSessionAsync(BookSession session)
     {
         var previous = _session;

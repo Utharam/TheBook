@@ -25,7 +25,7 @@ public sealed class BookSession : IAsyncDisposable
 
     public string Path { get; }
 
-    public BookSettings Settings { get; }
+    public BookSettings Settings { get; private set; }
 
     public SqliteConnection Connection { get; }
 
@@ -110,6 +110,10 @@ public sealed class BookSession : IAsyncDisposable
             throw;
         }
     }
+
+    /// <summary>Reloads the book settings after an in-place update.</summary>
+    public async Task RefreshSettingsAsync(CancellationToken cancellationToken = default) =>
+        Settings = await LoadSettingsAsync(Connection, cancellationToken);
 
     public async ValueTask DisposeAsync()
     {

@@ -23,6 +23,22 @@ public sealed class ThemeService
 
     public AppTheme Current { get; private set; } = AppTheme.System;
 
+    /// <summary>Parses the theme name stored in settings.json; unknown or empty means System.</summary>
+    public static AppTheme FromName(string? name) => name switch
+    {
+        "Light" => AppTheme.Light,
+        "Dark" => AppTheme.Dark,
+        _ => AppTheme.System,
+    };
+
+    /// <summary>The theme name persisted in settings.json.</summary>
+    public static string ToName(AppTheme theme) => theme switch
+    {
+        AppTheme.Light => "Light",
+        AppTheme.Dark => "Dark",
+        _ => "System",
+    };
+
     public void Attach(Window window)
     {
         ArgumentNullException.ThrowIfNull(window);

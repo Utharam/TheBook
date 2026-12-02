@@ -1,5 +1,4 @@
 using System.Runtime.InteropServices;
-using System.Text.Json;
 using TheBook.Core;
 
 namespace TheBook.Data;
@@ -10,53 +9,33 @@ namespace TheBook.Data;
 public sealed record RecentBook(string Path, string Name, DateTimeOffset LastOpened);
 
 /// <summary>
-/// Persists the list of recently opened books as a JSON file.
-/// The file location is supplied by the caller so the store stays testable
-/// and free of user-profile assumptions.
+/// Persists the list of recently opened books inside the app-wide settings
+/// file (settings.json), sharing one store with the theme. The file location
+/// is supplied by the caller so the store stays testable and free of
+/// user-profile assumptions.
 /// </summary>
 public sealed class RecentBooksStore
 {
-    private static readonly JsonSerializerOptions SerializerOptions = new()
-    {
-        WriteIndented = true,
-    };
+    private readonly AppSettingsStore _settings;
 
-    private readonly string _filePath;
+    public RecentBooksStore(AppSettingsStore settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        _settings = settings;
+    }
 
     public RecentBooksStore(string filePath)
+        : this(new AppSettingsStore(filePath))
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
-        _filePath = filePath;
     }
 
-    public async Task<IReadOnlyList<RecentBook>> LoadAsync(CancellationToken cancellationToken = default)
-    {
-        if (!File.Exists(_filePath))
-        {
-            return [];
-        }
+    public async Task<IReadOnlyList<RecentBook>> LoadAsync(CancellationToken cancellationToken = default) =>
+        (await _settings.LoadAsync(cancellationToken)).RecentBooks;
 
-        await using var stream = File.OpenRead(_filePath);
-        var books = await JsonSerializer.DeserializeAsync<List<RecentBook>>(
-            stream,
-            SerializerOptions,
+    public Task SaveAsync(IReadOnlyList<RecentBook> books, CancellationToken cancellationToken = default) =>
+        _settings.MutateAsync(
+            current => current with { RecentBooks = books },
             cancellationToken);
-        return books ?? [];
-    }
-
-    public async Task SaveAsync(IReadOnlyList<RecentBook> books, CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(books);
-
-        var directory = Path.GetDirectoryName(_filePath);
-        if (!string.IsNullOrEmpty(directory))
-        {
-            Directory.CreateDirectory(directory);
-        }
-
-        await using var stream = File.Create(_filePath);
-        await JsonSerializer.SerializeAsync(stream, books, SerializerOptions, cancellationToken);
-    }
 }
 
 /// <summary>

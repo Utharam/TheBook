@@ -24,8 +24,10 @@ public static class AppHost
         var recentBooksPath = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "TheBook",
-            "recent-books.json");
-        services.AddSingleton(new RecentBooksStore(recentBooksPath));
+            "settings.json");
+        var appSettings = new AppSettingsStore(recentBooksPath);
+        services.AddSingleton(appSettings);
+        services.AddSingleton(new RecentBooksStore(appSettings));
         services.AddSingleton<CompanyLibraryService>();
 
         var reportPreferencesPath = Path.Combine(
@@ -39,6 +41,10 @@ public static class AppHost
         services.AddSingleton<CompanyLibraryViewModel>();
         services.AddSingleton<ChartOfAccountsViewModel>();
         services.AddSingleton<OpeningBalancesViewModel>();
+
+        // Settings is rebuilt per visit so it always reads the open book's
+        // current lock state and the saved theme.
+        services.AddTransient<SettingsViewModel>();
 
         // Report screens are reached by navigation and hold no global state;
         // each visit gets a fresh view model seeded from the per-book prefs.
