@@ -186,6 +186,7 @@ public partial class LedgerViewModel : ReportViewModelBase
 
     public async Task LoadStatementAsync()
     {
+        var generation = BeginReload();
         var session = _shell.Session;
         if (session is null)
         {
@@ -216,16 +217,27 @@ public partial class LedgerViewModel : ReportViewModelBase
         }
 
         var (start, end) = ResolveWindow();
+        LedgerReport report;
         try
         {
-            _report = await new LedgerService().GetAsync(session, account.Id, start, end);
+            report = await new LedgerService().GetAsync(session, account.Id, start, end);
         }
         catch (Exception exception) when (exception is IOException or InvalidOperationException)
         {
-            ErrorText = "The ledger could not be read: " + exception.Message;
+            if (IsLatestReload(generation))
+            {
+                ErrorText = "The ledger could not be read: " + exception.Message;
+            }
+
             return;
         }
 
+        if (!IsLatestReload(generation))
+        {
+            return;
+        }
+
+        _report = report;
         OpeningText = ReportFormatting.Balance(_report.OpeningMinor, session.Settings);
         ClosingText = ReportFormatting.Balance(_report.ClosingMinor, session.Settings);
         BuildStatementRows(session.Settings);

@@ -84,7 +84,17 @@ public partial class DaybookViewModel : ReportViewModelBase
             return;
         }
 
-        await LoadPreferencesAsync();
+        var preferences = await LoadPreferencesAsync();
+        _suppressPreferenceWrites = true;
+        try
+        {
+            TypeIndex = preferences.DaybookType;
+        }
+        finally
+        {
+            _suppressPreferenceWrites = false;
+        }
+
         await ReloadAsync();
         MarkReady();
     }
@@ -98,26 +108,24 @@ public partial class DaybookViewModel : ReportViewModelBase
         }
         if (!_suppressPreferenceWrites)
         {
-            await SavePreferencesAsync(BuildPreferences());
+            var custom = (DatePreset)PresetIndex == DatePreset.Custom;
+            await _preferences.UpdateAsync(
+                _shell.Session!.Path,
+                preferences => preferences with
+                {
+                    DaybookPreset = PresetIndex,
+                    DaybookCustomStart = custom ? StartDate : null,
+                    DaybookCustomEnd = custom ? EndDate : null,
+                    DaybookType = TypeIndex,
+                });
         }
 
         await ReloadAsync();
     }
 
-    private ReportPreferences BuildPreferences()
-    {
-        var custom = (DatePreset)PresetIndex == DatePreset.Custom;
-        return new ReportPreferences
-        {
-            DaybookPreset = PresetIndex,
-            DaybookCustomStart = custom ? StartDate : null,
-            DaybookCustomEnd = custom ? EndDate : null,
-            DaybookType = TypeIndex,
-        };
-    }
-
     private async Task ReloadAsync()
     {
+        var generation = BeginReload();
         var session = _shell.Session!;
         ErrorText = string.Empty;
 
@@ -126,19 +134,31 @@ public partial class DaybookViewModel : ReportViewModelBase
         // VoucherType values in enum order.
         VoucherType? type = TypeIndex <= 0 ? null : (VoucherType)(TypeIndex - 1);
 
+        IReadOnlyList<DaybookEntry> entries;
+        Dictionary<Guid, Account> accountsById;
         try
         {
-            _entries = await new DaybookService().GetAsync(session, start, end, type, SearchText);
-            _accountsById = (await new AccountRepository(session).GetAllAsync())
+            entries = await new DaybookService().GetAsync(session, start, end, type, SearchText);
+            accountsById = (await new AccountRepository(session).GetAllAsync())
                 .ToDictionary(account => account.Id);
         }
         catch (Exception exception) when (exception is IOException or InvalidOperationException)
         {
-            ErrorText = "The daybook could not be read: " + exception.Message;
+            if (IsLatestReload(generation))
+            {
+                ErrorText = "The daybook could not be read: " + exception.Message;
+            }
+
             return;
         }
 
-        _expanded.Clear();
+        if (!IsLatestReload(generation))
+        {
+            return;
+        }
+
+        _entries = entries;
+        _accountsById = accountsById;
         RebuildRows();
         StatusText = _entries.Count == 0
             ? "No vouchers in this window."

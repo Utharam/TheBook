@@ -47,13 +47,14 @@ public static class TrialBalanceTreeBuilder
         {
             foreach (var row in rows)
             {
-                var node = new TreeNode(row);
-                Attach(node);
-                if (node.Row.Level > _stack.Count)
+                if (row.Level > _stack.Count)
                 {
                     throw new InvalidOperationException(
                         $"Trial balance row '{row.Code}' skips from level {_stack.Count} to {row.Level}.");
                 }
+
+                var node = new TreeNode(row);
+                Attach(node);
             }
 
             var accountIds = new Dictionary<TreeTableRow, Guid>();

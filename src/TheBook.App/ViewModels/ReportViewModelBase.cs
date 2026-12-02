@@ -33,6 +33,14 @@ public abstract partial class ReportViewModelBase : ObservableObject
 
     protected void MarkReady() => Ready = true;
 
+    private int _reloadGeneration;
+
+    /// <summary>Starts a reload and invalidates any older in-flight reload.</summary>
+    protected int BeginReload() => ++_reloadGeneration;
+
+    /// <summary>True when this reload is still the newest one.</summary>
+    protected bool IsLatestReload(int generation) => generation == _reloadGeneration;
+
     public IReadOnlyList<string> PresetLabels { get; } =
     [
         "Today", "This Week", "This Month", "This FY", "All Time", "Custom",
@@ -80,7 +88,7 @@ public abstract partial class ReportViewModelBase : ObservableObject
                 _suppressDateReload = false;
             }
         }
-        else if (StartDate == default && EndDate == default)
+        else if (IsUnset(StartDate) && IsUnset(EndDate))
         {
             // First visit to Custom with no saved window: start from today.
             _suppressDateReload = true;
@@ -175,8 +183,8 @@ public abstract partial class ReportViewModelBase : ObservableObject
                 // A stored year-0001 window means "nothing sensible saved";
                 // start the pickers from today instead.
                 var today = DateOnly.FromDateTime(DateTime.Now);
-                StartDate = SectionCustomStart(preferences) is { } start && start != default ? start : today;
-                EndDate = SectionCustomEnd(preferences) is { } end && end != default ? end : today;
+                StartDate = SectionCustomStart(preferences) is { } start && !IsUnset(start) ? start : today;
+                EndDate = SectionCustomEnd(preferences) is { } end && !IsUnset(end) ? end : today;
             }
         }
         finally
@@ -187,8 +195,8 @@ public abstract partial class ReportViewModelBase : ObservableObject
         return preferences;
     }
 
-    protected Task SavePreferencesAsync(ReportPreferences current) =>
-        _preferences.UpdateAsync(_shell.Session!.Path, _ => current);
+    private static bool IsUnset(DateOnly value) =>
+        value == default || value == DateOnly.MinValue || value == DateOnly.MaxValue;
 
     protected abstract int SectionPreset(ReportPreferences preferences);
 

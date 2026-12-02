@@ -118,20 +118,32 @@ public partial class TrialBalanceViewModel : ReportViewModelBase
 
     private async Task ReloadAsync()
     {
+        var generation = BeginReload();
         var session = _shell.Session!;
         ErrorText = string.Empty;
 
         var (start, end) = ResolveWindow();
+        TrialBalanceReport report;
         try
         {
-            _report = await new TrialBalanceService().BuildAsync(session, start, end);
+            report = await new TrialBalanceService().BuildAsync(session, start, end);
         }
         catch (Exception exception) when (exception is IOException or InvalidOperationException)
         {
-            ErrorText = "The trial balance could not be built: " + exception.Message;
+            if (IsLatestReload(generation))
+            {
+                ErrorText = "The trial balance could not be built: " + exception.Message;
+            }
+
             return;
         }
 
+        if (!IsLatestReload(generation))
+        {
+            return;
+        }
+
+        _report = report;
         var tree = TrialBalanceTreeBuilder.Build(
             _report.Rows,
             session.Settings,
