@@ -1,6 +1,6 @@
-; The Book v1 - per-user installer (Inno Setup 6)
+; The Book v1.1 - per-user installer (Inno Setup 6)
 ;
-; Builds TheBook-1.0.0-setup.exe from the self-contained win-x64 publish output.
+; Builds TheBook-1.1.0-setup.exe from the self-contained win-x64 publish output.
 ; Per-user only: no admin rights, no registry-wide changes, no Store, no
 ; network calls. Uninstalling removes only the app files; books live in
 ; Documents\The Book and app state in %LOCALAPPDATA%\TheBook and survive.
@@ -11,7 +11,7 @@
 ;   "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installer\TheBook.iss
 
 #define AppName "The Book"
-#define AppVersion "1.0.0"
+#define AppVersion "1.1.0"
 #define AppPublisher "The Book"
 #define AppExe "TheBook.App.exe"
 #define PublishDir "..\src\TheBook.App\bin\Release\net10.0-windows10.0.19041.0\win-x64\publish\"

@@ -13,18 +13,22 @@ The Book is built for one person to run their own books — and for the pleasure
 - xUnit
 - PDF/Excel report export (PDFsharp-MigraDoc 6.2.4 MIT, ClosedXML 0.105.1)
 
-## What v1 does
+## What v1.1 does
 
 - Multi-company library; one `.ledger` SQLite file per company
+- Book home: live accounting equation, report contents, recent entries, and one-click entry
 - Chart of accounts tree with groups, posting accounts, rollups, and deactivation-with-history
 - Signed single-column ledger: debit negative, credit positive, zero-sum enforced
 - Manual journal, opening balances, immutable posted vouchers, mirror reversals
+- Search-first account picker while writing a journal; Ledger account search
 - Flow designer + launcher: typed variables, multi-step/multi-leg flows, fixed/variable accounts and amounts, narration tokens, atomic posting, repeat-last snapshots
 - Daybook with date window, type filter, search, expandable lines
 - Ledger statement with opening/running/closing balances
 - Trial balance with Opening / Debit / Credit / Closing, group rollups, contra and inactive balances
+- Profit & Loss and Balance Sheet reports, with a Reports hub
 - CSV/JSON export and CSV import for chart of accounts / opening balances
 - PDF and Excel (.xlsx) export for Trial Balance, Profit & Loss, and Balance Sheet
+- Keyboard navigation: Esc back / Home exit prompt, Enter selection, Ctrl+F Ledger search
 - Backup, share-a-copy, per-book report preferences
 - Light / dark / system themes, persisted in local app settings
 - Per-user installer script (Inno Setup)
@@ -47,7 +51,16 @@ dotnet run --project src/TheBook.App/TheBook.App.csproj
 dotnet test TheBook.sln
 ```
 
-Current status: 263 tests passing (146 Core, 67 Data, 50 Reports).
+Current status: 276 tests passing (157 Core, 67 Data, 52 Reports).
+
+## Keyboard
+
+- `Esc` — go back one screen. On the book home, it opens the Exit / Stay prompt.
+- `Enter` — activate the focused or selected row. In account search, it picks the first match.
+- `Ctrl+F` — focus the Ledger account search. `Esc` clears the search first.
+- `Ctrl+K` — command palette placeholder (arrives in a later milestone).
+
+In Manual Journal, the account button opens the searchable account picker; type a code or name and press Enter.
 
 ## Publish
 
@@ -75,8 +88,8 @@ The publish output is verified; the install/launch/uninstall walkthrough is pend
 - Crash log: `%LOCALAPPDATA%\TheBook\crash.log`
 - Backups and shared copies are ordinary file copies; there is no cloud or sync
 
-## v1.1 and later
+## Later
 
-Profit & Loss and Balance Sheet reports, full command palette and status bar, tax/invoicing modules, multi-currency, and sync are intentionally deferred.
+Full command palette and status bar, full-book JSON import, document tabs, tax/invoicing modules, multi-currency, and sync are intentionally deferred. The Book remains offline and file-based.
 
 The design and implementation plan live under `docs/superpowers/`.
