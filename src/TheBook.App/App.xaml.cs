@@ -34,6 +34,12 @@ public partial class App : Application
             .ToString();
         try
         {
+            var directory = Path.GetDirectoryName(path);
+            if (!string.IsNullOrEmpty(directory))
+            {
+                Directory.CreateDirectory(directory);
+            }
+
             File.AppendAllText(path, text);
         }
         catch

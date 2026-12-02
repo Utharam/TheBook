@@ -18,9 +18,9 @@ public sealed partial class AccountPickerDialog : ContentDialog
         ArgumentNullException.ThrowIfNull(accounts);
 
         _accounts = accounts;
-        SearchBox.TextChanged += OnSearchTextChanged;
         AccountList.SelectionChanged += OnSelectionChanged;
         PrimaryButtonClick += OnPrimaryButtonClick;
+        IsPrimaryButtonEnabled = false;
 
         ApplyFilter(string.Empty);
     }

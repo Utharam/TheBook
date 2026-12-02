@@ -77,6 +77,8 @@ public partial class ManualJournalViewModel : ObservableObject
     [ObservableProperty]
     public partial DateTimeOffset Date { get; set; } = DateTimeOffset.Now;
 
+    partial void OnDateChanged(DateTimeOffset value) => Recalculate();
+
     [ObservableProperty]
     public partial string Narration { get; set; } = string.Empty;
 
@@ -133,8 +135,8 @@ public partial class ManualJournalViewModel : ObservableObject
             {
                 ResetDraftFields();
                 ResetRows();
-                ErrorText = "The voucher to duplicate was not found in this book.";
                 Recalculate();
+                ErrorText = "The voucher to duplicate was not found in this book.";
                 return;
             }
         }
@@ -199,6 +201,12 @@ public partial class ManualJournalViewModel : ObservableObject
     {
         var session = _shell.Session;
         if (session is null || _settings is null)
+        {
+            return;
+        }
+
+        Recalculate();
+        if (!CanPost)
         {
             return;
         }

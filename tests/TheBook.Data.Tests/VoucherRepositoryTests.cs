@@ -23,7 +23,7 @@ public sealed class VoucherRepositoryTests : PostingTestBase
 
         Assert.Equal(2, siblings.Count);
         Assert.Equal(["JV-2026-0001", "JV-2026-0002"], siblings.Select(v => v.Number).ToList());
-        Assert.All(siblings, v => Assert.NotEqual(0, v.Lines.Count));
+        Assert.All(siblings, v => Assert.NotEmpty(v.Lines));
     }
 
     [Fact]

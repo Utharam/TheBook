@@ -57,7 +57,7 @@ public sealed partial class ManualJournalPage : Page
 
         if (_viewModel.PostingAccounts.Count == 0)
         {
-            row.SetAccount(null);
+            _viewModel.StatusText = "No active posting accounts are available.";
             return;
         }
 
@@ -69,7 +69,10 @@ public sealed partial class ManualJournalPage : Page
         try
         {
             await dialog.ShowAsync();
-            row.SetAccount(dialog.SelectedAccount);
+            if (dialog.SelectedAccount is { } account)
+            {
+                row.SetAccount(account);
+            }
         }
         finally
         {
