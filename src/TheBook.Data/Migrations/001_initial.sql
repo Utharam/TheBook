@@ -42,7 +42,7 @@ CREATE UNIQUE INDEX ux_vouchers_number ON vouchers(number);
 CREATE UNIQUE INDEX ux_vouchers_reversal ON vouchers(reversal_of_id)
   WHERE reversal_of_id IS NOT NULL;
 CREATE UNIQUE INDEX ux_vouchers_opening ON vouchers(type)
-  WHERE type = 'Opening' AND is_reversed = 0;
+  WHERE type = 'Opening' AND is_reversed = 0 AND is_reversal = 0;
 CREATE INDEX ix_vouchers_date ON vouchers(date);
 CREATE INDEX ix_vouchers_flow_run ON vouchers(flow_run_id);
 

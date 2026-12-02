@@ -72,6 +72,25 @@ public sealed class ReversalTests : PostingTestBase
     }
 
     [Fact]
+    public async Task New_opening_can_be_posted_after_reversing_the_old_one()
+    {
+        await using var session = await BookSession.CreateAsync(TempBook(), Settings());
+        await SeedCashAndSales(session);
+        var service = new PostingService(session);
+        var original = await service.PostOpeningAsync(OpeningDraft(-500, 500));
+        Assert.True(original.Success, string.Join(" ", original.Errors));
+
+        var reversal = await service.ReverseAsync(original.Voucher!.Id, new DateOnly(2026, 4, 1), null);
+        Assert.True(reversal.Success, string.Join(" ", reversal.Errors));
+
+        var replacement = await service.PostOpeningAsync(OpeningDraft(-700, 700));
+
+        Assert.True(replacement.Success, string.Join(" ", replacement.Errors));
+        Assert.Equal(1, session.Connection.ExecuteScalar<int>(
+            "SELECT COUNT(*) FROM vouchers WHERE type='Opening' AND is_reversed=0 AND is_reversal=0"));
+    }
+
+    [Fact]
     public async Task Reversal_preserves_type_inverts_lines_and_uses_rev_sequence()
     {
         await using var session = await BookSession.CreateAsync(TempBook(), Settings());

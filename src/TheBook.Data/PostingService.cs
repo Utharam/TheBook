@@ -80,7 +80,7 @@ public sealed class PostingService(BookSession session)
 
             var existingOpening = await session.Connection.ExecuteScalarAsync<int>(
                 new CommandDefinition(
-                    "SELECT COUNT(*) FROM vouchers WHERE type = 'Opening' AND is_reversed = 0;",
+                    "SELECT COUNT(*) FROM vouchers WHERE type = 'Opening' AND is_reversed = 0 AND is_reversal = 0;",
                     transaction: tx,
                     cancellationToken: ct));
             if (existingOpening > 0)
