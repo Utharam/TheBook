@@ -9,8 +9,7 @@
             <ResourceDictionary.MergedDictionaries>
                 <XamlControlsResources xmlns="using:Microsoft.UI.Xaml.Controls" />
                 <ResourceDictionary Source="ms-appx:///Themes/Tokens.xaml" />
-                <ResourceDictionary Source="ms-appx:///Themes/Light.xaml" />
-                <ResourceDictionary Source="ms-appx:///Themes/Dark.xaml" />
+                <ResourceDictionary Source="ms-appx:///Themes/Palette.xaml" />
             </ResourceDictionary.MergedDictionaries>
         </ResourceDictionary>
     </Application.Resources>

@@ -83,4 +83,118 @@ public sealed class DaybookTests : ReportTestBase
         var wider = await service.GetAsync(session, windowStart, new DateOnly(2026, 4, 30), null, null);
         Assert.Equal(3, wider.Count);
     }
+
+    [Fact]
+    public async Task GetRecent_orders_newest_first_across_dates()
+    {
+        await using var session = await BookSession.CreateAsync(TempBook(), Settings());
+        var (cash, sales) = await SeedCashAndSalesAsync(session);
+
+        await PostAsync(
+            session,
+            Draft(
+                VoucherType.Journal,
+                new DateOnly(2026, 4, 2),
+                "Oldest",
+                null,
+                (cash, -1000),
+                (sales, 1000)));
+        await PostAsync(
+            session,
+            Draft(
+                VoucherType.Journal,
+                new DateOnly(2026, 4, 5),
+                "Middle",
+                null,
+                (cash, -2000),
+                (sales, 2000)));
+        await PostAsync(
+            session,
+            Draft(
+                VoucherType.Journal,
+                new DateOnly(2026, 4, 5),
+                "Newest on the same day",
+                null,
+                (cash, -3000),
+                (sales, 3000)));
+
+        var recent = await new DaybookService().GetRecentAsync(session, 3);
+
+        Assert.Equal(
+            new[] { "Newest on the same day", "Middle", "Oldest" },
+            recent.Select(entry => entry.Narration));
+    }
+
+    [Fact]
+    public async Task GetRecent_honors_the_limit()
+    {
+        await using var session = await BookSession.CreateAsync(TempBook(), Settings());
+        var (cash, sales) = await SeedCashAndSalesAsync(session);
+
+        for (var day = 1; day <= 4; day++)
+        {
+            await PostAsync(
+                session,
+                Draft(
+                    VoucherType.Journal,
+                    new DateOnly(2026, 4, day),
+                    $"Entry {day}",
+                    null,
+                    (cash, -day * 1000),
+                    (sales, day * 1000)));
+        }
+
+        var recent = await new DaybookService().GetRecentAsync(session, 2);
+
+        Assert.Equal(2, recent.Count);
+        Assert.Equal(new[] { "Entry 4", "Entry 3" }, recent.Select(entry => entry.Narration));
+    }
+
+    [Fact]
+    public async Task GetRecent_includes_lines_and_positive_totals()
+    {
+        await using var session = await BookSession.CreateAsync(TempBook(), Settings());
+        var (cash, sales) = await SeedCashAndSalesAsync(session);
+
+        await PostAsync(
+            session,
+            Draft(
+                VoucherType.Receipt,
+                new DateOnly(2026, 4, 8),
+                "Customer payment",
+                "RCPT-1",
+                (cash, -2500),
+                (sales, 2500)));
+
+        var entry = Assert.Single(await new DaybookService().GetRecentAsync(session, 4));
+
+        Assert.Equal(VoucherType.Receipt, entry.Type);
+        Assert.Equal("Customer payment", entry.Narration);
+        Assert.Equal("RCPT-1", entry.Reference);
+        Assert.Equal(2500, entry.DebitMinor);
+        Assert.Equal(2500, entry.CreditMinor);
+        Assert.Equal(2, entry.Lines.Count);
+    }
+
+    [Fact]
+    public async Task GetRecent_returns_empty_for_an_empty_book()
+    {
+        await using var session = await BookSession.CreateAsync(TempBook(), Settings());
+
+        var recent = await new DaybookService().GetRecentAsync(session, 4);
+
+        Assert.Empty(recent);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public async Task GetRecent_rejects_a_non_positive_limit(int limit)
+    {
+        await using var session = await BookSession.CreateAsync(TempBook(), Settings());
+        var service = new DaybookService();
+
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(
+            () => service.GetRecentAsync(session, limit));
+    }
 }

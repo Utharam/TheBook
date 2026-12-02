@@ -65,6 +65,7 @@
                 </StackPanel>
 
                 <TextBlock
+                    x:Name="CommandHintText"
                     Grid.Column="3"
                     VerticalAlignment="Center"
                     Style="{StaticResource TheBook.HintTextBlockStyle}"
@@ -88,6 +89,11 @@
             SelectionChanged="OnNavSelectionChanged">
 
             <NavigationView.MenuItems>
+                <NavigationViewItem Content="Home" Tag="Home">
+                    <NavigationViewItem.Icon>
+                        <FontIcon Glyph="&#xE80F;" />
+                    </NavigationViewItem.Icon>
+                </NavigationViewItem>
                 <NavigationViewItem Content="Flows" Tag="Flows">
                     <NavigationViewItem.Icon>
                         <FontIcon Glyph="&#xE8A5;" />

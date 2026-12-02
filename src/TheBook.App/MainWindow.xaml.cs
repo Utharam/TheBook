@@ -3,6 +3,7 @@ using Microsoft.UI.Xaml;
 using TheBook.Data;
 using TheBook_App.Services;
 using TheBook_App.ViewModels;
+using Windows.Graphics;
 
 namespace TheBook_App;
 
@@ -18,6 +19,9 @@ public sealed partial class MainWindow : Window
         InitializeComponent();
 
         AppHost.MainWindow = this;
+
+        // A professional desktop default; the home stays usable when resized.
+        AppWindow.Resize(new SizeInt32(1280, 860));
 
         AppWindow.SetIcon("Assets/AppIcon.ico");
 

@@ -32,6 +32,15 @@ public partial class ShellViewModel : ObservableObject
     /// <summary>Raised by any "Manual journal" entry point; the shell routes it to the entry page.</summary>
     public event Action? ManualJournalRequested;
 
+    /// <summary>
+    /// Raised by pages that need to change the shell destination by tag. The
+    /// shell owns navigation, so rail selection and the content frame agree.
+    /// </summary>
+    public event Action<string>? NavigationRequested;
+
+    /// <summary>Raised when a page wants one voucher's detail page.</summary>
+    public event Action<Guid>? VoucherRequested;
+
     [ObservableProperty]
     public partial string BookName { get; set; } = "No book open";
 
@@ -47,6 +56,24 @@ public partial class ShellViewModel : ObservableObject
 
     public void RequestManualJournal() =>
         ManualJournalRequested?.Invoke();
+
+    /// <summary>Asks the shell to navigate to a rail destination by tag.</summary>
+    public void RequestNavigation(string tag)
+    {
+        if (!string.IsNullOrWhiteSpace(tag))
+        {
+            NavigationRequested?.Invoke(tag);
+        }
+    }
+
+    /// <summary>Asks the shell to open one voucher's detail page.</summary>
+    public void RequestVoucher(Guid voucherId)
+    {
+        if (voucherId != Guid.Empty)
+        {
+            VoucherRequested?.Invoke(voucherId);
+        }
+    }
 
     public void ClearNewlyCreated() => IsNewlyCreated = false;
 
@@ -84,6 +111,8 @@ public partial class ShellViewModel : ObservableObject
         BookOpened = null;
         OpeningBalancesRequested = null;
         ManualJournalRequested = null;
+        NavigationRequested = null;
+        VoucherRequested = null;
         IsNewlyCreated = false;
         if (_session is not null)
         {

@@ -78,6 +78,64 @@ public sealed class DaybookService
                 parameters,
                 cancellationToken: ct));
 
+        return BuildEntries(vouchers, lines);
+    }
+
+    /// <summary>
+    /// Returns the newest <paramref name="limit"/> vouchers by date and number,
+    /// each with its lines and positive debit/credit totals. The query is bounded
+    /// in SQL; it never reads the whole daybook to take the tail.
+    /// </summary>
+    public async Task<IReadOnlyList<DaybookEntry>> GetRecentAsync(
+        BookSession session,
+        int limit,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        if (limit < 1)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(limit),
+                limit,
+                "The limit must be at least 1.");
+        }
+
+        var parameters = new { limit };
+
+        var vouchers = (await session.Connection.QueryAsync<VoucherRow>(
+            new CommandDefinition(
+                """
+                SELECT id, type, number, date, narration, reference
+                FROM vouchers
+                ORDER BY date DESC, number DESC
+                LIMIT @limit;
+                """,
+                parameters,
+                cancellationToken: ct))).ToList();
+
+        var lines = await session.Connection.QueryAsync<LineRow>(
+            new CommandDefinition(
+                """
+                SELECT l.id, l.voucher_id, l.account_id, l.amount_minor, l.memo, l.sort_order
+                FROM voucher_lines l
+                JOIN (
+                    SELECT id
+                    FROM vouchers
+                    ORDER BY date DESC, number DESC
+                    LIMIT @limit
+                ) v ON v.id = l.voucher_id
+                ORDER BY l.voucher_id, l.sort_order;
+                """,
+                parameters,
+                cancellationToken: ct));
+
+        return BuildEntries(vouchers, lines);
+    }
+
+    private static List<DaybookEntry> BuildEntries(
+        List<VoucherRow> vouchers,
+        IEnumerable<LineRow> lines)
+    {
         var linesByVoucher = lines
             .GroupBy(line => line.voucher_id)
             .ToDictionary(

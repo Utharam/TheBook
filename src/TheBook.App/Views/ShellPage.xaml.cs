@@ -27,12 +27,28 @@ public sealed partial class ShellPage : Page
         _shell.PropertyChanged += (_, _) => BookNameText.Text = _shell.BookName;
         _shell.BookOpened += OnBookOpened;
         _shell.OpeningBalancesRequested += OnOpeningBalancesRequested;
-        _shell.ManualJournalRequested += () => _ = DispatcherQueue.TryEnqueue(NavigateToManualJournal);
+        _shell.ManualJournalRequested += () =>
+            _ = DispatcherQueue.TryEnqueue(() => NavigateTo("ManualJournal"));
+        _shell.NavigationRequested += OnNavigationRequested;
+        _shell.VoucherRequested += OnVoucherRequested;
         BookNameText.Text = _shell.BookName;
         UpdateThemeToggle();
 
+        Loaded += (_, _) => UpdateChromeLayout();
+        SizeChanged += (_, _) => UpdateChromeLayout();
+
         // Start on the company library; the rail takes over once a book is open.
         ContentFrame.Navigate(typeof(CompanyLibraryPage));
+    }
+
+    /// <summary>
+    /// Drops the keyboard-hint text when the window is too narrow for the
+    /// command header, so the remaining controls never overlap.
+    /// </summary>
+    private void UpdateChromeLayout()
+    {
+        var width = XamlRoot?.Size.Width ?? ActualWidth;
+        CommandHintText.Visibility = width < 1100 ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private void OnBookOpened()
@@ -42,8 +58,7 @@ public sealed partial class ShellPage : Page
 
         _ = DispatcherQueue.TryEnqueue(() =>
         {
-            SelectNavByTag("Flows");
-            ContentFrame.Navigate(typeof(FlowLauncherPage));
+            NavigateTo("Home");
 
             if (offerOpeningBalances)
             {
@@ -69,50 +84,86 @@ public sealed partial class ShellPage : Page
 
         if (await dialog.ShowAsync() == ContentDialogResult.Primary)
         {
-            NavigateToOpeningBalances(null);
+            NavigateTo("OpeningBalances");
         }
     }
 
     private void OnOpeningBalancesRequested(Guid? focusAccountId) =>
-        _ = DispatcherQueue.TryEnqueue(() => NavigateToOpeningBalances(focusAccountId));
+        _ = DispatcherQueue.TryEnqueue(() => NavigateTo("OpeningBalances", focusAccountId));
 
-    private void NavigateToManualJournal()
-    {
-        NavRail.SelectedItem = null;
-        ContentFrame.Navigate(typeof(ManualJournalPage));
-    }
+    private void OnNavigationRequested(string tag) =>
+        _ = DispatcherQueue.TryEnqueue(() => NavigateTo(tag));
+
+    private void OnVoucherRequested(Guid voucherId) =>
+        _ = DispatcherQueue.TryEnqueue(() => NavigateToVoucher(voucherId));
 
     private void OnManualJournalClick(object sender, RoutedEventArgs args) =>
-        NavigateToManualJournal();
+        NavigateTo("ManualJournal");
 
-    private void NavigateToOpeningBalances(Guid? focusAccountId)
+    /// <summary>
+    /// The single navigation path: choosing a destination also selects the
+    /// matching rail item, so the rail and the content frame cannot disagree.
+    /// </summary>
+    private void NavigateTo(string tag, object? parameter = null)
+    {
+        var (pageType, railTag) = ResolveDestination(tag);
+        SelectRail(railTag);
+        ContentFrame.Navigate(pageType, parameter);
+    }
+
+    /// <summary>Voucher detail is not a rail destination; clear the rail selection.</summary>
+    private void NavigateToVoucher(Guid voucherId)
+    {
+        SelectRail(null);
+        ContentFrame.Navigate(typeof(VoucherDetailPage), voucherId);
+    }
+
+    /// <summary>Maps a navigation tag to its page and the rail item that represents it.</summary>
+    private static (Type PageType, string? RailTag) ResolveDestination(string tag) => tag switch
+    {
+        "Home" => (typeof(HomePage), "Home"),
+        "Reports" => (typeof(ReportsPage), "Reports"),
+        "TrialBalance" => (typeof(TrialBalancePage), "Reports"),
+        "ProfitAndLoss" => (typeof(ProfitAndLossPage), "Reports"),
+        "BalanceSheet" => (typeof(BalanceSheetPage), "Reports"),
+        "Daybook" => (typeof(DaybookPage), "Daybook"),
+        "Ledger" => (typeof(LedgerPage), "Ledger"),
+        "Flows" => (typeof(FlowLauncherPage), "Flows"),
+        "Accounts" => (typeof(ChartOfAccountsPage), "Accounts"),
+        "Settings" => (typeof(SettingsPage), "Settings"),
+        "OpeningBalances" => (typeof(OpeningBalancesPage), "OpeningBalances"),
+        "ManualJournal" => (typeof(ManualJournalPage), null),
+        "DebugTree" => (typeof(DebugTreeTablePage), "DebugTree"),
+        _ => (typeof(PlaceholderPage), tag),
+    };
+
+    private void SelectRail(string? tag)
     {
         _suppressNavSelection = true;
         try
         {
-            SelectNavByTag("OpeningBalances");
+            if (tag is null)
+            {
+                NavRail.SelectedItem = null;
+                return;
+            }
+
+            foreach (var item in EnumerateItems(NavRail.MenuItems))
+            {
+                if (item is NavigationViewItem { Tag: string itemTag } && itemTag == tag)
+                {
+                    if (!ReferenceEquals(NavRail.SelectedItem, item))
+                    {
+                        NavRail.SelectedItem = item;
+                    }
+
+                    return;
+                }
+            }
         }
         finally
         {
             _suppressNavSelection = false;
-        }
-
-        ContentFrame.Navigate(typeof(OpeningBalancesPage), focusAccountId);
-    }
-
-    private void SelectNavByTag(string tag)
-    {
-        foreach (var item in EnumerateItems(NavRail.MenuItems))
-        {
-            if (item is NavigationViewItem { Tag: string itemTag } && itemTag == tag)
-            {
-                if (!ReferenceEquals(NavRail.SelectedItem, item))
-                {
-                    NavRail.SelectedItem = item;
-                }
-
-                return;
-            }
         }
     }
 
@@ -136,40 +187,12 @@ public sealed partial class ShellPage : Page
             return;
         }
 
-        switch (tag)
-        {
-            case "DebugTree":
-                ContentFrame.Navigate(typeof(DebugTreeTablePage));
-                return;
-            case "Accounts":
-                ContentFrame.Navigate(typeof(ChartOfAccountsPage));
-                return;
-            case "OpeningBalances":
-                NavigateToOpeningBalances(null);
-                return;
-            case "Daybook":
-                ContentFrame.Navigate(typeof(DaybookPage));
-                return;
-            case "Ledger":
-                ContentFrame.Navigate(typeof(LedgerPage));
-                return;
-            case "Reports":
-                ContentFrame.Navigate(typeof(ReportsPage));
-                return;
-            case "Flows":
-                ContentFrame.Navigate(typeof(FlowLauncherPage));
-                return;
-            case "Settings":
-                ContentFrame.Navigate(typeof(SettingsPage));
-                return;
-        }
-
-        ContentFrame.Navigate(typeof(PlaceholderPage), tag);
+        NavigateTo(tag);
     }
 
     private void OnCompanySwitcherClick(object sender, RoutedEventArgs args)
     {
-        NavRail.SelectedItem = null;
+        SelectRail(null);
         ContentFrame.Navigate(typeof(CompanyLibraryPage));
     }
 

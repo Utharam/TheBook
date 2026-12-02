@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Theme entry point for the paper/jade palette. Keep both theme dictionaries
+  in one ResourceDictionary so ThemeResource lookups switch as a set; merging
+  one theme-dictionary file per palette does not switch with the app theme.
+-->
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <ResourceDictionary.ThemeDictionaries>
+        <ResourceDictionary x:Key="Default" Source="ms-appx:///Themes/Light.xaml" />
+        <ResourceDictionary x:Key="Dark" Source="ms-appx:///Themes/Dark.xaml" />
+    </ResourceDictionary.ThemeDictionaries>
+</ResourceDictionary>

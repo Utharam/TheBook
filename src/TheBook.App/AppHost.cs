@@ -54,6 +54,10 @@ public static class AppHost
         services.AddTransient<ProfitAndLossViewModel>();
         services.AddTransient<BalanceSheetViewModel>();
 
+        // The home is rebuilt per visit so it always reflects today and the
+        // current fiscal year; it persists no state of its own.
+        services.AddTransient<HomeViewModel>();
+
         // The launcher and designer are rebuilt per visit so they always read
         // the current template and account state from the open book.
         services.AddTransient<FlowLauncherViewModel>();
