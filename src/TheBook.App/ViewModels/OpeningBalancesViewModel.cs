@@ -246,9 +246,11 @@ public partial class OpeningBalancesViewModel : ObservableObject
 
         var magnitude = new Money(_result.DifferenceMinor, _settings.DecimalPlaces, _settings.Currency)
             .Format(CultureInfo.CurrentCulture);
-        DifferenceText = _result.DifferenceMinor == 0
-            ? $"{magnitude} — balanced"
-            : $"{magnitude} excess {(_result.SignedDifferenceMinor < 0 ? "Dr" : "Cr")}";
+        DifferenceText = inputs.Count == 0
+            ? "No amounts entered"
+            : _result.DifferenceMinor == 0
+                ? $"{magnitude} — balanced"
+                : $"{magnitude} excess {(_result.SignedDifferenceMinor < 0 ? "Dr" : "Cr")}";
 
         errors.AddRange(_result.Errors);
         ErrorText = string.Join("  ", errors.Take(4));

@@ -74,18 +74,9 @@
                     <DataTemplate>
                         <TreeViewItem
                             ItemsSource="{Binding Children}"
+                            ContextRequested="OnRowContextRequested"
                             automation:AutomationProperties.Name="{Binding Account.Name}">
-                            <StackPanel Orientation="Horizontal" Spacing="8">
-                                <TextBlock Text="{Binding Account.Code}" MinWidth="44" />
-                                <TextBlock Text="{Binding Account.Name}" />
-                            </StackPanel>
-                        </TreeViewItem>
-                    </DataTemplate>
-                </TreeView.ItemTemplate>
-                <TreeView.ItemContainerStyle>
-                    <Style TargetType="TreeViewItem">
-                        <Setter Property="ContextFlyout">
-                            <Setter.Value>
+                            <TreeViewItem.ContextFlyout>
                                 <MenuFlyout>
                                     <MenuFlyoutItem Text="Add child group" Click="OnAddChildGroup" />
                                     <MenuFlyoutItem Text="Add child account" Click="OnAddChildAccount" />
@@ -95,10 +86,14 @@
                                     <MenuFlyoutSeparator />
                                     <MenuFlyoutItem Text="Set opening balance..." Click="OnSetOpeningBalance" />
                                 </MenuFlyout>
-                            </Setter.Value>
-                        </Setter>
-                    </Style>
-                </TreeView.ItemContainerStyle>
+                            </TreeViewItem.ContextFlyout>
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <TextBlock Text="{Binding Account.Code}" MinWidth="44" />
+                                <TextBlock Text="{Binding Account.Name}" />
+                            </StackPanel>
+                        </TreeViewItem>
+                    </DataTemplate>
+                </TreeView.ItemTemplate>
             </TreeView>
 
             <Border

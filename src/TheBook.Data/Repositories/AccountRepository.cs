@@ -96,6 +96,7 @@ public sealed class AccountRepository(BookSession session)
                     code = @code,
                     name = @name,
                     type = @type,
+                    is_group = @isGroup,
                     description = @description,
                     updated_at = @now
                 WHERE id = @id;
@@ -107,6 +108,7 @@ public sealed class AccountRepository(BookSession session)
                     code = account.Code,
                     name = account.Name,
                     type = account.Type.ToString(),
+                    isGroup = ToInt(account.IsGroup),
                     description = account.Description,
                     now,
                 },

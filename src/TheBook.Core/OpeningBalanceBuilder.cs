@@ -16,8 +16,8 @@ public sealed record OpeningBalanceResult(
 }
 
 /// <summary>
-/// Pure construction of the opening voucher draft. It reports the signed difference between
-/// total debits and total credits and never writes anything.
+/// Pure construction of the opening voucher draft. It reports the absolute difference,
+/// the signed difference (negative = excess debits), and never writes anything.
 /// </summary>
 public static class OpeningBalanceBuilder
 {

@@ -1,6 +1,8 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Navigation;
 using TheBook.Core;
 using TheBook_App.ViewModels;
 using TheBook_App.Views.Dialogs;
@@ -21,8 +23,20 @@ public sealed partial class ChartOfAccountsPage : Page
         InitializeComponent();
         _viewModel = AppHost.Services.GetRequiredService<ChartOfAccountsViewModel>();
         DataContext = _viewModel;
+    }
+
+    protected override void OnNavigatedTo(NavigationEventArgs e)
+    {
+        base.OnNavigatedTo(e);
+        _viewModel.EditRequested -= OnEditRequested;
         _viewModel.EditRequested += OnEditRequested;
-        Loaded += async (_, _) => await _viewModel.LoadAsync();
+        _ = _viewModel.LoadAsync();
+    }
+
+    protected override void OnNavigatedFrom(NavigationEventArgs e)
+    {
+        _viewModel.EditRequested -= OnEditRequested;
+        base.OnNavigatedFrom(e);
     }
 
     private async Task<AccountDraft?> OnEditRequested(AccountDraft draft)
@@ -37,6 +51,14 @@ public sealed partial class ChartOfAccountsPage : Page
 
     private void OnSelectionChanged(TreeView sender, TreeViewSelectionChangedEventArgs args) =>
         _viewModel.SelectedAccount = args.AddedItems.FirstOrDefault() as AccountNode;
+
+    private void OnRowContextRequested(object sender, ContextRequestedEventArgs args)
+    {
+        if (NodeFrom(sender) is { } node)
+        {
+            _viewModel.SelectedAccount = node;
+        }
+    }
 
     private void OnAddChildGroup(object sender, RoutedEventArgs args) =>
         _ = _viewModel.AddGroupCommand.ExecuteAsync(NodeFrom(sender));
@@ -53,6 +75,6 @@ public sealed partial class ChartOfAccountsPage : Page
     private void OnSetOpeningBalance(object sender, RoutedEventArgs args) =>
         _viewModel.SetOpeningBalanceCommand.Execute(NodeFrom(sender));
 
-    private static AccountNode? NodeFrom(object sender) =>
-        (sender as FrameworkElement)?.DataContext as AccountNode;
+    private AccountNode? NodeFrom(object sender) =>
+        (sender as FrameworkElement)?.DataContext as AccountNode ?? _viewModel.SelectedAccount;
 }

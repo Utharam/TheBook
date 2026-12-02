@@ -178,6 +178,15 @@ public partial class ChartOfAccountsViewModel : ObservableObject
             return;
         }
 
+        if (node.Account.IsGroup &&
+            Accounts.Any(child => child.ParentId == node.Account.Id && child.IsActive))
+        {
+            ErrorText =
+                $"Cannot deactivate {node.Account.Code}: it still has active child accounts. " +
+                "Deactivate or move the children first.";
+            return;
+        }
+
         var references = await session.Connection.ExecuteScalarAsync<int>(
             new CommandDefinition(
                 "SELECT COUNT(*) FROM voucher_lines WHERE account_id = @id;",
