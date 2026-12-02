@@ -1,0 +1,127 @@
+using CommunityToolkit.Mvvm.ComponentModel;
+using TheBook.Core;
+using TheBook.Data;
+
+namespace TheBook_App.ViewModels;
+
+/// <summary>
+/// Shell state: which book is open and what the header should show.
+/// <see cref="BookSession"/> remains the only owner of the open book;
+/// the shell holds the session reference for the lifetime of the window.
+/// </summary>
+public partial class ShellViewModel : ObservableObject
+{
+    private readonly CompanyLibraryService _library;
+    private BookSession? _session;
+
+    public ShellViewModel(CompanyLibraryService library)
+    {
+        ArgumentNullException.ThrowIfNull(library);
+        _library = library;
+    }
+
+    /// <summary>Raised after a book was created or opened, on the UI thread.</summary>
+    public event Action? BookOpened;
+
+    /// <summary>
+    /// Raised by any "Set opening balance" entry point. The shell owns navigation,
+    /// so every entry point ends up in the same batch editor.
+    /// </summary>
+    public event Action<Guid?>? OpeningBalancesRequested;
+
+    /// <summary>Raised by any "Manual journal" entry point; the shell routes it to the entry page.</summary>
+    public event Action? ManualJournalRequested;
+
+    [ObservableProperty]
+    public partial string BookName { get; set; } = "No book open";
+
+    /// <summary>True only until the first-run opening-balance prompt is offered.</summary>
+    public bool IsNewlyCreated { get; private set; }
+
+    public bool HasBook => _session is not null;
+
+    public BookSession? Session => _session;
+
+    public void RequestOpeningBalances(Guid? focusAccountId = null) =>
+        OpeningBalancesRequested?.Invoke(focusAccountId);
+
+    public void RequestManualJournal() =>
+        ManualJournalRequested?.Invoke();
+
+    public void ClearNewlyCreated() => IsNewlyCreated = false;
+
+    public async Task CreateBookAsync(string path, BookSettings settings)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        ArgumentNullException.ThrowIfNull(settings);
+
+        var session = await _library.CreateAsync(path, settings);
+        IsNewlyCreated = true;
+        await SwapSessionAsync(session);
+    }
+
+    public async Task OpenBookAsync(string path)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+
+        var fullPath = Path.GetFullPath(path);
+        if (_session is not null &&
+            string.Equals(Path.GetFullPath(_session.Path), fullPath, StringComparison.OrdinalIgnoreCase))
+        {
+            IsNewlyCreated = false;
+            BookOpened?.Invoke();
+            return;
+        }
+
+        var session = await _library.OpenAsync(path);
+        IsNewlyCreated = false;
+        await SwapSessionAsync(session);
+    }
+
+    /// <summary>Closes the open session, if any.</summary>
+    public async Task ShutdownAsync()
+    {
+        BookOpened = null;
+        OpeningBalancesRequested = null;
+        ManualJournalRequested = null;
+        IsNewlyCreated = false;
+        if (_session is not null)
+        {
+            var session = _session;
+            _session = null;
+            await session.DisposeAsync();
+        }
+    }
+
+    /// <summary>
+    /// Closes the open book without leaving the app: the session is disposed
+    /// and the .lock released, but the shell stays alive for reopening.
+    /// </summary>
+    public async Task CloseBookAsync()
+    {
+        if (_session is null)
+        {
+            return;
+        }
+
+        var session = _session;
+        _session = null;
+        BookName = "No book open";
+        OnPropertyChanged(nameof(HasBook));
+        await session.DisposeAsync();
+    }
+
+    private async Task SwapSessionAsync(BookSession session)
+    {
+        var previous = _session;
+        _session = session;
+        if (previous is not null)
+        {
+            await previous.DisposeAsync();
+        }
+
+        BookName = session.Settings.Name;
+        OnPropertyChanged(nameof(HasBook));
+        BookOpened?.Invoke();
+    }
+}

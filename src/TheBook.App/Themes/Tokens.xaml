@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Shared, theme-independent tokens: spacing and typography.
+  Colors live in Light.xaml / Dark.xaml so the palette can switch wholesale.
+-->
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <x:Double x:Key="TheBook.Spacing.XS">4</x:Double>
+    <x:Double x:Key="TheBook.Spacing.S">8</x:Double>
+    <x:Double x:Key="TheBook.Spacing.M">12</x:Double>
+    <x:Double x:Key="TheBook.Spacing.L">16</x:Double>
+    <x:Double x:Key="TheBook.Spacing.XL">24</x:Double>
+
+    <Thickness x:Key="TheBook.PagePadding">24,16,24,16</Thickness>
+    <Thickness x:Key="TheBook.HeaderPadding">16,10,16,10</Thickness>
+
+    <x:Double x:Key="TheBook.TitleFontSize">18</x:Double>
+    <x:Double x:Key="TheBook.SectionFontSize">15</x:Double>
+    <x:Double x:Key="TheBook.HintFontSize">12</x:Double>
+
+    <Style x:Key="TheBook.PageTitleTextBlockStyle" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="20" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+
+    <Style x:Key="TheBook.HintTextBlockStyle" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="Foreground" Value="{ThemeResource TheBook.InkSecondaryBrush}" />
+    </Style>
+
+    <Style x:Key="TheBook.SectionTitleTextBlockStyle" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="15" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Margin" Value="0,0,0,8" />
+    </Style>
+
+    <Style x:Key="TheBook.AccentButtonStyle" TargetType="Button" BasedOn="{StaticResource AccentButtonStyle}">
+        <Setter Property="Background" Value="{ThemeResource TheBook.AccentFillBrush}" />
+        <Setter Property="Foreground" Value="{ThemeResource TheBook.AccentForegroundBrush}" />
+        <Setter Property="BorderBrush" Value="{ThemeResource TheBook.AccentFillBrush}" />
+    </Style>
+
+</ResourceDictionary>

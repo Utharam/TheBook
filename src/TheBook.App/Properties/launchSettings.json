@@ -1,0 +1,10 @@
+{
+  "profiles": {
+    "TheBook.App (Package)": {
+      "commandName": "MsixPackage"
+    },
+    "TheBook.App (Unpackaged)": {
+      "commandName": "Project"
+    }
+  }
+}

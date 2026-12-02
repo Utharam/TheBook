@@ -1,0 +1,306 @@
+using System.Collections.ObjectModel;
+using System.Globalization;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using TheBook.Contracts;
+using TheBook.Core;
+using TheBook.Data;
+using TheBook.Reports;
+using TheBook_App.Services;
+
+namespace TheBook_App.ViewModels;
+
+/// <summary>A tree item for the ledger's account picker; inactive accounts are labelled.</summary>
+public sealed record LedgerAccountItem(Account Account, string Label, IReadOnlyList<LedgerAccountItem> Children);
+
+/// <summary>
+/// The ledger: an account tree on the left and the account statement on the
+/// right, with opening balance, running balances, closing balance, and
+/// click-through to the voucher detail page.
+/// </summary>
+public partial class LedgerViewModel : ReportViewModelBase
+{
+    private LedgerReport _report = new(Guid.Empty, 0, [], 0);
+
+    public LedgerViewModel(ShellViewModel shell, ReportPreferencesStore preferences)
+        : base(shell, preferences)
+    {
+    }
+
+    /// <summary>Raised so the page navigates to the voucher detail page.</summary>
+    public event Action<Guid>? VoucherRequested;
+
+    /// <summary>Raised after the statement was rebuilt so the page can refresh its tree table.</summary>
+    public event Action? StatementChanged;
+
+    public ObservableCollection<LedgerAccountItem> AccountRoots { get; } = [];
+
+    [ObservableProperty]
+    public partial LedgerAccountItem? SelectedAccountItem { get; set; }
+
+    /// <summary>The statement rows for the tree table; null until an account is chosen.</summary>
+    public IReadOnlyList<TreeTableRow>? StatementRoots { get; private set; }
+
+    /// <summary>Row-to-voucher mapping so a row click opens the voucher detail page.</summary>
+    public IReadOnlyDictionary<TreeTableRow, Guid> RowVouchers { get; private set; } =
+        new Dictionary<TreeTableRow, Guid>();
+
+    [ObservableProperty]
+    public partial string OpeningText { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string ClosingText { get; set; } = string.Empty;
+
+    protected override int SectionPreset(ReportPreferences preferences) => preferences.LedgerPreset;
+
+    protected override DateOnly? SectionCustomStart(ReportPreferences preferences) => preferences.LedgerCustomStart;
+
+    protected override DateOnly? SectionCustomEnd(ReportPreferences preferences) => preferences.LedgerCustomEnd;
+
+    /// <summary>The date window changed; reload the statement and remember.</summary>
+    protected override void OnFilterChanged() => _ = ApplyWindowAsync();
+
+    public async Task LoadAsync()
+    {
+        if (_shell.Session is null)
+        {
+            ErrorText = "Open a book to see its ledger.";
+            AccountRoots.Clear();
+            StatementRoots = null;
+            return;
+        }
+
+        var preferences = await LoadPreferencesAsync();
+        await LoadAccountsAsync();
+
+        // Restore the account the user was looking at in the previous session.
+        if (preferences.LedgerAccountId is Guid savedId)
+        {
+            var saved = FindItem(AccountRoots, savedId);
+            if (saved is not null)
+            {
+                _suppressPreferenceWrites = true;
+                try
+                {
+                    SelectedAccountItem = saved;
+                }
+                finally
+                {
+                    _suppressPreferenceWrites = false;
+                }
+            }
+        }
+
+        await LoadStatementAsync();
+        MarkReady();
+    }
+
+    private async Task LoadAccountsAsync()
+    {
+        var accounts = await new AccountRepository(_shell.Session!).GetAllAsync();
+
+        AccountRoots.Clear();
+        foreach (var node in CoatTree.Build(accounts))
+        {
+            AccountRoots.Add(ToItem(node));
+        }
+    }
+
+    private static LedgerAccountItem ToItem(AccountNode node)
+    {
+        var children = node.Children.Select(ToItem).ToList();
+        var label = node.Account.IsActive
+            ? node.Account.Name
+            : $"{node.Account.Name} (inactive)";
+        return new LedgerAccountItem(node.Account, label, children);
+    }
+
+    private static LedgerAccountItem? FindItem(
+        IEnumerable<LedgerAccountItem> items,
+        Guid accountId)
+    {
+        foreach (var item in items)
+        {
+            if (item.Account.Id == accountId)
+            {
+                return item;
+            }
+
+            var found = FindItem(item.Children, accountId);
+            if (found is not null)
+            {
+                return found;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>Applies the current window (and remembers it) and rebuilds the statement.</summary>
+    public async Task ApplyWindowAsync()
+    {
+        if (_shell.Session is null || !Ready)
+        {
+            return;
+        }
+
+        if (!_suppressPreferenceWrites)
+        {
+            var custom = (DatePreset)PresetIndex == DatePreset.Custom;
+            await _preferences.UpdateAsync(
+                _shell.Session.Path,
+                preferences => preferences with
+                {
+                    LedgerPreset = PresetIndex,
+                    LedgerCustomStart = custom ? StartDate : null,
+                    LedgerCustomEnd = custom ? EndDate : null,
+                });
+        }
+
+        await LoadStatementAsync();
+    }
+
+    partial void OnSelectedAccountItemChanged(LedgerAccountItem? value)
+    {
+        if (value is null || _suppressPreferenceWrites)
+        {
+            return;
+        }
+
+        _ = SaveSelectionAsync();
+        _ = LoadStatementAsync();
+    }
+
+    private async Task SaveSelectionAsync()
+    {
+        var session = _shell.Session;
+        if (session is null)
+        {
+            return;
+        }
+
+        await _preferences.UpdateAsync(
+            session.Path,
+            preferences => preferences with { LedgerAccountId = SelectedAccountItem?.Account.Id });
+    }
+
+    public async Task LoadStatementAsync()
+    {
+        var generation = BeginReload();
+        var session = _shell.Session;
+        if (session is null)
+        {
+            return;
+        }
+
+        ErrorText = string.Empty;
+        var account = SelectedAccountItem?.Account;
+        if (account is null)
+        {
+            StatusText = "Select an account from the tree to see its statement.";
+            StatementRoots = null;
+            OpeningText = string.Empty;
+            ClosingText = string.Empty;
+            StatementChanged?.Invoke();
+            return;
+        }
+
+        if (account.IsGroup)
+        {
+            StatusText = $"{account.Code} {account.Name} is a group; groups have no postings. " +
+                "Select a posting account for its statement.";
+            StatementRoots = null;
+            OpeningText = string.Empty;
+            ClosingText = string.Empty;
+            StatementChanged?.Invoke();
+            return;
+        }
+
+        var (start, end) = ResolveWindow();
+        LedgerReport report;
+        try
+        {
+            report = await new LedgerService().GetAsync(session, account.Id, start, end);
+        }
+        catch (Exception exception) when (exception is IOException or InvalidOperationException)
+        {
+            if (IsLatestReload(generation))
+            {
+                ErrorText = "The ledger could not be read: " + exception.Message;
+            }
+
+            return;
+        }
+
+        if (!IsLatestReload(generation))
+        {
+            return;
+        }
+
+        _report = report;
+        OpeningText = ReportFormatting.Balance(_report.OpeningMinor, session.Settings);
+        ClosingText = ReportFormatting.Balance(_report.ClosingMinor, session.Settings);
+        BuildStatementRows(session.Settings);
+        StatusText = _report.Lines.Count == 0
+            ? $"No vouchers touch {account.Code} {account.Name} in this window."
+            : $"{_report.Lines.Count} entr{(_report.Lines.Count == 1 ? "y" : "ies")} " +
+              $"{start.ToString("yyyy-MM-dd", CultureInfo.CurrentCulture)} to " +
+              $"{end.ToString("yyyy-MM-dd", CultureInfo.CurrentCulture)}. " +
+              "Click a row to open its voucher.";
+        StatementChanged?.Invoke();
+    }
+    private void BuildStatementRows(BookSettings settings)
+    {
+        var rows = new List<TreeTableRow>(_report.Lines.Count);
+        var vouchers = new Dictionary<TreeTableRow, Guid>();
+        foreach (var line in _report.Lines)
+        {
+            var row = new TreeTableRow(
+                Level: 0,
+                IsGroup: false,
+                IsExpanded: false,
+                Cells:
+                [
+                    line.Date.ToString("yyyy-MM-dd", CultureInfo.CurrentCulture),
+                    line.Type.ToString(),
+                    line.Number,
+                    line.Narration ?? string.Empty,
+                    line.DebitMinor == 0 ? "\u2014" : ReportFormatting.Amount(line.DebitMinor, settings),
+                    line.CreditMinor == 0 ? "\u2014" : ReportFormatting.Amount(line.CreditMinor, settings),
+                    ReportFormatting.Balance(line.RunningMinor, settings),
+                ]);
+            rows.Add(row);
+            vouchers[row] = line.VoucherId;
+        }
+
+        StatementRoots = rows;
+        RowVouchers = vouchers;
+    }
+
+    public void OpenVoucher(TreeTableRow row)
+    {
+        if (RowVouchers.TryGetValue(row, out var voucherId))
+        {
+            VoucherRequested?.Invoke(voucherId);
+        }
+    }
+
+    [RelayCommand]
+    private async Task ExportCsvAsync()
+    {
+        var session = _shell.Session;
+        if (session is null)
+        {
+            return;
+        }
+
+        var (start, end) = ResolveWindow();
+        var csv = new CsvLedgerRenderer().Render(
+            _report,
+            new ReportRenderContext(session.Settings.Name, session.Settings));
+        await ReportExport.ExportAsync(
+            $"ledger-{start.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}" +
+            $"-to-{end.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}",
+            [new ReportExportFormat("CSV files", ".csv", csv)]);
+    }
+}
