@@ -23,6 +23,8 @@ public sealed class ReportDocumentTests : ReportTestBase
 
         Assert.Equal("Trial Balance", document.Title);
         Assert.Equal("2026-04-01 to 2026-04-30", document.Period);
+        Assert.Equal("Test Books", document.BookName);
+        Assert.Equal(0, document.IndentColumn);
         Assert.Equal(["Account", "Opening", "Debit", "Credit", "Closing"], document.Columns.Select(c => c.Header).ToArray());
         Assert.Equal(2, document.Rows.Count);
         Assert.True(document.Rows[0].IsGroup);
@@ -47,6 +49,8 @@ public sealed class ReportDocumentTests : ReportTestBase
         var document = ReportDocumentBuilder.ForProfitAndLoss(report, Context());
 
         Assert.Equal("Profit & Loss", document.Title);
+        Assert.Equal("Test Books", document.BookName);
+        Assert.Equal(1, document.IndentColumn);
         Assert.Equal(["Code", "Account", "Amount"], document.Columns.Select(c => c.Header).ToArray());
         Assert.Contains(document.Rows, r => r.IsSection && r.Cells[1].Text == "Revenue");
         Assert.Contains(document.Rows, r => r.IsSection && r.Cells[1].Text == "Expenses");
@@ -72,6 +76,8 @@ public sealed class ReportDocumentTests : ReportTestBase
         var document = ReportDocumentBuilder.ForBalanceSheet(report, Context("as of 2026-04-30"));
 
         Assert.Equal("Balance Sheet", document.Title);
+        Assert.Equal("Test Books", document.BookName);
+        Assert.Equal(1, document.IndentColumn);
         Assert.Equal(3, document.Rows.Count(r => r.IsSection));
         Assert.Contains(document.Rows, r => r.Cells[1].Text == "Retained earnings (prior years)");
         Assert.Equal("Assets", document.Totals[0].Label);

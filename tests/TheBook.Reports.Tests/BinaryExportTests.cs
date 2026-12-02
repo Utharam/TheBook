@@ -83,4 +83,63 @@ public sealed class BinaryExportTests : ReportTestBase
         var ws = wb.Worksheet("Profit & Loss");
         Assert.Contains("No data", ws.Cell(8, 1).GetString());
     }
+
+    [Fact]
+    public void Xlsx_trial_balance_reads_book_name_signs_and_zero_dash()
+    {
+        var report = new TrialBalanceReport(
+            [
+                new TrialBalanceRow(Guid.NewGuid(), null, "1000", "Cash", AccountType.Asset, true, 0, -50000, 10000, 0, -40000),
+                new TrialBalanceRow(Guid.NewGuid(), null, "4000", "Sales", AccountType.Revenue, false, 1, 0, 0, 0, 50000),
+            ],
+            new TrialBalanceTotals(50000, 50000, 10000, 10000, 40000, 40000, true));
+
+        var bytes = new XlsxReportRenderer().Render(ReportDocumentBuilder.ForTrialBalance(report, Context()));
+        using var wb = new XLWorkbook(new MemoryStream(bytes));
+        var ws = wb.Worksheet("Trial Balance");
+
+        Assert.Equal("Test Books", ws.Cell(2, 1).GetString());
+
+        // Debit row: Opening/Closing are Dr-positive.
+        Assert.Equal(500m, ws.Cell(8, 2).GetValue<decimal>());
+        Assert.Contains("Dr", ws.Cell(8, 2).Style.NumberFormat.Format);
+        Assert.Equal(400m, ws.Cell(8, 5).GetValue<decimal>());
+        Assert.Contains("Dr", ws.Cell(8, 5).Style.NumberFormat.Format);
+
+        // Credit row: Closing is Cr -> negative.
+        Assert.Equal(-500m, ws.Cell(9, 5).GetValue<decimal>());
+        Assert.Contains("Cr", ws.Cell(9, 5).Style.NumberFormat.Format);
+
+        // Zero credit cell is the dash, not numeric.
+        Assert.Equal("—", ws.Cell(8, 4).GetString());
+
+        // Print area is set.
+        Assert.True(ws.PageSetup.PrintAreas.Any());
+    }
+
+    [Fact]
+    public void Xlsx_trial_balance_scale_zero_and_three_decimals()
+    {
+        var report = new TrialBalanceReport(
+            [
+                new TrialBalanceRow(Guid.NewGuid(), null, "1000", "Cash", AccountType.Asset, true, 0, -50000, 10000, 0, -40000),
+            ],
+            new TrialBalanceTotals(50000, 50000, 10000, 10000, 40000, 40000, true));
+
+        var settings0 = new BookSettings("Test Books", "USD", 0, 1, new DateOnly(2026, 4, 1));
+        var context0 = new ReportRenderContext("Test Books", settings0, "2026-04-01 to 2026-04-30");
+        var bytes0 = new XlsxReportRenderer().Render(ReportDocumentBuilder.ForTrialBalance(report, context0));
+        using var wb0 = new XLWorkbook(new MemoryStream(bytes0));
+        var ws0 = wb0.Worksheet("Trial Balance");
+        Assert.DoesNotContain(".", ws0.Cell(8, 2).Style.NumberFormat.Format);
+        Assert.DoesNotContain(".", ws0.Cell(8, 3).Style.NumberFormat.Format);
+
+        var settings3 = new BookSettings("Test Books", "USD", 3, 1, new DateOnly(2026, 4, 1));
+        var context3 = new ReportRenderContext("Test Books", settings3, "2026-04-01 to 2026-04-30");
+        var bytes3 = new XlsxReportRenderer().Render(ReportDocumentBuilder.ForTrialBalance(report, context3));
+        using var wb3 = new XLWorkbook(new MemoryStream(bytes3));
+        var ws3 = wb3.Worksheet("Trial Balance");
+        Assert.Contains(".000", ws3.Cell(8, 2).Style.NumberFormat.Format);
+        Assert.Contains(".000", ws3.Cell(8, 3).Style.NumberFormat.Format);
+    }
 }
