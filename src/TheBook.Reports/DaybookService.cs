@@ -113,20 +113,24 @@ public sealed class DaybookService
                 parameters,
                 cancellationToken: ct))).ToList();
 
+        if (vouchers.Count == 0)
+        {
+            return [];
+        }
+
+        // Fetch lines for exactly the vouchers returned above. A second
+        // LIMIT query could observe a different voucher set if a posting
+        // lands between the reads.
+        var ids = vouchers.Select(voucher => voucher.id).ToList();
         var lines = await session.Connection.QueryAsync<LineRow>(
             new CommandDefinition(
                 """
                 SELECT l.id, l.voucher_id, l.account_id, l.amount_minor, l.memo, l.sort_order
                 FROM voucher_lines l
-                JOIN (
-                    SELECT id
-                    FROM vouchers
-                    ORDER BY date DESC, number DESC
-                    LIMIT @limit
-                ) v ON v.id = l.voucher_id
+                WHERE l.voucher_id IN @ids
                 ORDER BY l.voucher_id, l.sort_order;
                 """,
-                parameters,
+                new { ids },
                 cancellationToken: ct));
 
         return BuildEntries(vouchers, lines);

@@ -44,6 +44,11 @@
                             <TextBlock
                                 Text="{Binding BookName}"
                                 Style="{StaticResource TheBook.DisplayTitleTextBlockStyle}" />
+                            <TextBlock
+                                Text="{Binding FiscalYearText}"
+                                FontSize="12"
+                                Foreground="{ThemeResource TheBook.InkSecondaryBrush}"
+                                Margin="0,2,0,0" />
                         </StackPanel>
 
                         <StackPanel
@@ -127,7 +132,7 @@
                             FontSize="26"
                             Foreground="{ThemeResource TheBook.InkSecondaryBrush}"
                             HorizontalAlignment="Center"
-                            VerticalAlignment="Center" />
+                            VerticalAlignment="Bottom" />
 
                         <StackPanel
                             x:Name="LiabilitiesBlock"
@@ -158,7 +163,7 @@
                             FontSize="26"
                             Foreground="{ThemeResource TheBook.InkSecondaryBrush}"
                             HorizontalAlignment="Center"
-                            VerticalAlignment="Center" />
+                            VerticalAlignment="Bottom" />
 
                         <StackPanel
                             x:Name="EquityBlock"
@@ -268,7 +273,7 @@
                                     Text="{Binding BalanceSheetSummary}"
                                     FontSize="12"
                                     Foreground="{ThemeResource TheBook.InkSecondaryBrush}"
-                                    TextTrimming="CharacterEllipsis"
+                                    TextWrapping="Wrap"
                                     Margin="0,0,16,0"
                                     VerticalAlignment="Center" />
                                 <TextBlock
@@ -310,7 +315,7 @@
                                     Text="{Binding ProfitAndLossSummary}"
                                     FontSize="12"
                                     Foreground="{ThemeResource TheBook.InkSecondaryBrush}"
-                                    TextTrimming="CharacterEllipsis"
+                                    TextWrapping="Wrap"
                                     Margin="0,0,16,0"
                                     VerticalAlignment="Center" />
                                 <TextBlock
@@ -352,7 +357,7 @@
                                     Text="{Binding TrialBalanceSummary}"
                                     FontSize="12"
                                     Foreground="{ThemeResource TheBook.InkSecondaryBrush}"
-                                    TextTrimming="CharacterEllipsis"
+                                    TextWrapping="Wrap"
                                     Margin="0,0,16,0"
                                     VerticalAlignment="Center" />
                                 <TextBlock

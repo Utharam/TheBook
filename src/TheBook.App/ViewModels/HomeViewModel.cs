@@ -81,7 +81,7 @@ public partial class HomeViewModel : ObservableObject
     public partial Visibility OutOfBalanceVisibility { get; set; } = Visibility.Collapsed;
 
     [ObservableProperty]
-    public partial Visibility NoEntriesVisibility { get; set; } = Visibility.Visible;
+    public partial Visibility NoEntriesVisibility { get; set; } = Visibility.Collapsed;
 
     [ObservableProperty]
     public partial string BalanceSheetSummary { get; set; } = string.Empty;
@@ -97,10 +97,9 @@ public partial class HomeViewModel : ObservableObject
     [ObservableProperty]
     public partial bool HasRecentEntries { get; set; }
 
-    public bool HasNoEntries => !HasRecentEntries;
-
-    partial void OnHasRecentEntriesChanged(bool value) =>
-        OnPropertyChanged(nameof(HasNoEntries));
+    /// <summary>True only after a successful load that found no vouchers.</summary>
+    [ObservableProperty]
+    public partial bool HasNoEntries { get; set; }
 
     [ObservableProperty]
     public partial string ErrorText { get; set; } = string.Empty;
@@ -121,7 +120,7 @@ public partial class HomeViewModel : ObservableObject
             return;
         }
 
-        _loaded = true;
+        ErrorText = string.Empty;
 
         var session = _shell.Session;
         if (session is null)
@@ -158,7 +157,7 @@ public partial class HomeViewModel : ObservableObject
             LiabilitiesAccessibleText = $"Liabilities {LiabilitiesText}";
             EquityAccessibleText = $"Equity {EquityText}";
 
-            RecentEntries = recent
+            var rows = recent
                 .Select(entry => new HomeRecentEntry(
                     entry.VoucherId,
                     entry.Date.ToString("dd MMM", CultureInfo.CurrentCulture),
@@ -166,10 +165,15 @@ public partial class HomeViewModel : ObservableObject
                     entry.Number,
                     ReportFormatting.Amount(entry.DebitMinor, settings)))
                 .ToList();
-            HasRecentEntries = RecentEntries.Count > 0;
+            var hasEntries = rows.Count > 0;
 
-            UpdateBalanceState(balanceSheet.Totals, HasRecentEntries, settings);
+            UpdateBalanceState(balanceSheet.Totals, hasEntries, settings);
             UpdateSummaries(balanceSheet.Totals, profitAndLoss.Totals, settings);
+
+            RecentEntries = rows;
+            HasRecentEntries = hasEntries;
+            HasNoEntries = !hasEntries;
+            _loaded = true;
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {

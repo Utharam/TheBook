@@ -28,21 +28,21 @@ public sealed partial class HomePage : Page
     }
 
     /// <summary>
-    /// Stacks the hero equation below 900 effective pixels. AdaptiveTrigger
-    /// does not observe this desktop window's size, so the layout is set here.
+    /// Stacks the hero equation below 900 effective pixels of sheet width
+    /// (the content area after the rail). AdaptiveTrigger does not observe this
+    /// desktop window's size, so the layout is chosen here.
     /// </summary>
     private void UpdateEquationLayout()
     {
-        var windowWidth = XamlRoot?.Size.Width ?? ActualWidth;
-
         // A ScrollViewer measures its content freely; cap the sheet explicitly
         // so the right padding survives when the page is narrower than 1040.
+        var sheetWidth = ActualWidth > 0 ? Math.Min(1040, ActualWidth) : 0;
         if (ActualWidth > 0)
         {
-            ContentSheet.Width = Math.Min(1040, ActualWidth);
+            ContentSheet.Width = sheetWidth;
         }
 
-        var isNarrow = windowWidth < 900;
+        var isNarrow = sheetWidth < 900;
         if (_isNarrowEquation == isNarrow)
         {
             return;
