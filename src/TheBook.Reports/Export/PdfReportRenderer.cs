@@ -37,11 +37,11 @@ public sealed class PdfReportRenderer : IReportFileRenderer<ReportDocument>
         section.PageSetup.LeftMargin = Unit.FromMillimeter(18);
         section.PageSetup.RightMargin = Unit.FromMillimeter(18);
 
-        var ink = Color.FromRgb(0x32, 0x2D, 0x26);
-        var secondary = Color.FromRgb(0x6E, 0x67, 0x5C);
-        var jade = Color.FromRgb(0x1F, 0x6F, 0x5C);
-        var line = Color.FromRgb(0xE3, 0xDA, 0xCA);
-        var paleSurface = Color.FromRgb(0xF3, 0xED, 0xE2);
+        var ink = Color.FromRgb(0x0F, 0x17, 0x2A);
+        var secondary = Color.FromRgb(0x47, 0x55, 0x69);
+        var jade = Color.FromRgb(0x05, 0x96, 0x69);
+        var line = Color.FromRgb(0xE2, 0xE8, 0xF0);
+        var paleSurface = Color.FromRgb(0xF4, 0xF6, 0xF8);
 
         // Header block.
         var kicker = section.AddParagraph("THE BOOK");
@@ -220,7 +220,7 @@ public sealed class PdfReportRenderer : IReportFileRenderer<ReportDocument>
         var footerPara = footer.AddParagraph();
         footerPara.Format.Font.Size = 8;
         footerPara.Format.Font.Color = secondary;
-        footerPara.AddText("Generated " + DateTime.Now.ToString("yyyy-MM-dd", CultureInfo.CurrentCulture));
+        footerPara.AddText("The Book by Utharam \u00b7 Generated " + DateTime.Now.ToString("yyyy-MM-dd", CultureInfo.CurrentCulture));
         footerPara.AddTab();
         footerPara.AddText("Page ");
         footerPara.AddPageField();

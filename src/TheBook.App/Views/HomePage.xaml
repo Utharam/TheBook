@@ -39,7 +39,7 @@
 
                         <StackPanel Spacing="6">
                             <TextBlock
-                                Text="BOOK HOME"
+                                Text="UTHARAM &#183; BOOK HOME"
                                 Style="{StaticResource TheBook.KickerTextBlockStyle}" />
                             <TextBlock
                                 Text="{Binding BookName}"

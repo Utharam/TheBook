@@ -20,11 +20,11 @@ public sealed class XlsxReportRenderer : IReportFileRenderer<ReportDocument>
 
         ws.ShowGridLines = false;
 
-        var ink = XLColor.FromHtml("#322D26");
-        var secondary = XLColor.FromHtml("#6E675C");
-        var jade = XLColor.FromHtml("#1F6F5C");
-        var line = XLColor.FromHtml("#E3DACA");
-        var paleSurface = XLColor.FromHtml("#F3EDE2");
+        var ink = XLColor.FromHtml("#0F172A");
+        var secondary = XLColor.FromHtml("#475569");
+        var jade = XLColor.FromHtml("#059669");
+        var line = XLColor.FromHtml("#E2E8F0");
+        var paleSurface = XLColor.FromHtml("#F4F6F8");
 
         // Rows 1-5 metadata.
         ws.Cell(1, 1).Value = "The Book";
@@ -46,6 +46,10 @@ public sealed class XlsxReportRenderer : IReportFileRenderer<ReportDocument>
         ws.Cell(5, 1).Value = document.Note;
         ws.Cell(5, 1).Style.Font.FontColor = secondary;
         ws.Cell(5, 1).Style.Font.FontSize = 9;
+
+        ws.Cell(6, 1).Value = "A Utharam product";
+        ws.Cell(6, 1).Style.Font.FontColor = secondary;
+        ws.Cell(6, 1).Style.Font.FontSize = 8;
 
         var headerRow = 7;
         var colCount = document.Columns.Count;

@@ -1,4 +1,4 @@
-; The Book v1.1 - per-user installer (Inno Setup 6)
+; The Book v1.1 - a Utharam product (Inno Setup 6)
 ;
 ; Builds TheBook-1.1.0-setup.exe from the self-contained win-x64 publish output.
 ; Per-user only: no admin rights, no registry-wide changes, no Store, no
@@ -12,7 +12,8 @@
 
 #define AppName "The Book"
 #define AppVersion "1.1.0"
-#define AppPublisher "The Book"
+#define AppPublisher "Utharam"
+#define AppPublisherURL "https://utharam.in"
 #define AppExe "TheBook.App.exe"
 #define PublishDir "..\src\TheBook.App\bin\Release\net10.0-windows10.0.19041.0\win-x64\publish\"
 
@@ -21,13 +22,17 @@ AppId={{7A3C2B91-4E6D-4F8A-9C05-1B2D3E4F5A6B}
 AppName={#AppName}
 AppVersion={#AppVersion}
 AppPublisher={#AppPublisher}
-DefaultDirName={localappdata}\Programs\TheBook
+AppPublisherURL={#AppPublisherURL}
+AppSupportURL={#AppPublisherURL}
+AppUpdatesURL={#AppPublisherURL}
+DefaultDirName={localappdata}\Programs\Utharam\TheBook
 DefaultGroupName={#AppName}
 ; Per-user: lowest privileges, no admin prompt.
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64
 OutputDir=..\dist
 OutputBaseFilename=TheBook-{#AppVersion}-setup
+SetupIconFile=..\src\TheBook.App\Assets\AppIcon.ico
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern

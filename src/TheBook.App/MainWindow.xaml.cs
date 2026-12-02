@@ -23,7 +23,7 @@ public sealed partial class MainWindow : Window
         // A professional desktop default; the home stays usable when resized.
         AppWindow.Resize(new SizeInt32(1280, 860));
 
-        AppWindow.SetIcon("Assets/AppIcon.ico");
+        SetWindowIcon();
 
         var themeService = AppHost.Services.GetRequiredService<ThemeService>();
         themeService.Attach(this);
@@ -33,6 +33,32 @@ public sealed partial class MainWindow : Window
 
         ApplySavedTheme(themeService);
         Closed += async (_, _) => await shell.ShutdownAsync();
+    }
+
+    /// <summary>
+    /// The folder publish carries Assets/AppIcon.ico; a single-file publish
+    /// can use the icon embedded in the executable for the title bar.
+    /// </summary>
+    private void SetWindowIcon()
+    {
+        var iconPath = Path.Combine(AppContext.BaseDirectory, "Assets", "AppIcon.ico");
+        if (File.Exists(iconPath))
+        {
+            AppWindow.SetIcon(iconPath);
+            return;
+        }
+
+        if (Environment.ProcessPath is { } processPath)
+        {
+            try
+            {
+                AppWindow.SetIcon(processPath);
+            }
+            catch
+            {
+                // The executable icon is still used by Explorer and the taskbar.
+            }
+        }
     }
 
     /// <summary>

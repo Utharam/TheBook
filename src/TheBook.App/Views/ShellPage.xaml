@@ -34,12 +34,34 @@
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
 
-                <TextBlock
-                    Text="The Book"
-                    FontSize="{StaticResource TheBook.TitleFontSize}"
-                    FontWeight="SemiBold"
-                    Foreground="{ThemeResource TheBook.AccentInkBrush}"
-                    VerticalAlignment="Center" />
+                <StackPanel
+                    Orientation="Horizontal"
+                    Spacing="9"
+                    VerticalAlignment="Center"
+                    ToolTipService.ToolTip="The Book — a Utharam product">
+                    <Border
+                        Width="28"
+                        Height="28"
+                        CornerRadius="7"
+                        Background="{ThemeResource TheBook.AccentFillBrush}"
+                        AutomationProperties.Name="Utharam">
+                        <TextBlock
+                            Text="U"
+                            FontFamily="{StaticResource TheBook.MonoFontFamily}"
+                            FontSize="16"
+                            FontWeight="Bold"
+                            Foreground="{ThemeResource TheBook.AccentForegroundBrush}"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center" />
+                    </Border>
+                    <TextBlock
+                        Text="The Book"
+                        FontFamily="{StaticResource TheBook.DisplayFontFamily}"
+                        FontSize="19"
+                        FontWeight="ExtraBold"
+                        Foreground="{ThemeResource TheBook.InkBrush}"
+                        VerticalAlignment="Center" />
+                </StackPanel>
 
                 <TextBlock
                     x:Name="BookNameText"

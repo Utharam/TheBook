@@ -1,24 +1,24 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Dark palette: deep charcoal background, warm off-white text, jade accent. -->
+<!-- Dark palette: Utharam titanium, light ink, and emerald accent. -->
 <ResourceDictionary
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
-    <SolidColorBrush x:Key="TheBook.PaperBrush" Color="#1F1F23" />
-    <SolidColorBrush x:Key="TheBook.SurfaceBrush" Color="#29292F" />
-    <SolidColorBrush x:Key="TheBook.SurfaceAltBrush" Color="#232327" />
-    <SolidColorBrush x:Key="TheBook.LineBrush" Color="#3B3B42" />
-    <SolidColorBrush x:Key="TheBook.InkBrush" Color="#F2EFE9" />
-    <SolidColorBrush x:Key="TheBook.InkSecondaryBrush" Color="#A9A49B" />
-    <SolidColorBrush x:Key="TheBook.DangerBrush" Color="#E07A5F" />
-    <SolidColorBrush x:Key="TheBook.WarningBrush" Color="#D8A657" />
-    <SolidColorBrush x:Key="TheBook.SuccessBrush" Color="#7BC49B" />
+    <SolidColorBrush x:Key="TheBook.PaperBrush" Color="#090D14" />
+    <SolidColorBrush x:Key="TheBook.SurfaceBrush" Color="#111726" />
+    <SolidColorBrush x:Key="TheBook.SurfaceAltBrush" Color="#162032" />
+    <SolidColorBrush x:Key="TheBook.LineBrush" Color="#1E293B" />
+    <SolidColorBrush x:Key="TheBook.InkBrush" Color="#F8FAFC" />
+    <SolidColorBrush x:Key="TheBook.InkSecondaryBrush" Color="#94A3B8" />
+    <SolidColorBrush x:Key="TheBook.DangerBrush" Color="#F87171" />
+    <SolidColorBrush x:Key="TheBook.WarningBrush" Color="#FBBF24" />
+    <SolidColorBrush x:Key="TheBook.SuccessBrush" Color="#34D399" />
 
-    <!-- Jade accent, brightened for charcoal; accent text stays legible. -->
-    <SolidColorBrush x:Key="TheBook.AccentBrush" Color="#4FBE93" />
-    <SolidColorBrush x:Key="TheBook.AccentInkBrush" Color="#6FD3A9" />
-    <SolidColorBrush x:Key="TheBook.AccentFillBrush" Color="#4FBE93" />
-    <SolidColorBrush x:Key="TheBook.AccentForegroundBrush" Color="#12251D" />
-    <SolidColorBrush x:Key="TheBook.AccentSoftBrush" Color="#2A3A33" />
+    <!-- Brightened emerald; dark ink on the filled accent keeps contrast. -->
+    <SolidColorBrush x:Key="TheBook.AccentBrush" Color="#10B981" />
+    <SolidColorBrush x:Key="TheBook.AccentInkBrush" Color="#34D399" />
+    <SolidColorBrush x:Key="TheBook.AccentFillBrush" Color="#10B981" />
+    <SolidColorBrush x:Key="TheBook.AccentForegroundBrush" Color="#062E1F" />
+    <SolidColorBrush x:Key="TheBook.AccentSoftBrush" Color="#10261F" />
 
 </ResourceDictionary>

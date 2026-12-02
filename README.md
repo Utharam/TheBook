@@ -1,6 +1,6 @@
 # The Book
 
-A personal, offline, native double-entry accounting application for Windows.
+A personal, offline, native double-entry accounting application for Windows. **A [Utharam](https://utharam.in) product.**
 
 The Book is built for one person to run their own books — and for the pleasure of building it. It is a WinUI 3 desktop app, not a web app in a shell. Each company is one portable SQLite `.ledger` file that you own.
 
@@ -12,6 +12,7 @@ The Book is built for one person to run their own books — and for the pleasure
 - CommunityToolkit.Mvvm
 - xUnit
 - PDF/Excel report export (PDFsharp-MigraDoc 6.2.4 MIT, ClosedXML 0.105.1)
+- Utharam brand system: emerald `#059669`, Plus Jakarta Sans, JetBrains Mono
 
 ## What v1.1 does
 
@@ -78,7 +79,7 @@ This produces a self-contained folder under `src/TheBook.App/bin/Release/net10.0
 ISCC.exe installer/TheBook.iss
 ```
 
-The publish output is verified; the install/launch/uninstall walkthrough is pending Inno Setup on the build machine.
+The per-user installer has been built and the install / launch / uninstall walkthrough verified on Windows. The setup is produced at `dist/TheBook-1.1.0-setup.exe`. It installs under `%LOCALAPPDATA%\Programs\Utharam\TheBook` and leaves books and app state untouched on uninstall.
 
 ## Data
 
