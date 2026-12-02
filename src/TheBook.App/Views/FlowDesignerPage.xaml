@@ -46,7 +46,7 @@
                     Content="Save flow"
                     Style="{StaticResource TheBook.AccentButtonStyle}"
                     Command="{Binding SaveCommand}" />
-                <Button Content="Validate" Command="{Binding ValidateTemplateCommand}" />
+                <Button Content="Validate" Command="{Binding ValidateCommand}" />
                 <Button Content="Duplicate" Command="{Binding DuplicateCommand}" />
                 <Button Content="Deactivate" Command="{Binding DeactivateCommand}" />
             </StackPanel>
@@ -329,7 +329,7 @@
                                                                     Visibility="{Binding IsVariableAmount, Converter={StaticResource BoolToVisibility}}" />
                                                                 <TextBox
                                                                     Text="{Binding FixedAmountInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                                                    PlaceholderText="Minor units"
+                                                                    PlaceholderText="0.00"
                                                                     Visibility="{Binding IsFixedAmount, Converter={StaticResource BoolToVisibility}}" />
                                                             </StackPanel>
                                                             <Button

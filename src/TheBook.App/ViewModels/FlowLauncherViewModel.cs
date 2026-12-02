@@ -20,6 +20,19 @@ public sealed partial class FlowInputRow : ObservableObject
         Required = variable.Required;
         DateValue = new DateTimeOffset(settings.BooksStartDate.ToDateTime(TimeOnly.MinValue));
 
+        if (variable.Type == FlowVariableType.Date &&
+            variable.DefaultValue is { } dateText &&
+            DateOnly.TryParseExact(
+                dateText,
+                "yyyy-MM-dd",
+                CultureInfo.InvariantCulture,
+                DateTimeStyles.None,
+                out var defaultDate) &&
+            defaultDate >= settings.BooksStartDate)
+        {
+            DateValue = new DateTimeOffset(defaultDate.ToDateTime(TimeOnly.MinValue));
+        }
+
         if (variable.Type == FlowVariableType.Text && variable.DefaultValue is { } text)
         {
             TextValue = text;
@@ -580,6 +593,7 @@ public partial class FlowLauncherViewModel : ObservableObject
                 {
                     var row = new FlowInputRow(variable, _settings);
                     ApplySavedValue(row, saved);
+                    ApplyDefaultValue(row);
                     row.PropertyChanged += OnInputChanged;
                     Inputs.Add(row);
                 }
@@ -623,6 +637,23 @@ public partial class FlowLauncherViewModel : ObservableObject
             row.MoneyValue = new Money(minor, _settings.DecimalPlaces, _settings.Currency)
                 .Format(CultureInfo.CurrentCulture);
         }
+    }
+
+    private void ApplyDefaultValue(FlowInputRow row)
+    {
+        if (_settings is null || row.Account is not null ||
+            row.Variable.DefaultValue is not { } accountDefault ||
+            !Guid.TryParse(accountDefault, out var defaultAccountId) ||
+            !_accounts.TryGetValue(defaultAccountId, out var defaultAccount) ||
+            !AccountConstraintRules.Satisfies(
+                defaultAccount,
+                row.Variable.AccountConstraint,
+                _accounts))
+        {
+            return;
+        }
+
+        row.SetAccount(defaultAccount);
     }
 
     private void OnInputChanged(object? sender, PropertyChangedEventArgs args) => Recalculate();

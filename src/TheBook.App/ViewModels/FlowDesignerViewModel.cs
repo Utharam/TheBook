@@ -122,8 +122,10 @@ public sealed partial class FlowLegRow : ObservableObject
     {
     }
 
-    public FlowLegRow(FlowLine line)
+    public FlowLegRow(FlowLine line, BookSettings settings)
     {
+        ArgumentNullException.ThrowIfNull(settings);
+
         if (line.Account.FixedAccountId is { } fixedAccountId)
         {
             FixedAccountId = fixedAccountId;
@@ -141,7 +143,8 @@ public sealed partial class FlowLegRow : ObservableObject
         if (line.Amount.FixedMinorUnits is { } fixedMinor)
         {
             AmountModeIndex = 1;
-            FixedAmountInput = fixedMinor.ToString(CultureInfo.InvariantCulture);
+            FixedAmountInput = new Money(fixedMinor, settings.DecimalPlaces, settings.Currency)
+                .Format(CultureInfo.CurrentCulture);
         }
         else
         {
@@ -261,15 +264,17 @@ public sealed partial class FlowStepRow : ObservableObject
     {
     }
 
-    public FlowStepRow(FlowStep step)
+    public FlowStepRow(FlowStep step, BookSettings settings)
     {
+        ArgumentNullException.ThrowIfNull(settings);
+
         TypeIndex = Math.Max(0, Array.IndexOf(Types, step.Type));
         DateVariableKey = step.Date.VariableKey;
         Narration = step.Narration ?? string.Empty;
         Reference = step.Reference ?? string.Empty;
         foreach (var line in step.Lines)
         {
-            Lines.Add(new FlowLegRow(line));
+            Lines.Add(new FlowLegRow(line, settings));
         }
     }
 
@@ -372,6 +377,14 @@ public partial class FlowDesignerViewModel : ObservableObject
 
     [ObservableProperty]
     public partial bool IsActive { get; set; } = true;
+
+    partial void OnNameChanged(string value) => Rebuild();
+
+    partial void OnCategoryChanged(string value) => Rebuild();
+
+    partial void OnDescriptionChanged(string value) => Rebuild();
+
+    partial void OnIsActiveChanged(bool value) => Rebuild();
 
     [ObservableProperty]
     public partial FlowVariableRow? SelectedVariable { get; set; }
@@ -548,8 +561,9 @@ public partial class FlowDesignerViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void ValidateTemplate()
+    private void Validate()
     {
+        Rebuild();
         var result = ValidateNow();
         StatusText = result.Errors.Count == 0
             ? "The template is valid. Sample-value warnings, if any, do not block saving."
@@ -567,6 +581,7 @@ public partial class FlowDesignerViewModel : ObservableObject
             return;
         }
 
+        Rebuild();
         var validation = ValidateNow();
         if (validation.Errors.Count > 0)
         {
@@ -593,6 +608,7 @@ public partial class FlowDesignerViewModel : ObservableObject
             return;
         }
 
+        Rebuild();
         var validation = ValidateNow();
         if (validation.Errors.Count > 0)
         {
@@ -634,44 +650,52 @@ public partial class FlowDesignerViewModel : ObservableObject
 
     private void Populate(FlowTemplate template)
     {
-        _templateId = template.Id;
-        _existing = true;
-        Name = template.Name;
-        Category = template.Category;
-        Description = template.Description ?? string.Empty;
-        IsActive = template.IsActive;
-
-        foreach (var variable in template.Variables)
+        _loading = true;
+        try
         {
-            var row = new FlowVariableRow(variable);
-            if (row.ParentAccountId is Guid parentId && _accounts.TryGetValue(parentId, out var parent))
-            {
-                row.SetParentAccount(parent);
-            }
+            _templateId = template.Id;
+            _existing = true;
+            Name = template.Name;
+            Category = template.Category;
+            Description = template.Description ?? string.Empty;
+            IsActive = template.IsActive;
 
-            Attach(row);
-            Variables.Add(row);
-        }
-
-        foreach (var step in template.Steps)
-        {
-            var row = new FlowStepRow(step);
-            Attach(row);
-            foreach (var leg in row.Lines)
+            foreach (var variable in template.Variables)
             {
-                if (leg.FixedAccountId is Guid accountId && _accounts.TryGetValue(accountId, out var account))
+                var row = new FlowVariableRow(variable);
+                if (row.ParentAccountId is Guid parentId && _accounts.TryGetValue(parentId, out var parent))
                 {
-                    leg.SetFixedAccount(account);
+                    row.SetParentAccount(parent);
                 }
 
-                Attach(leg);
+                Attach(row);
+                Variables.Add(row);
             }
 
-            Steps.Add(row);
-        }
+            foreach (var step in template.Steps)
+            {
+                var row = new FlowStepRow(step, _settings!);
+                Attach(row);
+                foreach (var leg in row.Lines)
+                {
+                    if (leg.FixedAccountId is Guid accountId && _accounts.TryGetValue(accountId, out var account))
+                    {
+                        leg.SetFixedAccount(account);
+                    }
 
-        SelectedVariable = Variables.FirstOrDefault();
-        SelectedStep = Steps.FirstOrDefault();
+                    Attach(leg);
+                }
+
+                Steps.Add(row);
+            }
+
+            SelectedVariable = Variables.FirstOrDefault();
+            SelectedStep = Steps.FirstOrDefault();
+        }
+        finally
+        {
+            _loading = false;
+        }
     }
 
     private void AddStepInternal()
