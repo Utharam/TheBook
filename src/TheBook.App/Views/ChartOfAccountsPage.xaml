@@ -1,0 +1,137 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<Page
+    x:Class="TheBook_App.Views.ChartOfAccountsPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:automation="using:Microsoft.UI.Xaml.Automation"
+    mc:Ignorable="d">
+
+    <Grid Background="{ThemeResource TheBook.PaperBrush}" Padding="{StaticResource TheBook.PagePadding}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <TextBlock
+            Text="Chart of accounts"
+            Style="{StaticResource TheBook.PageTitleTextBlockStyle}" />
+
+        <StackPanel
+            Grid.Row="1"
+            Orientation="Horizontal"
+            Margin="0,12,0,8">
+            <Button
+                Content="Add group"
+                Command="{Binding AddGroupCommand}"
+                CommandParameter="{Binding SelectedAccount}" />
+            <Button
+                Content="Add posting account"
+                Margin="8,0,0,0"
+                Command="{Binding AddAccountCommand}"
+                CommandParameter="{Binding SelectedAccount}" />
+            <Button
+                Content="Edit"
+                Margin="8,0,0,0"
+                Command="{Binding EditCommand}"
+                CommandParameter="{Binding SelectedAccount}" />
+            <Button
+                Content="Deactivate"
+                Margin="8,0,0,0"
+                Command="{Binding DeactivateCommand}"
+                CommandParameter="{Binding SelectedAccount}" />
+            <Button
+                Content="Set opening balance..."
+                Margin="8,0,0,0"
+                Command="{Binding SetOpeningBalanceCommand}"
+                CommandParameter="{Binding SelectedAccount}" />
+        </StackPanel>
+
+        <StackPanel Grid.Row="2" Margin="0,0,0,8">
+            <TextBlock
+                Text="{Binding ErrorText}"
+                TextWrapping="Wrap"
+                Foreground="#FFC42B1A" />
+            <TextBlock
+                Text="{Binding StatusText}"
+                Style="{StaticResource TheBook.HintTextBlockStyle}" />
+        </StackPanel>
+
+        <Grid Grid.Row="3">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="2*" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <TreeView
+                x:Name="AccountTree"
+                ItemsSource="{Binding Roots}"
+                SelectionChanged="OnSelectionChanged">
+                <TreeView.ItemTemplate>
+                    <DataTemplate>
+                        <TreeViewItem
+                            ItemsSource="{Binding Children}"
+                            automation:AutomationProperties.Name="{Binding Account.Name}">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <TextBlock Text="{Binding Account.Code}" MinWidth="44" />
+                                <TextBlock Text="{Binding Account.Name}" />
+                            </StackPanel>
+                        </TreeViewItem>
+                    </DataTemplate>
+                </TreeView.ItemTemplate>
+                <TreeView.ItemContainerStyle>
+                    <Style TargetType="TreeViewItem">
+                        <Setter Property="ContextFlyout">
+                            <Setter.Value>
+                                <MenuFlyout>
+                                    <MenuFlyoutItem Text="Add child group" Click="OnAddChildGroup" />
+                                    <MenuFlyoutItem Text="Add child account" Click="OnAddChildAccount" />
+                                    <MenuFlyoutSeparator />
+                                    <MenuFlyoutItem Text="Edit..." Click="OnEdit" />
+                                    <MenuFlyoutItem Text="Deactivate" Click="OnDeactivate" />
+                                    <MenuFlyoutSeparator />
+                                    <MenuFlyoutItem Text="Set opening balance..." Click="OnSetOpeningBalance" />
+                                </MenuFlyout>
+                            </Setter.Value>
+                        </Setter>
+                    </Style>
+                </TreeView.ItemContainerStyle>
+            </TreeView>
+
+            <Border
+                Grid.Column="1"
+                BorderBrush="{ThemeResource TheBook.LineBrush}"
+                BorderThickness="1"
+                Padding="16"
+                Margin="16,0,0,0"
+                VerticalAlignment="Top">
+                <StackPanel Spacing="8">
+                    <TextBlock
+                        Text="Selected account"
+                        Style="{StaticResource TheBook.SectionTitleTextBlockStyle}" />
+                    <TextBlock Text="{Binding SelectedAccount.Account.Code}" FontWeight="SemiBold" />
+                    <TextBlock Text="{Binding SelectedAccount.Account.Name}" />
+                    <TextBlock
+                        Text="{Binding SelectedAccount.Account.Type}"
+                        Style="{StaticResource TheBook.HintTextBlockStyle}" />
+                    <TextBlock
+                        Text="{Binding SelectedAccount.Account.Description}"
+                        TextWrapping="Wrap"
+                        Style="{StaticResource TheBook.HintTextBlockStyle}" />
+                    <TextBlock
+                        Text="{Binding SelectedAccount.Account.IsActive}"
+                        Style="{StaticResource TheBook.HintTextBlockStyle}" />
+                    <Button
+                        Content="Set opening balance..."
+                        HorizontalAlignment="Left"
+                        Margin="0,8,0,0"
+                        Command="{Binding SetOpeningBalanceCommand}"
+                        CommandParameter="{Binding SelectedAccount}" />
+                </StackPanel>
+            </Border>
+        </Grid>
+    </Grid>
+</Page>

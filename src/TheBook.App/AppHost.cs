@@ -31,6 +31,8 @@ public static class AppHost
         services.AddSingleton<ThemeService>();
         services.AddSingleton<ShellViewModel>();
         services.AddSingleton<CompanyLibraryViewModel>();
+        services.AddSingleton<ChartOfAccountsViewModel>();
+        services.AddSingleton<OpeningBalancesViewModel>();
 
         Services = services.BuildServiceProvider();
     }

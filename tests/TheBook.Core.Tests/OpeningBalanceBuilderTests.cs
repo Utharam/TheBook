@@ -1,3 +1,4 @@
+using System.Globalization;
 using TheBook.Core;
 
 namespace TheBook.Core.Tests;
@@ -10,6 +11,7 @@ public sealed class OpeningBalanceBuilderTests
     private static readonly Guid LoanId = Id(2);
     private static readonly Guid GroupId = Id(3);
     private static readonly Guid InactiveId = Id(4);
+    private static readonly Guid SalesId = Id(5);
     private static readonly Guid UnknownId = Id(99);
 
     private static IReadOnlyDictionary<Guid, Account> Accounts() => new[]
@@ -18,12 +20,26 @@ public sealed class OpeningBalanceBuilderTests
         new Account(LoanId, null, "2000", "Loan", AccountType.Liability, false, true, null),
         new Account(GroupId, null, "1100", "Current Assets", AccountType.Asset, true, true, null),
         new Account(InactiveId, null, "1050", "Closed Bank", AccountType.Asset, false, false, null),
+        new Account(SalesId, null, "4000", "Sales", AccountType.Revenue, false, true, null),
     }.ToDictionary(a => a.Id);
 
     private static BookSettings Settings() => new("Test Book", "USD", 2, 1, new DateOnly(2026, 4, 1));
 
     private static OpeningBalanceInput Input(Guid accountId, DebitCredit side, long amountMinor) =>
         new(accountId, side, amountMinor);
+
+    [Fact]
+    public void Opening_builder_reports_difference_and_blocks_unbalanced()
+    {
+        var result = OpeningBalanceBuilder.Build(
+            [Input(CashId, DebitCredit.Debit, 1000), Input(SalesId, DebitCredit.Credit, 900)],
+            Accounts(),
+            Settings());
+
+        Assert.False(result.IsBalanced);
+        Assert.Equal(100, result.DifferenceMinor);
+        Assert.Null(result.Draft);
+    }
 
     [Fact]
     public void Difference_is_reported()
@@ -34,7 +50,8 @@ public sealed class OpeningBalanceBuilderTests
             Settings());
 
         Assert.False(result.IsBalanced);
-        Assert.Equal(-200, result.DifferenceMinor);
+        Assert.Equal(200, result.DifferenceMinor);
+        Assert.Equal(-200, result.SignedDifferenceMinor);
         Assert.Single(result.Errors);
         Assert.Null(result.Draft);
     }

@@ -9,7 +9,11 @@ public sealed record OpeningBalanceResult(
     bool IsBalanced,
     long DifferenceMinor,
     IReadOnlyList<string> Errors,
-    VoucherDraft? Draft);
+    VoucherDraft? Draft)
+{
+    /// <summary>Signed difference: negative means excess debits, positive means excess credits.</summary>
+    public long SignedDifferenceMinor { get; init; }
+}
 
 /// <summary>
 /// Pure construction of the opening voucher draft. It reports the signed difference between
@@ -105,6 +109,12 @@ public static class OpeningBalanceBuilder
                 lines)
             : null;
 
-        return new OpeningBalanceResult(isBalanced, difference, errors, draft);
+        // The UI-facing difference is an absolute magnitude; the signed value is
+        // retained so the editor can say which side is heavier.
+        var absolute = difference == long.MinValue ? long.MaxValue : Math.Abs(difference);
+        return new OpeningBalanceResult(isBalanced, absolute, errors, draft)
+        {
+            SignedDifferenceMinor = difference,
+        };
     }
 }

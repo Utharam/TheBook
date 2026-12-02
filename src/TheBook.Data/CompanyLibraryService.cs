@@ -88,6 +88,7 @@ public sealed class CompanyLibraryService
         var session = await BookSession.CreateAsync(path, settings, cancellationToken);
         try
         {
+            await StarterChartOfAccounts.SeedAsync(session, cancellationToken);
             await TrackAsync(session.Path, settings.Name, cancellationToken);
             return session;
         }

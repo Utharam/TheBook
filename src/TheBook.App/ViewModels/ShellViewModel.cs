@@ -23,12 +23,26 @@ public partial class ShellViewModel : ObservableObject
     /// <summary>Raised after a book was created or opened, on the UI thread.</summary>
     public event Action? BookOpened;
 
+    /// <summary>
+    /// Raised by any "Set opening balance" entry point. The shell owns navigation,
+    /// so every entry point ends up in the same batch editor.
+    /// </summary>
+    public event Action<Guid?>? OpeningBalancesRequested;
+
     [ObservableProperty]
     public partial string BookName { get; set; } = "No book open";
+
+    /// <summary>True only until the first-run opening-balance prompt is offered.</summary>
+    public bool IsNewlyCreated { get; private set; }
 
     public bool HasBook => _session is not null;
 
     public BookSession? Session => _session;
+
+    public void RequestOpeningBalances(Guid? focusAccountId = null) =>
+        OpeningBalancesRequested?.Invoke(focusAccountId);
+
+    public void ClearNewlyCreated() => IsNewlyCreated = false;
 
     public async Task CreateBookAsync(string path, BookSettings settings)
     {
@@ -36,6 +50,7 @@ public partial class ShellViewModel : ObservableObject
         ArgumentNullException.ThrowIfNull(settings);
 
         var session = await _library.CreateAsync(path, settings);
+        IsNewlyCreated = true;
         await SwapSessionAsync(session);
     }
 
@@ -47,11 +62,13 @@ public partial class ShellViewModel : ObservableObject
         if (_session is not null &&
             string.Equals(Path.GetFullPath(_session.Path), fullPath, StringComparison.OrdinalIgnoreCase))
         {
+            IsNewlyCreated = false;
             BookOpened?.Invoke();
             return;
         }
 
         var session = await _library.OpenAsync(path);
+        IsNewlyCreated = false;
         await SwapSessionAsync(session);
     }
 
@@ -59,6 +76,8 @@ public partial class ShellViewModel : ObservableObject
     public async Task ShutdownAsync()
     {
         BookOpened = null;
+        OpeningBalancesRequested = null;
+        IsNewlyCreated = false;
         if (_session is not null)
         {
             var session = _session;

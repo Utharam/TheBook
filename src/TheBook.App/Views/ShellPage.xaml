@@ -101,6 +101,11 @@
                         <FontIcon Glyph="&#xE9D9;" />
                     </NavigationViewItem.Icon>
                 </NavigationViewItem>
+                <NavigationViewItem Content="Opening Balances" Tag="OpeningBalances">
+                    <NavigationViewItem.Icon>
+                        <FontIcon Glyph="&#xE9D5;" />
+                    </NavigationViewItem.Icon>
+                </NavigationViewItem>
                 <NavigationViewItem Content="Chart of Accounts" Tag="Accounts">
                     <NavigationViewItem.Icon>
                         <FontIcon Glyph="&#xE8EC;" />

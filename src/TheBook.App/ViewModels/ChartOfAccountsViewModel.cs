@@ -1,0 +1,295 @@
+using System.Collections.ObjectModel;
+using System.Globalization;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Dapper;
+using TheBook.Core;
+using TheBook.Data;
+
+namespace TheBook_App.ViewModels;
+
+/// <summary>What the account editor sends back to the view model.</summary>
+public sealed record AccountDraft(
+    Guid? Id,
+    Guid? ParentId,
+    string Code,
+    string Name,
+    AccountType Type,
+    bool IsGroup,
+    string? Description);
+
+/// <summary>
+/// Edits the chart of accounts through the same structural rules the ledger
+/// uses: <see cref="CoatTree.Validate"/> is applied to the candidate tree on
+/// every add or edit, so children of posting accounts, type mismatches,
+/// cycles and duplicate codes are refused before anything is written.
+/// </summary>
+public partial class ChartOfAccountsViewModel : ObservableObject
+{
+    private readonly ShellViewModel _shell;
+
+    public ChartOfAccountsViewModel(ShellViewModel shell)
+    {
+        ArgumentNullException.ThrowIfNull(shell);
+        _shell = shell;
+    }
+
+    /// <summary>The page shows the editor and returns the draft, or null on cancel.</summary>
+    public event Func<AccountDraft, Task<AccountDraft?>>? EditRequested;
+
+    public ObservableCollection<AccountNode> Roots { get; } = [];
+
+    /// <summary>Flat account list, used to populate the editor's parent choices.</summary>
+    public IReadOnlyList<Account> Accounts { get; private set; } = [];
+
+    [ObservableProperty]
+    public partial AccountNode? SelectedAccount { get; set; }
+
+    [ObservableProperty]
+    public partial string ErrorText { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string StatusText { get; set; } = string.Empty;
+
+    public async Task LoadAsync()
+    {
+        var session = _shell.Session;
+        if (session is null)
+        {
+            Roots.Clear();
+            Accounts = [];
+            ErrorText = "Open a book before editing its chart of accounts.";
+            return;
+        }
+
+        var accounts = await new AccountRepository(session).GetAllAsync();
+        Accounts = accounts;
+        Roots.Clear();
+        foreach (var root in CoatTree.Build(accounts))
+        {
+            Roots.Add(root);
+        }
+
+        SelectedAccount = null;
+        StatusText = $"{accounts.Count} accounts in the chart.";
+    }
+
+    /// <summary>Validates a draft against the current tree without writing anything.</summary>
+    public IReadOnlyList<string> Validate(AccountDraft draft)
+    {
+        var errors = new List<string>();
+
+        if (string.IsNullOrWhiteSpace(draft.Code))
+        {
+            errors.Add("Enter an account code.");
+        }
+
+        if (string.IsNullOrWhiteSpace(draft.Name))
+        {
+            errors.Add("Enter an account name.");
+        }
+
+        var candidate = new Account(
+            draft.Id ?? Guid.NewGuid(),
+            draft.ParentId,
+            draft.Code,
+            draft.Name,
+            draft.Type,
+            draft.IsGroup,
+            true,
+            draft.Description);
+
+        var tree = draft.Id is Guid existingId
+            ? Accounts.Select(account => account.Id == existingId ? candidate : account).ToList()
+            : [.. Accounts, candidate];
+
+        if (draft.Id is Guid groupId && !draft.IsGroup && tree.Any(a => a.ParentId == groupId))
+        {
+            errors.Add("A group with child accounts cannot become a posting account.");
+        }
+
+        errors.AddRange(CoatTree.Validate(tree));
+        return errors.Distinct(StringComparer.Ordinal).ToList();
+    }
+
+    [RelayCommand]
+    private async Task AddGroupAsync(AccountNode? parent)
+    {
+        var (parentId, type) = SeedFor(parent);
+        NotePostingParentFallback(parent);
+        await EditDraftAsync(new AccountDraft(null, parentId, string.Empty, string.Empty, type, true, null));
+    }
+
+    [RelayCommand]
+    private async Task AddAccountAsync(AccountNode? parent)
+    {
+        var (parentId, type) = SeedFor(parent);
+        NotePostingParentFallback(parent);
+        await EditDraftAsync(new AccountDraft(null, parentId, string.Empty, string.Empty, type, false, null));
+    }
+
+    [RelayCommand]
+    private async Task EditAsync(AccountNode? node)
+    {
+        if (EditRequested is null)
+        {
+            ErrorText = "The account editor is not available.";
+            return;
+        }
+
+        var account = node?.Account;
+        var seed = account is null
+            ? new AccountDraft(null, null, string.Empty, string.Empty, AccountType.Asset, false, null)
+            : new AccountDraft(
+                account.Id,
+                account.ParentId,
+                account.Code,
+                account.Name,
+                account.Type,
+                account.IsGroup,
+                account.Description);
+
+        var draft = await EditRequested(seed);
+        if (draft is not null)
+        {
+            await PersistAsync(draft);
+        }
+    }
+
+    [RelayCommand]
+    private async Task DeactivateAsync(AccountNode? node)
+    {
+        if (node is null)
+        {
+            ErrorText = "Select an account to deactivate.";
+            return;
+        }
+
+        var session = _shell.Session;
+        if (session is null)
+        {
+            ErrorText = "Open a book before deactivating an account.";
+            return;
+        }
+
+        if (!node.Account.IsActive)
+        {
+            StatusText = $"{node.Account.Code} is already inactive.";
+            return;
+        }
+
+        var references = await session.Connection.ExecuteScalarAsync<int>(
+            new CommandDefinition(
+                "SELECT COUNT(*) FROM voucher_lines WHERE account_id = @id;",
+                new { id = node.Account.Id.ToString("N", CultureInfo.InvariantCulture) }));
+        if (references > 0)
+        {
+            ErrorText =
+                $"Cannot deactivate {node.Account.Code}: it is referenced by {references} voucher " +
+                $"line{(references == 1 ? string.Empty : "s")}. Deactivation is refused for accounts used in vouchers.";
+            return;
+        }
+
+        await new AccountRepository(session).DeactivateAsync(node.Account.Id);
+        ErrorText = string.Empty;
+        await LoadAsync();
+        StatusText = $"{node.Account.Code} deactivated.";
+    }
+
+    [RelayCommand]
+    private void SetOpeningBalance(AccountNode? node)
+    {
+        if (node is null)
+        {
+            ErrorText = "Select a posting account first.";
+            return;
+        }
+
+        if (node.Account.IsGroup)
+        {
+            ErrorText = "Opening balances can only be set on a posting account, not a group.";
+            return;
+        }
+
+        ErrorText = string.Empty;
+        _shell.RequestOpeningBalances(node.Account.Id);
+    }
+
+    private void NotePostingParentFallback(AccountNode? node)
+    {
+        StatusText = node is { Account.IsGroup: false }
+            ? "Posting accounts cannot have children; the new entry is placed under their parent group."
+            : string.Empty;
+    }
+
+    private static (Guid? ParentId, AccountType Type) SeedFor(AccountNode? node)
+    {
+        if (node is null)
+        {
+            return (null, AccountType.Asset);
+        }
+
+        return node.Account.IsGroup
+            ? (node.Account.Id, node.Account.Type)
+            : (node.Account.ParentId, node.Account.Type);
+    }
+
+    private async Task EditDraftAsync(AccountDraft seed)
+    {
+        if (EditRequested is null)
+        {
+            ErrorText = "The account editor is not available.";
+            return;
+        }
+
+        var draft = await EditRequested(seed);
+        if (draft is not null)
+        {
+            await PersistAsync(draft);
+        }
+    }
+
+    private async Task PersistAsync(AccountDraft draft)
+    {
+        var errors = Validate(draft);
+        if (errors.Count > 0)
+        {
+            ErrorText = string.Join(" ", errors);
+            return;
+        }
+
+        var session = _shell.Session;
+        if (session is null)
+        {
+            ErrorText = "Open a book before editing its chart of accounts.";
+            return;
+        }
+
+        var existing = draft.Id is Guid id
+            ? Accounts.FirstOrDefault(account => account.Id == id)
+            : null;
+        var account = new Account(
+            draft.Id ?? Guid.NewGuid(),
+            draft.ParentId,
+            draft.Code,
+            draft.Name,
+            draft.Type,
+            draft.IsGroup,
+            existing?.IsActive ?? true,
+            draft.Description);
+
+        var repository = new AccountRepository(session);
+        if (draft.Id is null)
+        {
+            await repository.InsertAsync(account);
+        }
+        else
+        {
+            await repository.UpdateAsync(account);
+        }
+
+        ErrorText = string.Empty;
+        await LoadAsync();
+        StatusText = $"Saved {account.Code} {account.Name}.";
+    }
+}

@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentDialog
+    x:Class="TheBook_App.Views.Dialogs.AccountEditorDialog"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="d"
+    Title="Account"
+    PrimaryButtonText="Save"
+    CloseButtonText="Cancel"
+    DefaultButton="Primary"
+    MaxWidth="520">
+
+    <ScrollViewer MaxHeight="520" VerticalScrollBarVisibility="Auto">
+        <StackPanel Spacing="12" MinWidth="420">
+            <TextBox x:Name="CodeBox" Header="Code" PlaceholderText="e.g. 1200" />
+            <TextBox x:Name="NameBox" Header="Name" />
+            <ComboBox x:Name="TypeBox" Header="Type" HorizontalAlignment="Stretch" />
+            <CheckBox x:Name="GroupCheck" Content="Group (structural, not postable)" />
+            <ComboBox x:Name="ParentBox" Header="Parent group" HorizontalAlignment="Stretch" />
+            <TextBox
+                x:Name="DescriptionBox"
+                Header="Description"
+                AcceptsReturn="True"
+                TextWrapping="Wrap" />
+            <TextBlock
+                x:Name="ErrorText"
+                TextWrapping="Wrap"
+                Foreground="#FFC42B1A" />
+        </StackPanel>
+    </ScrollViewer>
+</ContentDialog>
