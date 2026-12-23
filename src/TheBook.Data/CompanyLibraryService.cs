@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using TheBook.Core;
+using TheBook.Data.ImportExport.Tally;
 
 namespace TheBook.Data;
 
@@ -75,6 +76,58 @@ public sealed class CompanyLibraryService
         catch
         {
             await session.DisposeAsync();
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Creates a new, unseeded book file and atomically imports a validated
+    /// Tally plan into it. Existing files are never overwritten, and any
+    /// failure removes the newly created file without tracking it.
+    /// </summary>
+    public async Task<BookSession> CreateFromTallyAsync(
+        string path,
+        BookSettings settings,
+        TallyImportPlan plan,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        ArgumentNullException.ThrowIfNull(settings);
+        ArgumentNullException.ThrowIfNull(plan);
+
+        var fullPath = Path.GetFullPath(path);
+        if (File.Exists(fullPath))
+        {
+            throw new IOException($"The book file already exists: {fullPath}");
+        }
+
+        var session = await BookSession.CreateAsync(fullPath, settings, cancellationToken);
+        try
+        {
+            var result = await TallyXmlImporter.ImportAsync(session, plan, cancellationToken);
+            if (!result.Success)
+            {
+                throw new InvalidOperationException(
+                    "The Tally XML import failed: " + string.Join(" ", result.Errors));
+            }
+
+            await TrackAsync(session.Path, settings.Name, cancellationToken);
+            return session;
+        }
+        catch
+        {
+            try
+            {
+                await session.DisposeAsync();
+            }
+            finally
+            {
+                if (File.Exists(session.Path))
+                {
+                    File.Delete(session.Path);
+                }
+            }
+
             throw;
         }
     }

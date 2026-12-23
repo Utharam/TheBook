@@ -11,6 +11,8 @@ public sealed record PostResult(bool Success, Voucher? Voucher, IReadOnlyList<st
 
 public sealed record FlowPostResult(bool Success, IReadOnlyList<Voucher> Vouchers, IReadOnlyList<string> Errors);
 
+public sealed record ImportPostResult(bool Success, IReadOnlyList<Voucher> Vouchers, IReadOnlyList<string> Errors);
+
 /// <summary>
 /// The first write path into the ledger. Every voucher is inserted inside a single
 /// BEGIN IMMEDIATE transaction: validate, allocate the number, insert, commit.
@@ -131,6 +133,92 @@ public sealed class PostingService(BookSession session)
             await RollbackAsync(tx);
             throw;
         }
+    }
+
+    /// <summary>
+    /// Validates and inserts a batch of imported vouchers inside the caller's
+    /// transaction. The caller owns commit/rollback, so nothing is written when
+    /// validation fails and no transaction state is changed on return.
+    /// </summary>
+    public async Task<ImportPostResult> PostImportedInTransactionAsync(
+        IReadOnlyList<VoucherDraft> drafts, SqliteTransaction tx, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(drafts);
+        ArgumentNullException.ThrowIfNull(tx);
+
+        var accounts = await LoadAccountsAsync(tx, ct);
+        var errors = new List<string>();
+        var openingIndex = -1;
+        for (var i = 0; i < drafts.Count; i++)
+        {
+            var draft = drafts[i];
+            if (draft is null)
+            {
+                errors.Add($"Voucher {i + 1}: a voucher draft is required.");
+                continue;
+            }
+
+            if (draft.Type != VoucherType.Opening)
+            {
+                continue;
+            }
+
+            if (openingIndex >= 0)
+            {
+                errors.Add($"Voucher {i + 1}: only one opening voucher can be imported at a time.");
+                continue;
+            }
+
+            openingIndex = i;
+        }
+
+        if (openingIndex >= 0)
+        {
+            var existingOpening = await session.Connection.ExecuteScalarAsync<int>(
+                new CommandDefinition(
+                    "SELECT COUNT(*) FROM vouchers WHERE type = 'Opening' AND is_reversed = 0 AND is_reversal = 0;",
+                    transaction: tx,
+                    cancellationToken: ct));
+            if (existingOpening > 0)
+            {
+                errors.Add(
+                    $"Voucher {openingIndex + 1}: an opening voucher already exists. " +
+                    "Reverse it before posting a new one.");
+            }
+        }
+
+        for (var i = 0; i < drafts.Count; i++)
+        {
+            var draft = drafts[i];
+            if (draft is null)
+            {
+                continue;
+            }
+
+            var validation = VoucherValidator.Validate(
+                draft,
+                accounts,
+                session.Settings,
+                isOpening: draft.Type == VoucherType.Opening);
+            if (!validation.IsValid)
+            {
+                errors.AddRange(validation.Errors.Select(error => $"Voucher {i + 1}: {error}"));
+            }
+        }
+
+        if (errors.Count > 0)
+        {
+            return new ImportPostResult(false, [], errors);
+        }
+
+        var vouchers = new List<Voucher>(drafts.Count);
+        foreach (var draft in drafts)
+        {
+            var isOpening = draft.Type == VoucherType.Opening;
+            vouchers.Add(await InsertVoucherAsync(draft, isOpening, tx, ct));
+        }
+
+        return new ImportPostResult(true, vouchers, []);
     }
 
     public async Task<PostResult> PostOpeningAsync(VoucherDraft draft, CancellationToken ct = default)

@@ -61,3 +61,20 @@ public sealed record TallyImportPlan(
 {
     public bool HasErrors => Errors.Count > 0;
 }
+
+/// <summary>
+/// The outcome of persisting a <see cref="TallyImportPlan"/>: either every
+/// account and voucher was written or the book was left unchanged.
+/// </summary>
+public sealed record TallyImportResult(
+    bool Success, int AccountsImported, int VouchersImported, IReadOnlyList<string> Errors)
+{
+    public static TallyImportResult Ok(int accounts, int vouchers) =>
+        new(true, accounts, vouchers, []);
+
+    public static TallyImportResult Fail(IReadOnlyList<string> errors)
+    {
+        ArgumentNullException.ThrowIfNull(errors);
+        return new(false, 0, 0, errors);
+    }
+}
