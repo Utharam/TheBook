@@ -1,6 +1,7 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using TheBook.Core;
 using TheBook.Data;
+using TheBook.Data.ImportExport.Tally;
 
 namespace TheBook_App.ViewModels;
 
@@ -89,6 +90,17 @@ public partial class ShellViewModel : ObservableObject
         ArgumentNullException.ThrowIfNull(settings);
 
         var session = await _library.CreateAsync(path, settings);
+        IsNewlyCreated = true;
+        await SwapSessionAsync(session);
+    }
+
+    public async Task ImportTallyBookAsync(string path, BookSettings settings, TallyImportPlan plan)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        ArgumentNullException.ThrowIfNull(settings);
+        ArgumentNullException.ThrowIfNull(plan);
+
+        var session = await _library.CreateFromTallyAsync(path, settings, plan);
         IsNewlyCreated = true;
         await SwapSessionAsync(session);
     }

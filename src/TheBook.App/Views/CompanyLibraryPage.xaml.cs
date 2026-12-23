@@ -2,6 +2,8 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using TheBook.Core;
+using TheBook.Data.ImportExport.Tally;
+using TheBook_App.Services;
 using TheBook_App.ViewModels;
 
 namespace TheBook_App.Views;
@@ -49,6 +51,58 @@ public sealed partial class CompanyLibraryPage : Page
         catch (Exception error)
         {
             await ShowErrorAsync("Could not create the book", error.Message);
+        }
+    }
+
+    private async void OnImportTallyClick(object sender, RoutedEventArgs args)
+    {
+        try
+        {
+            var mastersPath = await FileDialogs.PickOpenAsync("Tally masters XML", ".xml");
+            if (mastersPath is null)
+            {
+                return;
+            }
+
+            var transactionsPath = await FileDialogs.PickOpenAsync("Tally transactions XML", ".xml");
+            if (transactionsPath is null)
+            {
+                return;
+            }
+
+            TallyMasterExport masters;
+            await using (var stream = File.OpenRead(mastersPath))
+            {
+                masters = await TallyXmlReader.ReadMastersAsync(stream);
+            }
+
+            TallyVoucherExport transactions;
+            await using (var stream = File.OpenRead(transactionsPath))
+            {
+                transactions = await TallyXmlReader.ReadTransactionsAsync(stream);
+            }
+
+            var initialOptions = TallyXmlImportPlanner.SuggestOptions(masters, transactions);
+            var initialPlan = TallyXmlImportPlanner.Plan(masters, transactions, initialOptions);
+            var dialog = new TallyImportDialog(
+                initialOptions,
+                initialPlan,
+                options => TallyXmlImportPlanner.Plan(masters, transactions, options),
+                mastersPath,
+                transactionsPath)
+            {
+                XamlRoot = XamlRoot,
+            };
+            await dialog.ShowAsync();
+
+            if (dialog.Plan is { } plan)
+            {
+                await _viewModel.ImportTallyAsync(plan);
+            }
+        }
+        catch (Exception error)
+        {
+            await ShowErrorAsync("Could not import Tally XML", error.Message);
         }
     }
 

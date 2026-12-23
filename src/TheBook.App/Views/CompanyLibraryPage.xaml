@@ -25,6 +25,10 @@
                 Style="{StaticResource TheBook.AccentButtonStyle}"
                 Click="OnCreateClick" />
             <Button
+                Content="Import Tally XML…"
+                Margin="8,0,0,0"
+                Click="OnImportTallyClick" />
+            <Button
                 Content="Refresh"
                 Margin="8,0,0,0"
                 Click="OnRefreshClick" />

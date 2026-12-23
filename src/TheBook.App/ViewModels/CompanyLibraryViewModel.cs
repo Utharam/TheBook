@@ -5,6 +5,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using TheBook.Core;
 using TheBook.Data;
+using TheBook.Data.ImportExport.Tally;
 
 namespace TheBook_App.ViewModels;
 
@@ -56,6 +57,31 @@ public partial class CompanyLibraryViewModel : ObservableObject
         }
 
         await _shell.CreateBookAsync(path, settings);
+    }
+
+    public async Task ImportTallyAsync(TallyImportPlan plan)
+    {
+        ArgumentNullException.ThrowIfNull(plan);
+
+        var options = plan.Options;
+        var path = ComputeBookPath(options.BookName);
+        var directory = Path.GetDirectoryName(path);
+        if (!string.IsNullOrEmpty(directory))
+        {
+            Directory.CreateDirectory(directory);
+        }
+
+        // The settings mirror the validated plan options so the new book's
+        // name, currency, scale, fiscal year, and start date stay identical
+        // to the plan the import wrote its amounts and dates against.
+        var settings = new BookSettings(
+            options.BookName,
+            options.Currency,
+            options.DecimalPlaces,
+            options.FiscalYearStartMonth,
+            options.BooksStartDate);
+
+        await _shell.ImportTallyBookAsync(path, settings, plan);
     }
 
     public async Task OpenBookAsync(string path)
