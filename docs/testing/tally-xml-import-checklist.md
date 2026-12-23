@@ -1,0 +1,86 @@
+# Tally XML Import — Manual Checklist
+
+Manual verification for importing a TallyPrime company into The Book from
+Masters XML + Transactions XML. Record the date, build, and book used when the
+checklist is run.
+
+The local service-level smoke check of the official `TallyPrime_Demo` export
+(`Venkateshwara Traders`) is recorded at the bottom as expected values.
+
+## Pick the two files
+
+- [ ] Company Library shows **Import Tally XML…** beside **Create book** and **Refresh**, with the existing app styling.
+- [ ] Clicking it opens a picker titled `Tally masters XML` filtered to `.xml`; cancelling creates nothing and shows no dialog.
+- [ ] After masters, a picker titled `Tally transactions XML` opens; cancelling creates nothing and shows no dialog.
+- [ ] A Tally UI export (UTF-16LE with BOM) and an XML Data Interchange export (UTF-8 BOM) both load.
+
+## Review dialog
+
+- [ ] The dialog titled **Import Tally XML** lists both file names, the Tally company, groups, ledgers, opening balance lines, opening difference (or `none`), vouchers to import by type with a total, skipped vouchers by Tally type and reason with a total, and the notes.
+- [ ] Book name, currency, decimal places, fiscal year start month, and books start date are prefilled (INR defaults to an April fiscal year and the earliest imported voucher date) and are editable.
+- [ ] Changing those values and clicking **Import** rebuilds the plan with the edited settings; the new book's settings match what was confirmed.
+- [ ] Setting the books start date after an imported voucher adds a validation error, keeps the dialog open, and creates nothing.
+- [ ] **Cancel** closes the dialog without creating a book or touching recent books.
+
+## Errors on bad files and bad data
+
+- [ ] Picking a file that is not a Tally `ENVELOPE` export (arbitrary XML or text renamed `.xml`) shows the `Could not import Tally XML` error dialog and creates no book.
+- [ ] A masters file with a ledger whose parent group is missing shows that error in the dialog; Import stays open and nothing is written.
+- [ ] A supported voucher that references a ledger not in the masters, has fewer than two non-zero lines, does not sum to zero, has a bad date or an invalid amount, or is dated before the books start date shows the error(s) in the dialog; Import stays open and nothing is written.
+- [ ] An unknown voucher type name is skipped and listed with the reason `(Unsupported)`, not treated as a fatal error.
+- [ ] Opening balance values with more decimal places than the book supports are reported as errors rather than rounded.
+
+## Successful import
+
+- [ ] A valid import creates a new `.ledger` file under `Documents\The Book` named after the company, opens it, and adds it to recent books; an existing same-named file gets the ` (2)` suffix instead of being overwritten.
+- [ ] The new book has no starter chart of accounts and no sample flows — only the imported groups, ledgers, the Opening voucher (when there are opening lines), and the imported vouchers.
+- [ ] The Opening voucher is dated one day before the books start date, numbered `OP-…`, narrated `Opening balances`, and sums to zero.
+- [ ] When Tally's opening balances do not sum to zero, the book has an `Opening Difference` group and a `Difference in Opening Balance` ledger under it, the Opening voucher carries the balancing line, and the review dialog called out the difference.
+- [ ] Imported vouchers show The Book's own numbers (`SL-…`, `PU-…`, `RV-…`, `PV-…`, `CV-…`, `JV-…`), the Tally narration, and a Reference of the Tally voucher number (or `number / reference` when the reference differs).
+- [ ] Day Book lists the imported vouchers for the period; Trial Balance balances (opening, debit, credit, closing), including the `Difference in Opening Balance` row; a ledger with a multipart voucher shows every line.
+- [ ] A chart-and-openings-only import (a transactions file with no vouchers, or all vouchers skipped) creates the accounts and Opening voucher only; with zero opening balances it creates no Opening voucher.
+- [ ] Settings' existing CSV import is unchanged.
+
+## Existing books untouched
+
+- [ ] With another book already present, importing Tally XML leaves that book's file byte-for-byte unchanged (same contents, accounts, vouchers, settings) and does not reopen or modify it.
+- [ ] After the import, the previously open book still opens from the library with the same contents.
+- [ ] Importing again with the same company name creates a separate new file; the earlier imported book is unchanged.
+- [ ] Removing the imported book from recent never deletes its `.ledger` file.
+
+## Failed import cleanup
+
+- [ ] If writing the new book fails (for example the target folder is read-only or the new file is locked while saving), the error dialog appears, no partial `.ledger` file is left behind, and the recent list is unchanged.
+- [ ] A failed import leaves any already-open book usable.
+
+## Branding unchanged
+
+- [ ] The Company Library button, review dialog, fields, and error text use The Book's existing Utharam emerald styling in light and dark themes; no Tally colours, logos, or Tally-style menus appear.
+- [ ] The left rail, header, and book pages look the same as before the import; no Tally UI is copied.
+- [ ] The `.ledger` file contains only book data; UI preferences stay in `%LOCALAPPDATA%\TheBook`.
+
+## Sample export expectations
+
+Official `TallyPrime_Demo` sample company `Venkateshwara Traders`, Masters XML
+(UTF-8 BOM) + Transactions XML (UTF-16LE BOM, 1-Apr-2020 to 31-Mar-2021, 736
+vouchers). The full exports stay outside the repo.
+
+- [ ] Review dialog shows `Groups: 31` (30 Tally groups + `Opening Difference`) and `Ledgers: 95` (94 Tally ledgers + `Difference in Opening Balance`).
+- [ ] Review dialog shows an opening difference with `Debit` and `(a balancing ledger will be added)` (1,587,483.00, i.e. `158748300` minor units) instead of `none`, and the note confirms the added `Difference in Opening Balance` ledger under `Opening Difference`.
+- [ ] Chart of Accounts shows the `Opening Difference` group and the `Difference in Opening Balance` ledger under it.
+- [ ] The new book has 1 Opening voucher dated 31-Mar-2020 (one day before 1-Apr-2020), numbered `OP-2019-0001`, with 51 lines summing to zero and a `Difference in Opening Balance` debit line of 1,587,483.00 (`-158748300` minor units).
+- [ ] 399 imported vouchers: Journal 51, Receipt 86, Payment 43, Sales 153, Purchase 66.
+- [ ] 337 skipped vouchers, including 26 optional: `Sales (Optional)` 21, `Purchase (Optional)` 2, `Delivery Note (Optional)` 2, `Sales Order (Optional)` 1; and non-accounting `Sales Order` 89, `Delivery Note` 85, `Receipt Note` 41, `Purchase Order` 39, `Rejections In` 15, `Rejections Out` 14, `Physical Stock` 13, `Stock Journal` 11, `Memorandum` 2, `Reversing Journal` 2.
+- [ ] The book stores 126 accounts (31 groups, 95 ledgers), 0 flow templates, and 400 vouchers (399 imported + 1 Opening); no voucher is unbalanced.
+- [ ] Day Book for 1-Apr-2020 to 31-Mar-2021 shows 399 entries; Trial Balance is balanced with 126 rows; a multipart voucher renders, e.g. Sales `SL-2020-0050` on 16-Jul-2020 (reference `41`, 8 lines including IGST) in the `Sales Export` ledger.
+
+## Build and test
+
+```powershell
+dotnet build src/TheBook.App/TheBook.App.csproj -c Release
+dotnet test TheBook.sln
+dotnet run --project src/TheBook.App/TheBook.App.csproj
+```
+
+- [ ] Release build succeeds with 0 warnings / 0 errors.
+- [ ] Test run passes (333 tests: 188 Core, 93 Data, 52 Reports).

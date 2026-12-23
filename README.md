@@ -28,11 +28,32 @@ The Book is built for one person to run their own books — and for the pleasure
 - Trial balance with Opening / Debit / Credit / Closing, group rollups, contra and inactive balances
 - Profit & Loss and Balance Sheet reports, with a Reports hub
 - CSV/JSON export and CSV import for chart of accounts / opening balances
+- TallyPrime XML import (Masters + Transactions exports) into a new book, with a review dialog and skipped-voucher report
 - PDF and Excel (.xlsx) export for Trial Balance, Profit & Loss, and Balance Sheet
 - Go to command palette (`Alt+G` / `Ctrl+K`); typed-entry keys `F4`–`F7`; Esc back / Home exit prompt, Enter selection, Ctrl+F Ledger search
 - Backup, share-a-copy, per-book report preferences
 - Light / dark / system themes, persisted in local app settings
 - Per-user installer script (Inno Setup)
+
+## Tally XML import
+
+You can bring an existing TallyPrime company in as a new `.ledger` book by exporting two XML files from Tally:
+
+1. **Masters XML** — Export > Masters > Ledgers, in XML Data Interchange format.
+2. **Transactions XML** — Export > Transactions > All Vouchers, in XML Data Interchange format, for the period you need.
+
+In **Company Library**, click **Import Tally XML…**, pick the masters file, then the transactions file, and check the review dialog. Book name, currency, decimal places, fiscal year start month (April for INR, January otherwise), and books start date (earliest imported voucher, else the earliest valid voucher in the file, else the start of the current fiscal year) are prefilled from the export and stay editable. Clicking **Import** revalidates with those values and only proceeds when there are no errors. Both files are required; an empty transactions export is accepted as a chart-and-openings-only import.
+
+What the import does:
+
+- Creates a **new** `.ledger` book only. Existing books are never modified, an existing file is never overwritten, and a failure leaves no new file behind or recent entry.
+- Keeps Tally's group tree and ledgers with generated `G###` / `L###` codes, and reads UTF-16LE/BE and UTF-8 Tally exports (including Tally's invalid character references and raw control characters).
+- Posts one Opening voucher dated one day before the books start date. If Tally's opening balances do not sum to zero, it adds a visible `Opening Difference` group and a `Difference in Opening Balance` ledger so the Opening voucher balances, and the review dialog calls it out.
+- Imports posted accounting voucher types `Sales`, `Purchase`, `Receipt`, `Payment`, `Contra`, and `Journal`; `Credit Note` is imported as Sales and `Debit Note` as Purchase. The Book assigns its own voucher numbers, copies narration, and keeps Tally's voucher number and reference as the voucher Reference.
+- Skips and reports vouchers that are optional, void, deleted, cancelled, or opening-balance transactions, the non-accounting types (`Sales Order`, `Purchase Order`, `Delivery Note`, `Receipt Note`, `Rejections In`, `Rejections Out`, `Physical Stock`, `Stock Journal`, `Memorandum`, `Reversing Journal`), and unknown types. The review dialog lists the counts and reasons.
+- Collapses non-ledger detail to ledger amounts: inventory items and quantities, bill allocations, bank instructions, cost centres, GST/e-way-bill metadata, and foreign-currency detail are not stored; the ledger amounts and tax ledger lines they produce are posted. The review dialog notes this.
+
+Importing into or merging with an existing book, and Tally export, are not supported in this version. The manual checklist is `docs/testing/tally-xml-import-checklist.md`.
 
 ## Build
 
@@ -52,7 +73,7 @@ dotnet run --project src/TheBook.App/TheBook.App.csproj
 dotnet test TheBook.sln
 ```
 
-Current status: 307 tests passing (188 Core, 67 Data, 52 Reports).
+Current status: 333 tests passing (188 Core, 93 Data, 52 Reports).
 
 ## Keyboard
 
