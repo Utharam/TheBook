@@ -7,10 +7,20 @@
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     mc:Ignorable="d">
 
+    <Page.KeyboardAccelerators>
+        <KeyboardAccelerator Key="G" Modifiers="Menu" Invoked="OnCommandPaletteAccelerator" />
+        <KeyboardAccelerator Key="K" Modifiers="Control" Invoked="OnCommandPaletteAccelerator" />
+        <KeyboardAccelerator Key="F4" Invoked="OnEntryAccelerator" />
+        <KeyboardAccelerator Key="F5" Invoked="OnEntryAccelerator" />
+        <KeyboardAccelerator Key="F6" Invoked="OnEntryAccelerator" />
+        <KeyboardAccelerator Key="F7" Invoked="OnEntryAccelerator" />
+    </Page.KeyboardAccelerators>
+
     <Grid Background="{ThemeResource TheBook.PaperBrush}" KeyDown="OnShellKeyDown">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
         <!-- In-app command header below the title bar -->
@@ -59,6 +69,8 @@
                 <TextBlock
                     x:Name="BookNameText"
                     Grid.Column="1"
+                    MaxWidth="260"
+                    TextTrimming="CharacterEllipsis"
                     Margin="{StaticResource TheBook.HeaderPadding}"
                     VerticalAlignment="Center"
                     Foreground="{ThemeResource TheBook.InkBrush}" />
@@ -67,17 +79,32 @@
                     Grid.Column="2"
                     Orientation="Horizontal"
                     Spacing="12"
+                    Margin="0,0,12,0"
                     VerticalAlignment="Center"
                     HorizontalAlignment="Left">
                     <Button
                         x:Name="ManualJournalButton"
-                        Content="Manual journal"
+                        Content="New entry"
                         Click="OnManualJournalClick" />
                     <Button
                         x:Name="CompanySwitcherButton"
                         Content="Company library"
                         Click="OnCompanySwitcherClick" />
                 </StackPanel>
+
+                <Button
+                    x:Name="CommandPaletteButton"
+                    Grid.Column="3"
+                    Margin="0,0,8,0"
+                    VerticalAlignment="Center"
+                    Click="OnCommandPaletteClick"
+                    ToolTipService.ToolTip="Go to a report or action (Alt+G)"
+                    AutomationProperties.Name="Go to command palette">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <FontIcon Glyph="&#xE721;" FontSize="13" />
+                        <TextBlock Text="Go to…" />
+                    </StackPanel>
+                </Button>
 
                 <Button
                     x:Name="ThemeToggleButton"
@@ -143,5 +170,19 @@
                 <Frame x:Name="ContentFrame" />
             </NavigationView.Content>
         </NavigationView>
+
+        <Border
+            Grid.Row="2"
+            Background="{ThemeResource TheBook.SurfaceBrush}"
+            BorderBrush="{ThemeResource TheBook.LineBrush}"
+            BorderThickness="0,1,0,0"
+            Padding="16,6,16,6">
+            <TextBlock
+                x:Name="FooterHintsText"
+                FontFamily="{StaticResource TheBook.MonoFontFamily}"
+                FontSize="11"
+                Foreground="{ThemeResource TheBook.InkSecondaryBrush}"
+                TextTrimming="CharacterEllipsis" />
+        </Border>
     </Grid>
 </Page>

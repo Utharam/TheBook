@@ -29,8 +29,11 @@ public partial class ShellViewModel : ObservableObject
     /// </summary>
     public event Action<Guid?>? OpeningBalancesRequested;
 
-    /// <summary>Raised by any "Manual journal" entry point; the shell routes it to the entry page.</summary>
-    public event Action? ManualJournalRequested;
+    /// <summary>
+    /// Raised by any "New entry" entry point; the shell routes it to the entry
+    /// page with the requested type. A null request means a default Journal.
+    /// </summary>
+    public event Action<ManualEntryRequest?>? ManualJournalRequested;
 
     /// <summary>
     /// Raised by pages that need to change the shell destination by tag. The
@@ -55,7 +58,10 @@ public partial class ShellViewModel : ObservableObject
         OpeningBalancesRequested?.Invoke(focusAccountId);
 
     public void RequestManualJournal() =>
-        ManualJournalRequested?.Invoke();
+        RequestManualJournal(null);
+
+    public void RequestManualJournal(ManualEntryRequest? request) =>
+        ManualJournalRequested?.Invoke(request);
 
     /// <summary>Asks the shell to navigate to a rail destination by tag.</summary>
     public void RequestNavigation(string tag)

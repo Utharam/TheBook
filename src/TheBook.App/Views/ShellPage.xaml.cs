@@ -4,10 +4,13 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Navigation;
+using TheBook.Core;
+using TheBook.Core.Commands;
 using TheBook.Data;
 using Windows.System;
 using TheBook_App.Services;
 using TheBook_App.ViewModels;
+using TheBook_App.Views.Dialogs;
 
 namespace TheBook_App.Views;
 
@@ -17,9 +20,11 @@ namespace TheBook_App.Views;
 public sealed partial class ShellPage : Page
 {
     private readonly ShellViewModel _shell;
+    private readonly CommandDispatcher _dispatcher;
     private readonly ThemeService _theme;
     private bool _suppressNavSelection;
     private bool _exitDialogOpen;
+    private bool _commandPaletteOpen;
 
     public ShellPage()
     {
@@ -36,16 +41,17 @@ public sealed partial class ShellPage : Page
 #endif
 
         _shell = AppHost.Services.GetRequiredService<ShellViewModel>();
+        _dispatcher = AppHost.Services.GetRequiredService<CommandDispatcher>();
         _theme = AppHost.Services.GetRequiredService<ThemeService>();
 
-        _shell.PropertyChanged += (_, _) => BookNameText.Text = _shell.BookName;
+        _shell.PropertyChanged += (_, _) => UpdateBookName();
         _shell.BookOpened += OnBookOpened;
         _shell.OpeningBalancesRequested += OnOpeningBalancesRequested;
-        _shell.ManualJournalRequested += () =>
-            _ = DispatcherQueue.TryEnqueue(() => NavigateTo("ManualJournal"));
+        _shell.ManualJournalRequested += OnManualJournalRequested;
         _shell.NavigationRequested += OnNavigationRequested;
         _shell.VoucherRequested += OnVoucherRequested;
-        BookNameText.Text = _shell.BookName;
+        UpdateBookName();
+        UpdateFooterHints();
         UpdateThemeToggle();
 
         // Start on the company library; the rail takes over once a book is open.
@@ -99,6 +105,9 @@ public sealed partial class ShellPage : Page
     private void OnVoucherRequested(Guid voucherId) =>
         _ = DispatcherQueue.TryEnqueue(() => NavigateToVoucher(voucherId));
 
+    private void OnManualJournalRequested(ManualEntryRequest? request) =>
+        _ = DispatcherQueue.TryEnqueue(() => NavigateTo("ManualJournal", request));
+
     private void OnManualJournalClick(object sender, RoutedEventArgs args) =>
         NavigateTo("ManualJournal");
 
@@ -124,6 +133,7 @@ public sealed partial class ShellPage : Page
     private static (Type PageType, string? RailTag) ResolveDestination(string tag) => tag switch
     {
         "Home" => (typeof(HomePage), "Home"),
+        "CompanyLibrary" => (typeof(CompanyLibraryPage), null),
         "Reports" => (typeof(ReportsPage), "Reports"),
         "TrialBalance" => (typeof(TrialBalancePage), "Reports"),
         "ProfitAndLoss" => (typeof(ProfitAndLossPage), "Reports"),
@@ -195,10 +205,107 @@ public sealed partial class ShellPage : Page
         NavigateTo(tag);
     }
 
-    private void OnCompanySwitcherClick(object sender, RoutedEventArgs args)
+    private void UpdateBookName()
     {
-        SelectRail(null);
-        ContentFrame.Navigate(typeof(CompanyLibraryPage));
+        BookNameText.Text = _shell.BookName;
+        ToolTipService.SetToolTip(BookNameText, _shell.BookName);
+        UpdateFooterHints();
+    }
+
+    private void UpdateFooterHints()
+    {
+        var shortcuts = CommandCatalog.GlobalShortcuts
+            .Where(shortcut => _shell.HasBook || shortcut.Keys is "Alt+G" or "Ctrl+K");
+        FooterHintsText.Text = string.Join(
+            "    ",
+            shortcuts.Select(shortcut => $"{shortcut.Keys}  {shortcut.Label}"));
+    }
+
+    private void OnCompanySwitcherClick(object sender, RoutedEventArgs args) =>
+        NavigateTo("CompanyLibrary");
+
+    private async void OnCommandPaletteClick(object sender, RoutedEventArgs args) =>
+        await OpenCommandPaletteAsync();
+
+    private async void OnCommandPaletteAccelerator(
+        KeyboardAccelerator sender,
+        KeyboardAcceleratorInvokedEventArgs args)
+    {
+        args.Handled = true;
+        await OpenCommandPaletteAsync();
+    }
+
+    private void OnEntryAccelerator(
+        KeyboardAccelerator sender,
+        KeyboardAcceleratorInvokedEventArgs args)
+    {
+        if (!_shell.HasBook || HasOpenContentDialog())
+        {
+            return;
+        }
+
+        args.Handled = true;
+        var type = sender.Key switch
+        {
+            VirtualKey.F4 => VoucherType.Contra,
+            VirtualKey.F5 => VoucherType.Payment,
+            VirtualKey.F6 => VoucherType.Receipt,
+            VirtualKey.F7 => VoucherType.Journal,
+            _ => VoucherType.Journal,
+        };
+
+        _shell.RequestManualJournal(new ManualEntryRequest(type));
+    }
+
+    private async Task OpenCommandPaletteAsync()
+    {
+        if (XamlRoot is null || HasOpenContentDialog())
+        {
+            return;
+        }
+
+        _commandPaletteOpen = true;
+        try
+        {
+            var dialog = new CommandPaletteDialog(_dispatcher.AvailableCommands)
+            {
+                XamlRoot = XamlRoot,
+            };
+
+            await dialog.ShowAsync();
+
+            if (dialog.SelectedCommand is { } command)
+            {
+                _dispatcher.Execute(command);
+            }
+        }
+        finally
+        {
+            _commandPaletteOpen = false;
+        }
+    }
+
+    private bool HasOpenContentDialog()
+    {
+        if (_exitDialogOpen || _commandPaletteOpen)
+        {
+            return true;
+        }
+
+        if (XamlRoot is null)
+        {
+            return false;
+        }
+
+        foreach (var popup in VisualTreeHelper.GetOpenPopupsForXamlRoot(XamlRoot))
+        {
+            if (popup.IsOpen && popup.Child is ContentDialog)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private async void OnShellKeyDown(object sender, KeyRoutedEventArgs e)
@@ -209,21 +316,9 @@ public sealed partial class ShellPage : Page
         }
 
         // A ContentDialog owns Escape; never steal it.
-        if (_exitDialogOpen)
+        if (HasOpenContentDialog())
         {
             return;
-        }
-
-        // If a dialog popup is open, let it own Escape.
-        if (XamlRoot is not null)
-        {
-            foreach (var popup in VisualTreeHelper.GetOpenPopupsForXamlRoot(XamlRoot))
-            {
-                if (popup.IsOpen && popup.Child is ContentDialog)
-                {
-                    return;
-                }
-            }
         }
 
         e.Handled = true;

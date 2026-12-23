@@ -10,9 +10,13 @@ using TheBook_App.Views.Dialogs;
 namespace TheBook_App.Views;
 
 /// <summary>
-/// Manual journal entry. The shell button and the Flows placeholder both reach
-/// this page through the single content frame; navigation may carry the id of
-/// a voucher to duplicate ("Duplicate as journal" from the detail page).
+/// New entry (Journal, Receipt, Payment or Contra). The shell button and the
+/// Flows placeholder both reach this page through the single content frame.
+/// Navigation parameter: null opens a blank Journal; a bare
+/// <see cref="VoucherType"/> opens a blank entry of that type; a
+/// <see cref="ManualEntryRequest"/> carries a type and optional duplicate id;
+/// a bare <see cref="Guid"/> duplicates that voucher as a Journal
+/// ("Duplicate as journal" from the detail page).
 /// </summary>
 public sealed partial class ManualJournalPage : Page
 {
@@ -33,8 +37,13 @@ public sealed partial class ManualJournalPage : Page
     {
         base.OnNavigatedTo(args);
 
-        Guid? duplicateOf = args.Parameter is Guid id ? id : null;
-        _ = _viewModel.OpenAsync(duplicateOf);
+        _ = _viewModel.OpenAsync(args.Parameter switch
+        {
+            ManualEntryRequest request => request,
+            VoucherType type => ManualEntryRequest.ForType(type),
+            Guid id => ManualEntryRequest.ForDuplicate(id),
+            _ => new ManualEntryRequest(),
+        });
     }
 
     private void OnPosted(Voucher voucher) =>

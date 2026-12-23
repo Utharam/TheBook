@@ -20,8 +20,8 @@ The Book is built for one person to run their own books — and for the pleasure
 - Book home: live accounting equation, report contents, recent entries, and one-click entry
 - Chart of accounts tree with groups, posting accounts, rollups, and deactivation-with-history
 - Signed single-column ledger: debit negative, credit positive, zero-sum enforced
-- Manual journal, opening balances, immutable posted vouchers, mirror reversals
-- Search-first account picker while writing a journal; Ledger account search
+- Typed entries for Journal, Receipt, Payment, and Contra, opening balances, immutable posted vouchers, mirror reversals
+- Search-first account picker while writing an entry; Ledger account search
 - Flow designer + launcher: typed variables, multi-step/multi-leg flows, fixed/variable accounts and amounts, narration tokens, atomic posting, repeat-last snapshots
 - Daybook with date window, type filter, search, expandable lines
 - Ledger statement with opening/running/closing balances
@@ -29,7 +29,7 @@ The Book is built for one person to run their own books — and for the pleasure
 - Profit & Loss and Balance Sheet reports, with a Reports hub
 - CSV/JSON export and CSV import for chart of accounts / opening balances
 - PDF and Excel (.xlsx) export for Trial Balance, Profit & Loss, and Balance Sheet
-- Keyboard navigation: Esc back / Home exit prompt, Enter selection, Ctrl+F Ledger search
+- Go to command palette (`Alt+G` / `Ctrl+K`); typed-entry keys `F4`–`F7`; Esc back / Home exit prompt, Enter selection, Ctrl+F Ledger search
 - Backup, share-a-copy, per-book report preferences
 - Light / dark / system themes, persisted in local app settings
 - Per-user installer script (Inno Setup)
@@ -52,15 +52,17 @@ dotnet run --project src/TheBook.App/TheBook.App.csproj
 dotnet test TheBook.sln
 ```
 
-Current status: 276 tests passing (157 Core, 67 Data, 52 Reports).
+Current status: 307 tests passing (188 Core, 67 Data, 52 Reports).
 
 ## Keyboard
 
+- `Alt+G` / `Ctrl+K` — open the Go to command palette.
+- `F7` Journal, `F6` Receipt, `F5` Payment, `F4` Contra — open a new entry with that type selected.
 - `Esc` — go back one screen. On the book home, it opens the Exit / Stay prompt.
 - `Enter` — activate the focused or selected row. In account search, it picks the first match.
 - `Ctrl+F` — focus the Ledger account search. `Esc` clears the search first.
 
-In Manual Journal, the account button opens the searchable account picker; type a code or name and press Enter.
+On the New entry page, choose the entry type in the entry type selector, then use the account button: it opens the searchable account picker; type a code or name and press Enter.
 
 ## Publish
 
@@ -90,6 +92,6 @@ The per-user installer has been built and the install / launch / uninstall walkt
 
 ## Later
 
-Full command palette and status bar, full-book JSON import, document tabs, tax/invoicing modules, multi-currency, and sync are intentionally deferred. The Book remains offline and file-based.
+A full status bar, full-book JSON import, document tabs, tax/invoicing modules, multi-currency, and sync are intentionally deferred. The Book remains offline and file-based.
 
 The design and implementation plan live under `docs/superpowers/`.

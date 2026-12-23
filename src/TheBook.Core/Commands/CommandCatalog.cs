@@ -1,0 +1,82 @@
+namespace TheBook.Core.Commands;
+
+/// <summary>
+/// The single list of command metadata used by the Go To palette and the
+/// keyboard dispatcher. Commands are listed in group order, then in the order
+/// they should appear within a group.
+/// </summary>
+public static class CommandCatalog
+{
+    public static IReadOnlyList<AppCommand> All { get; } =
+    [
+        new("book.home", "Home", "Start here for quick actions",
+            CommandGroup.Book, CommandScope.Global, null,
+            ["home", "gateway", "start"], RequiresBook: true, "Home"),
+        new("book.library", "Company library", "Open or switch books",
+            CommandGroup.Book, CommandScope.Global, null,
+            ["books", "companies", "switch", "open"], RequiresBook: false, "CompanyLibrary"),
+
+        new("entry.journal", "New journal entry", "Post a manual journal voucher",
+            CommandGroup.Entries, CommandScope.Entry, "F7",
+            ["journal", "entry", "voucher", "new"], RequiresBook: true, "ManualJournal"),
+        new("entry.receipt", "New receipt", "Record money received",
+            CommandGroup.Entries, CommandScope.Entry, "F6",
+            ["receipt", "money received", "in", "new"], RequiresBook: true, "ManualJournal"),
+        new("entry.payment", "New payment", "Record money paid out",
+            CommandGroup.Entries, CommandScope.Entry, "F5",
+            ["payment", "money paid", "out", "new"], RequiresBook: true, "ManualJournal"),
+        new("entry.contra", "New contra", "Transfer between cash and bank",
+            CommandGroup.Entries, CommandScope.Entry, "F4",
+            ["contra", "transfer", "cash", "bank", "new"], RequiresBook: true, "ManualJournal"),
+        new("entry.flows", "Flow launcher", "Start a guided entry flow",
+            CommandGroup.Entries, CommandScope.Entry, null,
+            ["flow", "template", "post"], RequiresBook: true, "Flows"),
+
+        new("report.balance-sheet", "Balance Sheet", "Assets, liabilities and equity",
+            CommandGroup.Reports, CommandScope.Report, null,
+            ["bs", "balance", "assets", "liabilities", "equity"], RequiresBook: true, "BalanceSheet"),
+        new("report.profit-and-loss", "Profit & Loss", "Income and expenses",
+            CommandGroup.Reports, CommandScope.Report, null,
+            ["p&l", "pl", "profit", "loss", "income"], RequiresBook: true, "ProfitAndLoss"),
+        new("report.trial-balance", "Trial Balance", "Debits and credits by account",
+            CommandGroup.Reports, CommandScope.Report, null,
+            ["tb", "trial", "debit", "credit"], RequiresBook: true, "TrialBalance"),
+        new("report.daybook", "Daybook", "Browse vouchers by date",
+            CommandGroup.Reports, CommandScope.Report, null,
+            ["day book", "daybook", "vouchers"], RequiresBook: true, "Daybook"),
+        new("report.ledger", "Ledger", "Account statement and entries",
+            CommandGroup.Reports, CommandScope.Report, null,
+            ["ledger", "statement", "account"], RequiresBook: true, "Ledger"),
+        new("report.all", "All reports", "Browse every report",
+            CommandGroup.Reports, CommandScope.Report, null,
+            ["reports", "hub"], RequiresBook: true, "Reports"),
+
+        new("accounts.chart", "Chart of Accounts", "Groups and accounts",
+            CommandGroup.Accounts, CommandScope.List, null,
+            ["coa", "accounts", "masters", "groups"], RequiresBook: true, "Accounts"),
+        new("accounts.opening-balances", "Opening Balances", "Set starting balances",
+            CommandGroup.Accounts, CommandScope.List, null,
+            ["opening", "balances"], RequiresBook: true, "OpeningBalances"),
+
+        new("settings.settings", "Settings", "Preferences, theme and data",
+            CommandGroup.Settings, CommandScope.Global, null,
+            ["preferences", "theme", "backup", "import", "export"], RequiresBook: false, "Settings")
+    ];
+
+    public static IReadOnlyList<GlobalShortcut> GlobalShortcuts { get; } =
+    [
+        new("Alt+G", "Go to"),
+        new("Ctrl+K", "Commands"),
+        new("F4–F7", "New entry")
+    ];
+
+    public static string DisplayName(CommandGroup group) => group switch
+    {
+        CommandGroup.Book => "Book",
+        CommandGroup.Entries => "Entries",
+        CommandGroup.Reports => "Reports",
+        CommandGroup.Accounts => "Accounts",
+        CommandGroup.Settings => "Settings",
+        _ => group.ToString()
+    };
+}

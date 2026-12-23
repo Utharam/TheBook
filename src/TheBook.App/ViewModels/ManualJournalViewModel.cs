@@ -46,14 +46,44 @@ public sealed partial class JournalLineRow : ObservableObject
 public sealed record JournalPreviewRow(string AccountLabel, string SideText, string AmountText, string Memo);
 
 /// <summary>
-/// The manual journal entry editor. Lines are converted into signed drafts
-/// (debit negative, credit positive) through <see cref="VoucherDraftFactory"/>;
-/// the type is always <see cref="VoucherType.Journal"/> — opening vouchers go
-/// through the opening balance flow, and <see cref="PostingService"/> refuses
-/// anything else.
+/// A request to open the New entry page with an initial voucher type and,
+/// optionally, the id of a voucher to duplicate. The shell navigates with
+/// this record (for example <c>new ManualEntryRequest(VoucherType.Receipt)</c>
+/// or <see cref="ForDuplicate"/>); a bare <see cref="VoucherType"/> and a bare
+/// duplicate <see cref="Guid"/> are also accepted by the page. Duplicating
+/// always opens as a Journal, whatever type the request carries.
+/// </summary>
+public sealed record ManualEntryRequest(
+    VoucherType Type = VoucherType.Journal,
+    Guid? DuplicateOfId = null)
+{
+    /// <summary>Opens a blank entry of the given type.</summary>
+    public static ManualEntryRequest ForType(VoucherType type) => new(type);
+
+    /// <summary>Opens a copy of the given voucher, as a Journal.</summary>
+    public static ManualEntryRequest ForDuplicate(Guid voucherId) =>
+        new(VoucherType.Journal, voucherId);
+}
+
+/// <summary>
+/// The New entry editor. Lines are converted into signed drafts
+/// (debit negative, credit positive) through <see cref="VoucherDraftFactory"/>
+/// and posted with the selected <see cref="SelectedType"/> (Journal, Receipt,
+/// Payment or Contra). Opening vouchers go through the opening balance flow,
+/// and <see cref="PostingService"/> refuses them here; Sales and Purchase stay
+/// Flow templates and are not offered. Duplicating a voucher always opens as
+/// a Journal.
 /// </summary>
 public partial class ManualJournalViewModel : ObservableObject
 {
+    private static readonly VoucherType[] EntryTypes =
+    [
+        VoucherType.Journal,
+        VoucherType.Receipt,
+        VoucherType.Payment,
+        VoucherType.Contra,
+    ];
+
     private readonly ShellViewModel _shell;
     private IReadOnlyDictionary<Guid, Account> _accounts = new Dictionary<Guid, Account>();
     private BookSettings? _settings;
@@ -73,6 +103,28 @@ public partial class ManualJournalViewModel : ObservableObject
 
     /// <summary>Active posting accounts offered by the account picker.</summary>
     public IReadOnlyList<Account> PostingAccounts { get; private set; } = [];
+
+    /// <summary>The voucher types the type selector offers; Journal first, so it is the default.</summary>
+    public IReadOnlyList<VoucherType> AvailableTypes { get; } = EntryTypes;
+
+    /// <summary>The type this entry will post as. Unsupported types fall back to Journal.</summary>
+    [ObservableProperty]
+    public partial VoucherType SelectedType { get; set; } = VoucherType.Journal;
+
+    /// <summary>Display name of the selected type, shown next to the page title.</summary>
+    public string SelectedTypeLabel => SelectedType.ToString();
+
+    partial void OnSelectedTypeChanged(VoucherType value)
+    {
+        if (!IsAvailableEntryType(value))
+        {
+            SelectedType = VoucherType.Journal;
+            return;
+        }
+
+        OnPropertyChanged(nameof(SelectedTypeLabel));
+        Recalculate();
+    }
 
     [ObservableProperty]
     public partial DateTimeOffset Date { get; set; } = DateTimeOffset.Now;
@@ -103,9 +155,33 @@ public partial class ManualJournalViewModel : ObservableObject
     [ObservableProperty]
     public partial bool CanPost { get; set; }
 
-    /// <summary>Loads a blank editor, or pre-fills it from the voucher being duplicated.</summary>
-    public async Task OpenAsync(Guid? duplicateOfId = null)
+    /// <summary>
+    /// Loads a blank Journal editor, or pre-fills it from the voucher being
+    /// duplicated (duplicates always open as a Journal). Kept so existing
+    /// callers passing a duplicate id keep compiling.
+    /// </summary>
+    public Task OpenAsync(Guid? duplicateOfId = null) =>
+        OpenCoreAsync(duplicateOfId is Guid id
+            ? ManualEntryRequest.ForDuplicate(id)
+            : new ManualEntryRequest());
+
+    /// <summary>Loads the editor for the given request; a null request opens a blank Journal.</summary>
+    public Task OpenAsync(ManualEntryRequest? request) =>
+        OpenCoreAsync(request ?? new ManualEntryRequest());
+
+    /// <summary>Loads a blank editor posting as the given type (unsupported types open as Journal).</summary>
+    public Task OpenAsync(VoucherType initialType) =>
+        OpenCoreAsync(new ManualEntryRequest(initialType));
+
+    private async Task OpenCoreAsync(ManualEntryRequest request)
     {
+        // Duplicating always opens as a Journal; otherwise unsupported types
+        // (Opening, Sales, Purchase) fall back to Journal. Set this first so
+        // the selector shows the effective type even with no book open.
+        SelectedType = request.DuplicateOfId is not null
+            ? VoucherType.Journal
+            : IsAvailableEntryType(request.Type) ? request.Type : VoucherType.Journal;
+
         var session = _shell.Session;
         if (session is null)
         {
@@ -116,7 +192,7 @@ public partial class ManualJournalViewModel : ObservableObject
             Narration = Reference = string.Empty;
             Date = DateTimeOffset.Now;
             StatusText = string.Empty;
-            ErrorText = "Open a book before posting a manual journal.";
+            ErrorText = "Open a book before posting an entry.";
             Recalculate();
             return;
         }
@@ -128,7 +204,7 @@ public partial class ManualJournalViewModel : ObservableObject
         _accounts = PostingAccounts.ToDictionary(account => account.Id);
 
         Voucher? source = null;
-        if (duplicateOfId is Guid id)
+        if (request.DuplicateOfId is Guid id)
         {
             source = await new VoucherRepository(session).GetAsync(id);
             if (source is null)
@@ -152,7 +228,7 @@ public partial class ManualJournalViewModel : ObservableObject
                 AddRow();
             }
 
-            StatusText = "Enter a balanced journal; Post is enabled once it balances.";
+            StatusText = "Enter a balanced entry; Post is enabled once it balances.";
         }
         else
         {
@@ -218,7 +294,7 @@ public partial class ManualJournalViewModel : ObservableObject
         }
 
         var draft = new VoucherDraft(
-            VoucherType.Journal,
+            SelectedType,
             ToDate(Date),
             string.IsNullOrWhiteSpace(Narration) ? null : Narration.Trim(),
             string.IsNullOrWhiteSpace(Reference) ? null : Reference.Trim(),
@@ -381,6 +457,9 @@ public partial class ManualJournalViewModel : ObservableObject
     private string FormatMinor(long minor) => _settings is null
         ? minor.ToString(CultureInfo.CurrentCulture)
         : new Money(minor, _settings.DecimalPlaces, _settings.Currency).Format(CultureInfo.CurrentCulture);
+
+    private static bool IsAvailableEntryType(VoucherType type) =>
+        Array.IndexOf(EntryTypes, type) >= 0;
 
     private static DateOnly ToDate(DateTimeOffset value) =>
         DateOnly.FromDateTime(value.Date);

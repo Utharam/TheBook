@@ -1,0 +1,54 @@
+using TheBook.Core;
+using TheBook.Core.Commands;
+using TheBook_App.ViewModels;
+
+namespace TheBook_App.Services;
+
+/// <summary>
+/// Filters command availability against the open book and routes selected
+/// commands through the shell's existing navigation entry points.
+/// </summary>
+public sealed class CommandDispatcher
+{
+    private readonly ShellViewModel _shell;
+
+    public CommandDispatcher(ShellViewModel shell)
+    {
+        ArgumentNullException.ThrowIfNull(shell);
+        _shell = shell;
+    }
+
+    public IReadOnlyList<AppCommand> AvailableCommands =>
+        CommandCatalog.All.Where(CanExecute).ToList();
+
+    public bool CanExecute(AppCommand command)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        return !command.RequiresBook || _shell.HasBook;
+    }
+
+    public void Execute(AppCommand command)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        if (!CanExecute(command))
+        {
+            return;
+        }
+
+        if (string.Equals(command.Target, "ManualJournal", StringComparison.Ordinal))
+        {
+            var type = command.Id switch
+            {
+                "entry.receipt" => VoucherType.Receipt,
+                "entry.payment" => VoucherType.Payment,
+                "entry.contra" => VoucherType.Contra,
+                _ => VoucherType.Journal,
+            };
+
+            _shell.RequestManualJournal(new ManualEntryRequest(type));
+            return;
+        }
+
+        _shell.RequestNavigation(command.Target);
+    }
+}
