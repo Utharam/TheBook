@@ -103,6 +103,9 @@ public class TallyXmlImportPlannerTests
         Assert.Equal(3, plan.Accounts.Count(a => !a.IsGroup));
         Assert.Equal(3, plan.Summary.LedgerCount);
         Assert.Equal(0, plan.Summary.OpeningLineCount);
+        Assert.Contains(
+            plan.Summary.Notes,
+            note => note.Contains("no vouchers", StringComparison.OrdinalIgnoreCase));
     }
 
     [Fact]
@@ -254,7 +257,11 @@ public class TallyXmlImportPlannerTests
         Assert.Equal("Unsupported", custom.Reason);
         Assert.Equal(1, custom.Count);
 
-        Assert.NotEmpty(plan.Summary.Notes);
+        Assert.Contains(
+            plan.Summary.Notes,
+            note => note.Contains("Demo Co", StringComparison.Ordinal) &&
+                    note.Contains("Other Co", StringComparison.Ordinal) &&
+                    note.Contains("mismatch", StringComparison.OrdinalIgnoreCase));
     }
 
     [Theory]
@@ -428,36 +435,36 @@ public class TallyXmlImportPlannerTests
         Assert.Equal(6, plan.Errors.Count);
         Assert.All(
             plan.Errors,
-            error => Assert.Matches(@"^(Payment|Receipt|Journal) #\d+:", error));
+            error => Assert.Matches(@"^(Payment|Receipt|Journal) #\d+ on [^:]+:", error));
 
         Assert.Contains(
             plan.Errors,
-            e => e.Contains("Payment #1") &&
+            e => e.Contains("Payment #1 on 2020-04-05") &&
                  e.Contains("Ghost") &&
                  e.Contains("not found", StringComparison.OrdinalIgnoreCase));
         Assert.Contains(
             plan.Errors,
-            e => e.Contains("Journal #2") &&
+            e => e.Contains("Journal #2 on 2020-04-06") &&
                  e.Contains("balance", StringComparison.OrdinalIgnoreCase));
         Assert.Contains(
             plan.Errors,
-            e => e.Contains("Payment #3") &&
+            e => e.Contains("Payment #3 on 2020-13-45") &&
                  e.Contains("date", StringComparison.OrdinalIgnoreCase) &&
                  e.Contains("2020-13-45"));
         Assert.Contains(
             plan.Errors,
-            e => e.Contains("Receipt #4") &&
+            e => e.Contains("Receipt #4 on 2020-03-31") &&
                  e.Contains("before", StringComparison.OrdinalIgnoreCase) &&
                  e.Contains("2020-03-31") &&
                  e.Contains("2020-04-01"));
         Assert.Contains(
             plan.Errors,
-            e => e.Contains("Payment #5") &&
+            e => e.Contains("Payment #5 on 2020-04-08") &&
                  e.Contains("not-a-number") &&
                  e.Contains("Rent"));
         Assert.Contains(
             plan.Errors,
-            e => e.Contains("Journal #6") &&
+            e => e.Contains("Journal #6 on 2020-04-09") &&
                  e.Contains("two", StringComparison.OrdinalIgnoreCase));
 
         var valid = Assert.Single(plan.Vouchers);
@@ -561,7 +568,12 @@ public class TallyXmlImportPlannerTests
     [Fact]
     public void Skips_flagged_non_accounting_and_unsupported_vouchers_with_reasons()
     {
-        var masters = new TallyMasterExport("Demo Co", [], [], "INR", 2);
+        var masters = new TallyMasterExport(
+            "Demo Co",
+            [Group("Indirect Expenses", revenue: true, deemedPositive: true)],
+            [Ledger("Rent", "Indirect Expenses")],
+            "INR",
+            2);
         var transactions = new TallyVoucherExport(
             null,
             [
@@ -704,6 +716,280 @@ public class TallyXmlImportPlannerTests
         Assert.Equal("L003", plan.Vouchers[0].Lines[1].AccountCode);
         Assert.Equal("L001", plan.Vouchers[1].Lines[0].AccountCode);
         Assert.Equal("L003", plan.Vouchers[1].Lines[1].AccountCode);
+    }
+
+    [Fact]
+    public void Reports_error_when_masters_export_has_no_usable_ledgers()
+    {
+        var empty = new TallyMasterExport("Demo Co", [], [], "INR", 2);
+
+        var emptyPlan = TallyXmlImportPlanner.Plan(empty, EmptyTransactions(), Options());
+
+        Assert.True(emptyPlan.HasErrors);
+        Assert.Contains(
+            emptyPlan.Errors,
+            error => error.Contains("masters file contains no Tally ledgers", StringComparison.OrdinalIgnoreCase) &&
+                     error.Contains("Tally Masters XML", StringComparison.OrdinalIgnoreCase));
+        Assert.Empty(emptyPlan.Accounts);
+        Assert.Empty(emptyPlan.Vouchers);
+
+        var unusable = new TallyMasterExport(
+            "Demo Co",
+            [Group("Indirect Expenses", revenue: true, deemedPositive: true)],
+            [
+                Ledger("Deleted Rent", "Indirect Expenses", deleted: true),
+                Ledger("Profit & Loss A/c", null),
+            ],
+            "INR",
+            2);
+
+        var unusablePlan = TallyXmlImportPlanner.Plan(unusable, EmptyTransactions(), Options());
+
+        Assert.True(unusablePlan.HasErrors);
+        Assert.Contains(
+            unusablePlan.Errors,
+            error => error.Contains("masters file contains no Tally ledgers", StringComparison.OrdinalIgnoreCase));
+        Assert.DoesNotContain(unusablePlan.Accounts, account => !account.IsGroup);
+    }
+
+    [Fact]
+    public void Notes_company_mismatch_but_not_for_case_or_whitespace_only_differences()
+    {
+        var masters = new TallyMasterExport(
+            "Demo Co",
+            [Group("Current Assets", deemedPositive: true)],
+            [Ledger("Cash", "Current Assets")],
+            "INR",
+            2);
+
+        var different = TallyXmlImportPlanner.Plan(
+            masters,
+            new TallyVoucherExport("Other Co", []),
+            Options());
+        Assert.False(different.HasErrors);
+        Assert.Contains(
+            different.Summary.Notes,
+            note => note.Contains("Demo Co", StringComparison.Ordinal) &&
+                    note.Contains("Other Co", StringComparison.Ordinal) &&
+                    note.Contains("mismatch", StringComparison.OrdinalIgnoreCase));
+
+        var caseOnly = TallyXmlImportPlanner.Plan(
+            masters,
+            new TallyVoucherExport("  demo co ", []),
+            Options());
+        Assert.False(caseOnly.HasErrors);
+        Assert.DoesNotContain(
+            caseOnly.Summary.Notes,
+            note => note.Contains("mismatch", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Theory]
+    [InlineData("₹", "INR", 4, "2026-04-01")]
+    [InlineData("Rs.", "INR", 4, "2026-04-01")]
+    [InlineData("rupees", "INR", 4, "2026-04-01")]
+    [InlineData("Indian Rupee", "INR", 4, "2026-04-01")]
+    [InlineData("usd", "USD", 1, "2026-01-01")]
+    [InlineData("  GBP ", "GBP", 1, "2026-01-01")]
+    [InlineData("Eur", "EUR", 1, "2026-01-01")]
+    [InlineData("Pound", "INR", 4, "2026-04-01")]
+    [InlineData("$", "INR", 4, "2026-04-01")]
+    [InlineData("garbage", "INR", 4, "2026-04-01")]
+    public void Normalizes_recognized_currency_codes_and_falls_back_to_INR(
+        string rawCurrency, string expectedCurrency, int expectedMonth, string expectedStart)
+    {
+        var masters = new TallyMasterExport("Demo Co", [], [], rawCurrency, 2);
+
+        var suggested = TallyXmlImportPlanner.SuggestOptions(
+            masters, EmptyTransactions(), new DateOnly(2026, 12, 24));
+
+        Assert.Equal(expectedCurrency, suggested.Currency);
+        Assert.Equal(expectedMonth, suggested.FiscalYearStartMonth);
+        Assert.Equal(
+            DateOnly.ParseExact(expectedStart, "yyyy-MM-dd", CultureInfo.InvariantCulture),
+            suggested.BooksStartDate);
+    }
+
+    [Fact]
+    public void Drops_zero_amount_lines_before_resolving_their_ledgers()
+    {
+        var masters = new TallyMasterExport(
+            "Demo Co",
+            [
+                Group("Current Assets", deemedPositive: true),
+                Group("Indirect Expenses", revenue: true, deemedPositive: true),
+            ],
+            [
+                Ledger("Cash", "Current Assets"),
+                Ledger("Rent", "Indirect Expenses"),
+            ],
+            "INR",
+            2);
+        var transactions = new TallyVoucherExport(
+            null,
+            [
+                Voucher("Payment", "1", "20200405",
+                    lines:
+                    [
+                        ("Missing Zero Ledger", "0.00"),
+                        ("", "0.00"),
+                        ("Rent", "-100.00"),
+                        ("Cash", "100.00"),
+                    ]),
+            ]);
+
+        var plan = TallyXmlImportPlanner.Plan(masters, transactions, Options());
+
+        Assert.False(plan.HasErrors);
+        Assert.Empty(plan.Errors);
+        var voucher = Assert.Single(plan.Vouchers);
+        Assert.Equal(
+            [
+                new TallyPlannedVoucherLine("L002", -10000),
+                new TallyPlannedVoucherLine("L001", 10000),
+            ],
+            voucher.Lines);
+    }
+
+    [Fact]
+    public void Reports_blank_ledger_name_for_non_zero_line()
+    {
+        var masters = new TallyMasterExport(
+            "Demo Co",
+            [Group("Current Assets", deemedPositive: true)],
+            [Ledger("Cash", "Current Assets")],
+            "INR",
+            2);
+        var transactions = new TallyVoucherExport(
+            null,
+            [
+                Voucher("Payment", "1", "20200405",
+                    lines: [("", "-10.00"), ("Cash", "10.00")]),
+            ]);
+
+        var plan = TallyXmlImportPlanner.Plan(masters, transactions, Options());
+
+        Assert.True(plan.HasErrors);
+        Assert.Contains(
+            plan.Errors,
+            error => error.Contains("Payment #1 on 2020-04-05") &&
+                     error.Contains("no ledger name", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public void Voucher_diagnostics_use_unknown_date_when_date_is_missing()
+    {
+        var masters = new TallyMasterExport(
+            "Demo Co",
+            [Group("Current Assets", deemedPositive: true)],
+            [Ledger("Cash", "Current Assets")],
+            "INR",
+            2);
+        var transactions = new TallyVoucherExport(
+            null,
+            [
+                Voucher("Payment", "1", date: null,
+                    lines: [("Ghost", "-10.00"), ("Cash", "10.00")]),
+            ]);
+
+        var plan = TallyXmlImportPlanner.Plan(masters, transactions, Options());
+
+        Assert.True(plan.HasErrors);
+        Assert.Contains(
+            plan.Errors,
+            error => error.Contains("Payment #1 on unknown date") &&
+                     error.Contains("invalid date", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public void Skips_unused_profit_and_loss_placeholder_when_only_skipped_vouchers_reference_it()
+    {
+        var masters = new TallyMasterExport(
+            "Demo Co",
+            [Group("Indirect Expenses", revenue: true, deemedPositive: true)],
+            [
+                Ledger("Rent", "Indirect Expenses"),
+                Ledger("Profit & Loss A/c", null),
+            ],
+            "INR",
+            2);
+        var transactions = new TallyVoucherExport(
+            null,
+            [
+                Voucher("Sales Order", "1", "20200405",
+                    lines: [("Profit & Loss A/c", "-10.00"), ("Rent", "10.00")]),
+                Voucher("Custom", "2", "20200406",
+                    lines: [("Profit & Loss A/c", "-10.00"), ("Rent", "10.00")]),
+                Voucher("Payment", "3", "20200407", optional: true,
+                    lines: [("Profit & Loss A/c", "-10.00"), ("Rent", "10.00")]),
+            ]);
+
+        var plan = TallyXmlImportPlanner.Plan(masters, transactions, Options());
+
+        Assert.False(plan.HasErrors);
+        Assert.Empty(plan.Errors);
+        Assert.Single(plan.Accounts, a => a.Name == "Rent");
+        Assert.DoesNotContain(plan.Accounts, a => a.Name.StartsWith("Profit", StringComparison.Ordinal));
+        Assert.Equal(3, plan.Summary.SkippedVouchers.Sum(skipped => skipped.Count));
+
+        var supported = new TallyVoucherExport(
+            null,
+            [
+                Voucher("Payment", "4", "20200408",
+                    lines: [("Profit & Loss A/c", "-10.00"), ("Rent", "10.00")]),
+            ]);
+
+        var supportedPlan = TallyXmlImportPlanner.Plan(masters, supported, Options());
+
+        Assert.True(supportedPlan.HasErrors);
+        Assert.Contains(
+            supportedPlan.Errors,
+            error => error.Contains("Profit & Loss A/c") &&
+                     error.Contains("parent group is missing", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Theory]
+    [InlineData(1, 1, 1)]
+    [InlineData(1899, 12, 31)]
+    public void Rejects_books_start_date_before_1900(int year, int month, int day)
+    {
+        var masters = new TallyMasterExport(
+            "Demo Co",
+            [Group("Current Assets", deemedPositive: true)],
+            [
+                Ledger("Cash", "Current Assets", "-100.00"),
+                Ledger("Bank", "Current Assets"),
+            ],
+            "INR",
+            2);
+        var transactions = new TallyVoucherExport(
+            null,
+            [
+                Voucher("Payment", "1", "00010101",
+                    lines: [("Cash", "-100.00"), ("Bank", "100.00")]),
+            ]);
+        var options = new TallyImportOptions(
+            "Imported Co", "INR", 2, 4, new DateOnly(year, month, day));
+
+        var plan = TallyXmlImportPlanner.Plan(masters, transactions, options);
+
+        Assert.True(plan.HasErrors);
+        Assert.Contains(
+            plan.Errors,
+            error => error.Contains("Books start date", StringComparison.OrdinalIgnoreCase) &&
+                     error.Contains("1900-01-01", StringComparison.Ordinal));
+
+        var accepted = TallyXmlImportPlanner.Plan(
+            masters,
+            new TallyVoucherExport(
+                null,
+                [
+                    Voucher("Payment", "2", "19000102",
+                        lines: [("Cash", "-100.00"), ("Bank", "100.00")]),
+                ]),
+            Options(booksStart: new DateOnly(1900, 1, 1)));
+
+        Assert.False(accepted.HasErrors);
+        Assert.Empty(accepted.Errors);
     }
 
     private static TallyPlannedAccount Account(TallyImportPlan plan, string name) =>

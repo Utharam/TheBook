@@ -42,11 +42,11 @@ You can bring an existing TallyPrime company in as a new `.ledger` book by expor
 1. **Masters XML** — Export > Masters > Ledgers, in XML Data Interchange format.
 2. **Transactions XML** — Export > Transactions > All Vouchers, in XML Data Interchange format, for the period you need.
 
-In **Company Library**, click **Import Tally XML…**, pick the masters file, then the transactions file, and check the review dialog. Book name, currency, decimal places, fiscal year start month (April for INR, January otherwise), and books start date (earliest imported voucher, else the earliest valid voucher in the file, else the start of the current fiscal year) are prefilled from the export and stay editable. Clicking **Import** revalidates with those values and only proceeds when there are no errors. Both files are required. A valid transactions export with no vouchers (or in which every voucher is skipped) is accepted as a chart-and-openings-only import; a zero-byte or non-XML transactions file is rejected.
+In **Company Library**, click **Import Tally XML…**, pick the masters file, then the transactions file, and check the review dialog. Book name, currency (a recognized Tally currency — INR, `₹`, `Rs`, `Re`, rupee names, or a three-letter code such as USD/GBP/EUR — otherwise INR), decimal places, fiscal year start month (April for INR, January otherwise), and books start date (earliest imported voucher, else the earliest valid voucher in the file, else the start of the current fiscal year) are prefilled from the export and stay editable. The dialog shows the target `.ledger` path (updated as the Book name changes) and notes when the two files name different companies, using the masters name. Clicking **Import** revalidates with those values and only proceeds when there are no errors. Both files are required. The masters export must contain at least one usable Tally ledger; a masters file with no Tally ledgers (for example, a transactions export picked as masters or swapped files) is rejected. A valid transactions export with no vouchers (or in which every voucher is skipped) is accepted as a chart-and-openings-only import and noted in the dialog; a zero-byte or non-XML file is rejected.
 
 What the import does:
 
-- Creates a **new** `.ledger` book only. Existing books are never modified, an existing file is never overwritten, and a failure leaves no new file behind or recent entry.
+- Creates a **new** `.ledger` book only. Existing books are never modified, an existing file is never overwritten, and a failure leaves no new file behind or recent entry. The imported book opens on Home directly; the starter-chart opening-balances prompt is not shown.
 - Keeps Tally's group tree and ledgers with generated `G###` / `L###` codes, and reads UTF-16LE/BE and UTF-8 Tally exports (including Tally's invalid character references and raw control characters).
 - When Tally has opening balances, posts one Opening voucher dated one day before the books start date; with no opening balances no Opening voucher is created. If Tally's opening balances do not sum to zero, it adds a visible `Opening Difference` group and a `Difference in Opening Balance` ledger so the Opening voucher balances, and the review dialog calls it out.
 - Imports posted accounting voucher types `Sales`, `Purchase`, `Receipt`, `Payment`, `Contra`, and `Journal`; `Credit Note` is imported as Sales and `Debit Note` as Purchase. The Book assigns its own voucher numbers, copies narration, and keeps Tally's voucher number and reference as the voucher Reference.
@@ -73,7 +73,7 @@ dotnet run --project src/TheBook.App/TheBook.App.csproj
 dotnet test TheBook.sln
 ```
 
-Current status: 333 tests passing (188 Core, 93 Data, 52 Reports).
+Current status: 352 tests passing (188 Core, 112 Data, 52 Reports).
 
 ## Keyboard
 

@@ -16,6 +16,7 @@ public static class TallyXmlImportPlanner
     private const string PlaceholderLedgerName = "Profit & Loss A/c";
     private const string DifferenceGroupName = "Opening Difference";
     private const string DifferenceLedgerName = "Difference in Opening Balance";
+    private static readonly DateOnly MinimumBooksStartDate = new(1900, 1, 1);
 
     private static readonly HashSet<string> NonAccountingTypes = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -44,10 +45,10 @@ public static class TallyXmlImportPlanner
 
     /// <summary>
     /// Suggests book settings from the export: company name from the masters or
-    /// transactions, currency and decimals from the masters currency, fiscal
-    /// year starting in April for INR and January otherwise, and the earliest
-    /// imported supported voucher date, then any valid voucher date, then the
-    /// first day of the current fiscal year.
+    /// transactions, a recognized masters currency or INR, decimals from the
+    /// masters currency, fiscal year starting in April for INR and January
+    /// otherwise, and the earliest imported supported voucher date, then any
+    /// valid voucher date, then the first day of the current fiscal year.
     /// </summary>
     public static TallyImportOptions SuggestOptions(
         TallyMasterExport masters, TallyVoucherExport transactions, DateOnly? today = null)
@@ -56,9 +57,7 @@ public static class TallyXmlImportPlanner
         ArgumentNullException.ThrowIfNull(transactions);
 
         var bookName = ResolveCompanyName(masters, transactions) ?? FallbackCompanyName;
-        var currency = string.IsNullOrWhiteSpace(masters.BaseCurrencyCode)
-            ? FallbackCurrency
-            : masters.BaseCurrencyCode.Trim();
+        var currency = NormalizeCurrency(masters.BaseCurrencyCode);
         var decimalPlaces = masters.BaseCurrencyDecimals is >= 0 and <= 4
             ? masters.BaseCurrencyDecimals.Value
             : 2;
@@ -83,6 +82,19 @@ public static class TallyXmlImportPlanner
 
         var errors = new List<string>();
         ValidateOptions(options, errors);
+        var notes = new List<string>();
+        var mastersCompanyName = TrimToNull(masters.CompanyName);
+        var transactionsCompanyName = TrimToNull(transactions.CompanyName);
+        var tallyCompanyName = mastersCompanyName ?? transactionsCompanyName;
+        if (mastersCompanyName is not null &&
+            transactionsCompanyName is not null &&
+            !string.Equals(mastersCompanyName, transactionsCompanyName, StringComparison.OrdinalIgnoreCase))
+        {
+            notes.Add(
+                $"Company name mismatch: the masters file is for '{mastersCompanyName}' but the transactions " +
+                $"file is for '{transactionsCompanyName}'; using '{tallyCompanyName}'.");
+        }
+
         var decimalPlaces = options.DecimalPlaces is >= 0 and <= 4 ? options.DecimalPlaces : 2;
         var names = new DisplayNameRegistry();
 
@@ -176,9 +188,14 @@ public static class TallyXmlImportPlanner
             signedOpeningSum += openingMinor;
         }
 
+        if (plannedLedgers.Count == 0)
+        {
+            errors.Add(
+                "The masters file contains no Tally ledgers to import. Choose the Tally Masters XML export.");
+        }
+
         long openingDifferenceMinor = 0;
         DebitCredit? openingDifferenceSide = null;
-        var notes = new List<string>();
 
         if (signedOpeningSum != 0m)
         {
@@ -216,6 +233,12 @@ public static class TallyXmlImportPlanner
         notes.Add(
             "Only accounting ledger entries were imported; inventory details, bill allocations, " +
             "bank instructions, cost centres, GST/e-way-bill data and foreign-currency detail were not stored.");
+        if (transactions.Vouchers.Count == 0)
+        {
+            notes.Add(
+                "The transactions file contains no vouchers; only groups, ledgers and opening balances " +
+                "will be imported.");
+        }
 
         var plannedVouchers = new List<TallyPlannedVoucher>();
         var importedCounts = new Dictionary<VoucherType, int>();
@@ -243,9 +266,13 @@ public static class TallyXmlImportPlanner
                 continue;
             }
 
-            var label = VoucherLabel(typeName, voucher.VoucherNumber);
             var dateText = voucher.DateText?.Trim();
-            if (!TryParseVoucherDate(dateText, out var date))
+            var hasValidDate = TryParseVoucherDate(dateText, out var date);
+            var label = VoucherLabel(
+                typeName,
+                voucher.VoucherNumber,
+                hasValidDate ? date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : dateText);
+            if (!hasValidDate)
             {
                 errors.Add($"{label}: invalid date '{dateText ?? string.Empty}'.");
                 continue;
@@ -266,15 +293,6 @@ public static class TallyXmlImportPlanner
             foreach (var line in voucher.LedgerLines)
             {
                 var ledgerName = line.LedgerName ?? string.Empty;
-                if (!TryResolveLedger(ledgerByRawName, ledgerByNormalizedName, ledgerName, out var account))
-                {
-                    errors.Add(string.IsNullOrWhiteSpace(ledgerName)
-                        ? $"{label}: a ledger line has no ledger name."
-                        : $"{label}: ledger '{ledgerName}' was not found in the masters.");
-                    hasLineError = true;
-                    continue;
-                }
-
                 if (!TryParseAmountMinor(line.AmountText, decimalPlaces, out var amountMinor))
                 {
                     errors.Add(
@@ -289,7 +307,16 @@ public static class TallyXmlImportPlanner
                     continue;
                 }
 
-                lines.Add(new TallyPlannedVoucherLine(account!.Code, amountMinor));
+                if (!TryResolveLedger(ledgerByRawName, ledgerByNormalizedName, ledgerName, out var account))
+                {
+                    errors.Add(string.IsNullOrWhiteSpace(ledgerName)
+                        ? $"{label}: a ledger line has no ledger name."
+                        : $"{label}: ledger '{ledgerName}' was not found in the masters.");
+                    hasLineError = true;
+                    continue;
+                }
+
+                lines.Add(new TallyPlannedVoucherLine(account.Code, amountMinor));
                 lineSum += amountMinor;
             }
 
@@ -347,7 +374,7 @@ public static class TallyXmlImportPlanner
 
         return new TallyImportPlan(
             options,
-            ResolveCompanyName(masters, transactions),
+            tallyCompanyName,
             accounts,
             openingLines,
             plannedVouchers,
@@ -490,6 +517,11 @@ public static class TallyXmlImportPlanner
         var normalized = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var voucher in transactions.Vouchers)
         {
+            if (!IsImportableType(voucher))
+            {
+                continue;
+            }
+
             foreach (var line in voucher.LedgerLines)
             {
                 var name = line.LedgerName;
@@ -582,6 +614,44 @@ public static class TallyXmlImportPlanner
         {
             errors.Add($"Fiscal year start month must be between 1 and 12 (got {options.FiscalYearStartMonth}).");
         }
+
+        if (options.BooksStartDate < MinimumBooksStartDate)
+        {
+            errors.Add(
+                $"Books start date must be on or after " +
+                $"{MinimumBooksStartDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)} (got " +
+                $"{options.BooksStartDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}).");
+        }
+    }
+
+    private static string NormalizeCurrency(string? code)
+    {
+        var trimmed = code?.Trim();
+        if (string.IsNullOrEmpty(trimmed))
+        {
+            return FallbackCurrency;
+        }
+
+        if (string.Equals(trimmed, "₹", StringComparison.Ordinal) ||
+            string.Equals(trimmed, "INR", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(trimmed, "RS", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(trimmed, "RS.", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(trimmed, "RE", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(trimmed, "RE.", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(trimmed, "RUPEE", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(trimmed, "RUPEES", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(trimmed, "INDIAN RUPEE", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(trimmed, "INDIAN RUPEES", StringComparison.OrdinalIgnoreCase))
+        {
+            return FallbackCurrency;
+        }
+
+        if (trimmed.Length == 3 && trimmed.All(char.IsAsciiLetter))
+        {
+            return trimmed.ToUpperInvariant();
+        }
+
+        return FallbackCurrency;
     }
 
     private static DateOnly SuggestBooksStartDate(
@@ -717,10 +787,12 @@ public static class TallyXmlImportPlanner
         return $"{number} / {trimmedReference}";
     }
 
-    private static string VoucherLabel(string typeName, string? voucherNumber)
+    private static string VoucherLabel(string typeName, string? voucherNumber, string? dateLabel)
     {
         var number = voucherNumber?.Trim() ?? string.Empty;
-        return number.Length == 0 ? $"{typeName} (unnumbered)" : $"{typeName} #{number}";
+        var identifier = number.Length == 0 ? $"{typeName} (unnumbered)" : $"{typeName} #{number}";
+        var date = string.IsNullOrWhiteSpace(dateLabel) ? "unknown date" : dateLabel.Trim();
+        return $"{identifier} on {date}";
     }
 
     /// <summary>

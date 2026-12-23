@@ -15,6 +15,7 @@ namespace TheBook_App.Views;
 public sealed partial class CompanyLibraryPage : Page
 {
     private readonly CompanyLibraryViewModel _viewModel;
+    private bool _importing;
 
     public CompanyLibraryPage()
     {
@@ -56,6 +57,13 @@ public sealed partial class CompanyLibraryPage : Page
 
     private async void OnImportTallyClick(object sender, RoutedEventArgs args)
     {
+        if (_importing)
+        {
+            return;
+        }
+
+        _importing = true;
+        ImportTallyButton.IsEnabled = false;
         try
         {
             var mastersPath = await FileDialogs.PickOpenAsync("Tally masters XML", ".xml");
@@ -82,8 +90,12 @@ public sealed partial class CompanyLibraryPage : Page
                 transactions = await TallyXmlReader.ReadTransactionsAsync(stream);
             }
 
-            var initialOptions = TallyXmlImportPlanner.SuggestOptions(masters, transactions);
-            var initialPlan = TallyXmlImportPlanner.Plan(masters, transactions, initialOptions);
+            // Planning walks every voucher, so keep it off the UI thread for
+            // large exports; the dialog rebuilds plans the same way on confirm.
+            var initialOptions = await Task.Run(
+                () => TallyXmlImportPlanner.SuggestOptions(masters, transactions));
+            var initialPlan = await Task.Run(
+                () => TallyXmlImportPlanner.Plan(masters, transactions, initialOptions));
             var dialog = new TallyImportDialog(
                 initialOptions,
                 initialPlan,
@@ -97,12 +109,19 @@ public sealed partial class CompanyLibraryPage : Page
 
             if (dialog.Plan is { } plan)
             {
+                // The library write keeps the ShellViewModel session swap on
+                // the UI thread; only file reading and plan building are offloaded.
                 await _viewModel.ImportTallyAsync(plan);
             }
         }
         catch (Exception error)
         {
             await ShowErrorAsync("Could not import Tally XML", error.Message);
+        }
+        finally
+        {
+            _importing = false;
+            ImportTallyButton.IsEnabled = true;
         }
     }
 

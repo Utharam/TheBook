@@ -236,6 +236,66 @@ public class TallyXmlReaderTests
             () => TallyXmlReader.ReadTransactionsAsync(Utf8Bom("<ROOT />")));
     }
 
+    [Fact]
+    public async Task Empty_masters_and_swapped_real_shape_exports_report_no_ledgers_instead_of_empty_book()
+    {
+        const string emptyMastersXml = """
+            <ENVELOPE>
+              <HEADER>
+                <TALLYREQUEST>Export Data</TALLYREQUEST>
+              </HEADER>
+              <BODY>
+                <EXPORTDATA>
+                  <REQUESTDESC>
+                    <STATICVARIABLES>
+                      <SVCURRENTCOMPANY>Empty Co</SVCURRENTCOMPANY>
+                    </STATICVARIABLES>
+                  </REQUESTDESC>
+                  <REQUESTDATA />
+                </EXPORTDATA>
+              </BODY>
+            </ENVELOPE>
+            """;
+        using (var emptyStream = Utf8Bom(emptyMastersXml))
+        {
+            var emptyMasters = await TallyXmlReader.ReadMastersAsync(emptyStream);
+            Assert.Empty(emptyMasters.Ledgers);
+
+            var plan = TallyXmlImportPlanner.Plan(
+                emptyMasters,
+                new TallyVoucherExport(null, []),
+                ImportOptions());
+            Assert.True(plan.HasErrors);
+            Assert.Contains(
+                plan.Errors,
+                error => error.Contains("masters file contains no Tally ledgers", StringComparison.OrdinalIgnoreCase));
+            Assert.Empty(plan.Accounts);
+        }
+
+        using var mastersAsTransactions = Utf16(MastersXml);
+        using var transactionsAsMasters = Utf8Bom(TransactionsXml);
+        var swappedMasters = await TallyXmlReader.ReadMastersAsync(transactionsAsMasters);
+        var swappedTransactions = await TallyXmlReader.ReadTransactionsAsync(mastersAsTransactions);
+
+        Assert.Empty(swappedMasters.Groups);
+        Assert.Empty(swappedMasters.Ledgers);
+        Assert.Empty(swappedTransactions.Vouchers);
+
+        var swappedPlan = TallyXmlImportPlanner.Plan(
+            swappedMasters,
+            swappedTransactions,
+            ImportOptions());
+        Assert.True(swappedPlan.HasErrors);
+        Assert.Contains(
+            swappedPlan.Errors,
+            error => error.Contains("masters file contains no Tally ledgers", StringComparison.OrdinalIgnoreCase));
+        Assert.Empty(swappedPlan.Accounts);
+        Assert.Empty(swappedPlan.Vouchers);
+    }
+
+    private static TallyImportOptions ImportOptions() =>
+        new("Imported Co", "INR", 2, 4, new DateOnly(2020, 4, 1));
+
     private static Stream Utf16(string xml) => WithBom(Encoding.Unicode, xml);
 
     private static Stream Utf8Bom(string xml) => WithBom(Encoding.UTF8, xml);

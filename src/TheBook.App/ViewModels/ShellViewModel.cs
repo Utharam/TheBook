@@ -101,7 +101,10 @@ public partial class ShellViewModel : ObservableObject
         ArgumentNullException.ThrowIfNull(plan);
 
         var session = await _library.CreateFromTallyAsync(path, settings, plan);
-        IsNewlyCreated = true;
+
+        // The imported book already has Tally's chart and opening balances, so
+        // skip the starter-chart opening-balances prompt that follows CreateAsync.
+        IsNewlyCreated = false;
         await SwapSessionAsync(session);
     }
 

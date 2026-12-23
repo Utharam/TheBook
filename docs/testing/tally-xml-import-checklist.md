@@ -17,22 +17,28 @@ The local service-level smoke check of the official `TallyPrime_Demo` export
 ## Review dialog
 
 - [ ] The dialog titled **Import Tally XML** lists both file names, the Tally company, groups, ledgers, opening balance lines, opening difference (or `none`), vouchers to import by type with a total, skipped vouchers by Tally type and reason with a total, and the notes.
-- [ ] Book name, currency, decimal places, fiscal year start month, and books start date are prefilled (INR defaults to an April fiscal year and the earliest imported voucher date) and are editable.
-- [ ] Changing those values and clicking **Import** rebuilds the plan with the edited settings; the new book's settings match what was confirmed.
-- [ ] Setting the books start date after an imported voucher adds a validation error, keeps the dialog open, and creates nothing.
+- [ ] The dialog shows the target `.ledger` path (`File: …`), which updates as the Book name is edited.
+- [ ] Book name, currency, decimal places, fiscal year start month, and books start date are prefilled (INR defaults to an April fiscal year and the earliest imported voucher date) and are editable. Recognized Tally currencies (INR, `₹`, `Rs`/`Re`, rupee names, or three-letter codes like USD/GBP/EUR) are prefilled uppercased; unrecognized or symbol-only values fall back to `INR` with an April fiscal year.
+- [ ] When the masters and transactions exports name different companies (ignoring case and outer spaces), the notes call out the mismatch with both names and say the masters name is used; the import still proceeds.
+- [ ] Changing those values and clicking **Import** rebuilds the plan with the edited settings, refreshes the summary and notes for the rebuilt plan, and makes the new book's settings match what was confirmed.
+- [ ] Setting the books start date after an imported voucher or before `1900-01-01` adds a validation error, keeps the dialog open, and creates nothing.
 - [ ] **Cancel** closes the dialog without creating a book or touching recent books.
+- [ ] While a Tally import is loading files, showing the dialog, or saving, the **Import Tally XML…** button is disabled and clicking again does not start a second picker/import flow.
 
 ## Errors on bad files and bad data
 
 - [ ] After picking both files, choosing one that is not a Tally `ENVELOPE` export (zero-byte, arbitrary XML, or text renamed `.xml`) shows the `Could not import Tally XML` error dialog and creates no book.
+- [ ] A valid `ENVELOPE` masters file with no usable Tally ledgers (for example the transactions export picked as masters, or the two real exports swapped) shows `The masters file contains no Tally ledgers to import. Choose the Tally Masters XML export.` in the dialog; Import stays open and creates no book.
+- [ ] A valid transactions export with no `VOUCHER` elements is accepted and the notes say the transactions file contains no vouchers; an empty-masters error is not shown.
 - [ ] A masters file with a ledger whose parent group is missing shows that error in the dialog; Import stays open and nothing is written.
-- [ ] A supported voucher that references a ledger not in the masters, has fewer than two non-zero lines, does not sum to zero, has a bad date or an invalid amount, or is dated before the books start date shows the error(s) in the dialog; Import stays open and nothing is written.
+- [ ] A supported voucher that references a ledger not in the masters, has fewer than two non-zero lines, does not sum to zero, has a bad date or an invalid amount, or is dated before the books start date shows the error(s) in the dialog naming the voucher type, number, and date (or `unknown date`), plus the offending ledger/value; Import stays open and nothing is written.
 - [ ] An unknown voucher type name is skipped and listed with the reason `(Unsupported)`, not treated as a fatal error.
 - [ ] Opening balance values with more decimal places than the book supports are reported as errors rather than rounded.
+- [ ] A zero-amount voucher line with a missing/blank ledger name is dropped without an error when the voucher's remaining lines balance; a non-zero line with a missing ledger still errors.
 
 ## Successful import
 
-- [ ] A valid import creates a new `.ledger` file under `Documents\The Book` named after the confirmed Book name (defaults to the Tally company name), opens it, and adds it to recent books; an existing same-named file gets the ` (2)` suffix instead of being overwritten.
+- [ ] A valid import creates a new `.ledger` file under `Documents\The Book` named after the confirmed Book name (defaults to the Tally company name), opens it directly on Home, and adds it to recent books; the starter-chart `Set opening balances?` prompt does not appear. An existing same-named file gets the ` (2)` suffix instead of being overwritten.
 - [ ] The new book has no starter chart of accounts and no sample flows — only the imported groups, ledgers, the Opening voucher (when there are opening lines), and the imported vouchers.
 - [ ] The Opening voucher is dated one day before the books start date, numbered `OP-…`, narrated `Opening balances`, and sums to zero.
 - [ ] When Tally's opening balances do not sum to zero, the book has an `Opening Difference` group and a `Difference in Opening Balance` ledger under it, the Opening voucher carries the balancing line, and the review dialog called out the difference.
@@ -84,4 +90,4 @@ dotnet run --project src/TheBook.App/TheBook.App.csproj
 ```
 
 - [ ] Release build succeeds with 0 warnings / 0 errors.
-- [ ] Test run passes (333 tests: 188 Core, 93 Data, 52 Reports).
+- [ ] Test run passes (352 tests: 188 Core, 112 Data, 52 Reports).
