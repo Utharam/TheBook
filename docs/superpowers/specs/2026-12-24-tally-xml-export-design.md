@@ -147,9 +147,9 @@ Validation/preview rules:
     `vehicle`, `equipment`, `computer`, `machinery`, `plant`) -> Fixed
     Assets; else Current Assets.
   - Liability order: `bank od` -> Bank OD A/c; `secured loan` -> Secured
-    Loans; `unsecured loan` -> Unsecured Loans; (`creditor`, `payable`) ->
-    Sundry Creditors; (`duty`, `duties`, `tax`, `taxes`, `gst`) -> Duties &
-    Taxes; `provision` -> Provisions; `loan` -> Loans (Liability); else
+    Loans; `unsecured loan` -> Unsecured Loans; (`duty`, `duties`, `tax`,
+    `taxes`, `gst`) -> Duties & Taxes; (`creditor`, `payable`) -> Sundry
+    Creditors; `provision` -> Provisions; `loan` -> Loans (Liability); else
     Current Liabilities.
   - Equity: (`reserve`, `surplus`) -> Reserves & Surplus; else Capital
     Account.
