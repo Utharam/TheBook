@@ -9,7 +9,7 @@ namespace TheBook_App.Views;
 
 /// <summary>
 /// The Settings page: identity, locked core properties, appearance, backup,
-/// share, CSV import, and JSON export.
+/// share, CSV import, JSON export, and Tally XML export.
 /// </summary>
 public sealed partial class SettingsPage : Page
 {
@@ -177,6 +177,37 @@ public sealed partial class SettingsPage : Page
 
             await using var output = File.Create(destination);
             await _viewModel.ExportJsonAsync(output);
+        }
+        catch (Exception exception)
+        {
+            _viewModel.StatusText = $"The export failed: {exception.Message}";
+            _viewModel.HasError = true;
+        }
+
+        ShowStatus();
+    }
+
+    private async void OnExportTallyClick(object sender, RoutedEventArgs args)
+    {
+        if (!_viewModel.IsBookOpen)
+        {
+            return;
+        }
+
+        try
+        {
+            var plan = await _viewModel.BuildTallyExportPlanAsync();
+            var dialog = new TallyExportDialog(plan)
+            {
+                XamlRoot = XamlRoot,
+            };
+            var result = await dialog.ShowAsync();
+            if (result != ContentDialogResult.Primary || dialog.SelectedFolder is not { } folder)
+            {
+                return;
+            }
+
+            await _viewModel.ExportTallyAsync(plan, folder);
         }
         catch (Exception exception)
         {

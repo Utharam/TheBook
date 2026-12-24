@@ -5,13 +5,15 @@ using TheBook.Contracts;
 using TheBook.Core;
 using TheBook.Data;
 using TheBook.Data.ImportExport;
+using TheBook.Data.ImportExport.Tally;
 using TheBook_App.Services;
 
 namespace TheBook_App.ViewModels;
 
 /// <summary>
 /// The Settings page: book identity, the locked core properties, appearance,
-/// and the portability actions (backup, share a copy, CSV import, JSON export).
+/// and the portability actions (backup, share a copy, CSV import, JSON export,
+/// Tally XML export).
 /// Book data lives in the .ledger file; theme and other UI state stay in
 /// %LOCALAPPDATA%\TheBook\settings.json.
 /// </summary>
@@ -304,6 +306,23 @@ public partial class SettingsViewModel : ObservableObject
         var session = RequireSession();
         await JsonExporter.ExportBookAsync(session, output);
         Succeed("The book was exported as JSON.");
+    }
+
+    public async Task<TallyExportPlan> BuildTallyExportPlanAsync()
+    {
+        var session = RequireSession();
+        return await TallyExportPlanner.BuildAsync(session);
+    }
+
+    public async Task ExportTallyAsync(TallyExportPlan plan, string folder)
+    {
+        ArgumentNullException.ThrowIfNull(plan);
+        ArgumentException.ThrowIfNullOrWhiteSpace(folder);
+
+        await TallyExportXmlWriter.WriteAsync(plan, folder);
+        Succeed(
+            $"Exported Tally XML to {folder}. In TallyPrime, use Alt+O > Masters for Masters.xml, " +
+            "then Alt+O > Transactions for Transactions.xml.");
     }
 
     private BookSession RequireSession() =>

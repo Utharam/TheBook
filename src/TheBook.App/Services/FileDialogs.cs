@@ -63,4 +63,26 @@ public static class FileDialogs
         var file = await picker.PickSingleFileAsync();
         return file?.Path;
     }
+
+    public static async Task<string?> PickFolderAsync()
+    {
+        var window = AppHost.MainWindow;
+        if (window is null)
+        {
+            return null;
+        }
+
+        var picker = new FolderPicker
+        {
+            SuggestedStartLocation = PickerLocationId.DocumentsLibrary,
+        };
+        picker.FileTypeFilter.Add("*");
+
+        WinRT.Interop.InitializeWithWindow.Initialize(
+            picker,
+            WinRT.Interop.WindowNative.GetWindowHandle(window));
+
+        var folder = await picker.PickSingleFolderAsync();
+        return folder?.Path;
+    }
 }
