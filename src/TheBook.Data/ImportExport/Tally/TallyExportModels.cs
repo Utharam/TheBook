@@ -78,3 +78,6 @@ public sealed record TallyExportPlan(
 {
     public bool HasErrors => Errors.Count > 0;
 }
+
+/// <summary>The full paths of the two XML files written by the Tally export.</summary>
+public sealed record TallyExportFileResult(string MastersPath, string TransactionsPath);
