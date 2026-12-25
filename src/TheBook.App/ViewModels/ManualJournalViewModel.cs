@@ -114,6 +114,9 @@ public partial class ManualJournalViewModel : ObservableObject
     /// <summary>Display name of the selected type, shown next to the page title.</summary>
     public string SelectedTypeLabel => SelectedType.ToString();
 
+    /// <summary>Page title for the draft editor.</summary>
+    public string HeaderTitle => $"New {SelectedTypeLabel}";
+
     partial void OnSelectedTypeChanged(VoucherType value)
     {
         if (!IsAvailableEntryType(value))
@@ -123,6 +126,7 @@ public partial class ManualJournalViewModel : ObservableObject
         }
 
         OnPropertyChanged(nameof(SelectedTypeLabel));
+        OnPropertyChanged(nameof(HeaderTitle));
         Recalculate();
     }
 

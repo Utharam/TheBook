@@ -22,7 +22,7 @@ public sealed partial class DaybookPage : Page
 
         _viewModel = AppHost.Services.GetRequiredService<DaybookViewModel>();
         DataContext = _viewModel;
-        _viewModel.VoucherRequested += voucherId => Frame.Navigate(typeof(VoucherDetailPage), voucherId);
+        _viewModel.VoucherRequested += request => Frame.Navigate(typeof(VoucherDetailPage), request);
     }
 
     protected override void OnNavigatedTo(NavigationEventArgs args)

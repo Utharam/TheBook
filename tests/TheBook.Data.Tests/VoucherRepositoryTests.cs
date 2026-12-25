@@ -52,6 +52,22 @@ public sealed class VoucherRepositoryTests : PostingTestBase
         Assert.True(reversal.IsReversal);
     }
 
+    [Fact]
+    public async Task Ordered_ids_follow_date_then_number()
+    {
+        await using var session = await BookSession.CreateAsync(TempBook(), Settings());
+        await SeedCashAndSales(session);
+        var repository = new VoucherRepository(session);
+        var later = Voucher(null, "JV-2026-0002", -1000, 1000) with { Date = new DateOnly(2026, 4, 3) };
+        var earlier = Voucher(null, "JV-2026-0001", -1000, 1000) with { Date = new DateOnly(2026, 4, 2) };
+        await repository.InsertAsync(later);
+        await repository.InsertAsync(earlier);
+
+        var ids = await repository.GetOrderedIdsAsync();
+
+        Assert.Equal([earlier.Id, later.Id], ids);
+    }
+
     private Voucher Voucher(Guid? flowRunId, string number, long cashAmount, long salesAmount) => new(
         Guid.NewGuid(),
         VoucherType.Journal,

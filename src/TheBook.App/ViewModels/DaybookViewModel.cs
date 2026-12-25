@@ -44,8 +44,8 @@ public partial class DaybookViewModel : ReportViewModelBase
     {
     }
 
-    /// <summary>Raised so the page navigates to the voucher detail page.</summary>
-    public event Action<Guid>? VoucherRequested;
+    /// <summary>Raised so the page navigates to the voucher detail page with the daybook list context.</summary>
+    public event Action<VoucherNavigationRequest>? VoucherRequested;
 
     public ObservableCollection<object> Rows { get; } = [];
 
@@ -236,7 +236,11 @@ public partial class DaybookViewModel : ReportViewModelBase
         RebuildRows();
     }
 
-    public void OpenVoucher(DaybookVoucherRow row) => VoucherRequested?.Invoke(row.VoucherId);
+    public void OpenVoucher(DaybookVoucherRow row)
+    {
+        var ids = _entries.Select(entry => entry.VoucherId).Distinct().ToList();
+        VoucherRequested?.Invoke(new VoucherNavigationRequest(row.VoucherId, ids, "Daybook"));
+    }
 
     [RelayCommand]
     private async Task ExportCsvAsync()

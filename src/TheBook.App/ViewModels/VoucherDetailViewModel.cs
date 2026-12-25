@@ -7,8 +7,49 @@ using TheBook.Data;
 
 namespace TheBook_App.ViewModels;
 
-/// <summary>One voucher line shown with natural Dr/Cr amounts.</summary>
-public sealed record VoucherLineRow(Guid LineId, string AccountLabel, string DebitText, string CreditText, string Memo);
+/// <summary>Navigation request for the voucher workspace, optionally carrying the list context.</summary>
+public sealed record VoucherNavigationRequest(
+    Guid VoucherId,
+    IReadOnlyList<Guid>? VoucherIds = null,
+    string? ContextLabel = null);
+
+/// <summary>One voucher line shown with natural Dr/Cr amounts and view selection state.</summary>
+public sealed partial class VoucherLineRow : ObservableObject
+{
+    public VoucherLineRow(
+        Guid lineId,
+        string accountCode,
+        string accountName,
+        string debitText,
+        string creditText,
+        string memo)
+    {
+        LineId = lineId;
+        AccountCode = accountCode;
+        AccountName = accountName;
+        DebitText = debitText;
+        CreditText = creditText;
+        Memo = memo;
+    }
+
+    public Guid LineId { get; }
+
+    public string AccountCode { get; }
+
+    public string AccountName { get; }
+
+    public string AccountLabel =>
+        string.IsNullOrEmpty(AccountCode) ? AccountName : $"{AccountCode} {AccountName}";
+
+    public string DebitText { get; }
+
+    public string CreditText { get; }
+
+    public string Memo { get; }
+
+    [ObservableProperty]
+    public partial bool IsSelected { get; set; }
+}
 
 /// <summary>Another voucher from the same flow run.</summary>
 public sealed record VoucherSummaryRow(Guid VoucherId, string Number, string DateText, string Type);
@@ -17,12 +58,16 @@ public sealed record VoucherSummaryRow(Guid VoucherId, string Number, string Dat
 public sealed record ReversalRequest(DateOnly Date, string Narration);
 
 /// <summary>
-/// The voucher detail page state: metadata, lines, the reversal relationship,
-/// and the siblings that share the voucher's flow run.
+/// The voucher detail page state: metadata, lines, totals, navigation through
+/// the source list, the reversal relationship and flow-run siblings.
 /// </summary>
 public partial class VoucherDetailViewModel : ObservableObject
 {
     private readonly ShellViewModel _shell;
+    private IReadOnlyList<Guid> _navigationIds = [];
+    private int _navigationIndex = -1;
+    private int _selectedLineIndex = -1;
+    private string _navigationContextLabel = "All vouchers";
 
     /// <summary>The page shows the reverse dialog and returns the request, or null on cancel.</summary>
     public event Func<Task<ReversalRequest?>>? ReverseRequested;
@@ -71,11 +116,53 @@ public partial class VoucherDetailViewModel : ObservableObject
 
     public string TypeText => Voucher?.Type.ToString() ?? string.Empty;
 
+    public string HeaderKickerText =>
+        Voucher is null ? string.Empty : $"{Voucher.Type.ToString().ToUpperInvariant()} VOUCHER";
+
     public string DateText => Voucher?.Date.ToString("yyyy-MM-dd", CultureInfo.CurrentCulture) ?? string.Empty;
+
+    public string DateDisplayText =>
+        Voucher?.Date.ToString("dd MMM yyyy", CultureInfo.CurrentCulture) ?? string.Empty;
+
+    public string LifecycleText
+    {
+        get
+        {
+            if (Voucher is null)
+            {
+                return string.Empty;
+            }
+
+            if (Voucher.IsReversal)
+            {
+                return "REVERSAL";
+            }
+
+            return Voucher.IsReversed ? "REVERSED" : "POSTED";
+        }
+    }
 
     public string NarrationText => Voucher?.Narration ?? string.Empty;
 
+    public string NarrationDisplayText =>
+        string.IsNullOrWhiteSpace(Voucher?.Narration) ? "No narration." : Voucher.Narration;
+
     public string ReferenceText => Voucher?.Reference ?? string.Empty;
+
+    public string ReferenceDisplayText =>
+        string.IsNullOrWhiteSpace(Voucher?.Reference) ? "No reference" : Voucher.Reference;
+
+    public string TotalDebitText { get; private set; } = string.Empty;
+
+    public string TotalCreditText { get; private set; } = string.Empty;
+
+    public bool IsBalanced { get; private set; }
+
+    public string BalanceText => string.IsNullOrEmpty(TotalDebitText)
+        ? string.Empty
+        : IsBalanced
+            ? "Balanced"
+            : "Out of balance";
 
     /// <summary>True for a voucher that may be reversed once; a reversal itself can never be reversed.</summary>
     public bool CanReverse => Voucher is { IsReversal: false, IsReversed: false };
@@ -122,9 +209,27 @@ public partial class VoucherDetailViewModel : ObservableObject
 
     public bool CanDuplicate => Voucher is not null;
 
-    /// <summary>Loads one voucher with its lines, reversal links and flow-run siblings.</summary>
-    public async Task LoadAsync(Guid voucherId)
+    public bool CanGoPrevious => _navigationIndex > 0;
+
+    public bool CanGoNext => _navigationIndex >= 0 && _navigationIndex < _navigationIds.Count - 1;
+
+    public string NavigationPositionText => _navigationIndex >= 0 && _navigationIds.Count > 0
+        ? $"{_navigationIndex + 1} / {_navigationIds.Count}"
+        : string.Empty;
+
+    public string NavigationContextText => _navigationIds.Count > 0 ? _navigationContextLabel : string.Empty;
+
+    public VoucherLineRow? SelectedLine =>
+        _selectedLineIndex >= 0 && _selectedLineIndex < Lines.Count ? Lines[_selectedLineIndex] : null;
+
+    /// <summary>Loads one voucher with an all-book navigation context.</summary>
+    public Task LoadAsync(Guid voucherId) =>
+        LoadAsync(new VoucherNavigationRequest(voucherId));
+
+    /// <summary>Loads one voucher and the optional source list used for previous/next navigation.</summary>
+    public async Task LoadAsync(VoucherNavigationRequest request)
     {
+        StatusText = string.Empty;
         var session = _shell.Session;
         if (session is null)
         {
@@ -132,6 +237,27 @@ public partial class VoucherDetailViewModel : ObservableObject
             ErrorText = "Open a book before viewing a voucher.";
             ClearVoucher();
             return;
+        }
+
+        var ids = request.VoucherIds;
+        var label = request.ContextLabel ?? "All vouchers";
+        if (ids is null || ids.Count == 0 || !ids.Contains(request.VoucherId))
+        {
+            ids = await new VoucherRepository(session).GetOrderedIdsAsync();
+            label = "All vouchers";
+        }
+
+        _navigationIds = ids;
+        _navigationContextLabel = label;
+        _navigationIndex = IndexOf(request.VoucherId);
+        await LoadVoucherCoreAsync(request.VoucherId, session, clearStatus: false);
+    }
+
+    private async Task LoadVoucherCoreAsync(Guid voucherId, BookSession session, bool clearStatus)
+    {
+        if (clearStatus)
+        {
+            StatusText = string.Empty;
         }
 
         var voucher = await new VoucherRepository(session).GetAsync(voucherId);
@@ -152,18 +278,46 @@ public partial class VoucherDetailViewModel : ObservableObject
             .ToDictionary(a => a.Id);
 
         Lines.Clear();
+        _selectedLineIndex = -1;
+        long debitMinor = 0;
+        long creditMinor = 0;
         foreach (var line in voucher.Lines)
         {
-            var label = accounts.TryGetValue(line.AccountId, out var account)
-                ? $"{account.Code} {account.Name}"
-                : "(unknown account)";
+            var code = string.Empty;
+            var name = "(unknown account)";
+            if (accounts.TryGetValue(line.AccountId, out var account))
+            {
+                code = account.Code;
+                name = account.Name;
+            }
+
+            if (line.AmountMinor < 0)
+            {
+                debitMinor = checked(debitMinor - line.AmountMinor);
+            }
+            else if (line.AmountMinor > 0)
+            {
+                creditMinor = checked(creditMinor + line.AmountMinor);
+            }
+
             Lines.Add(new VoucherLineRow(
                 line.Id,
-                label,
+                code,
+                name,
                 line.AmountMinor < 0 ? FormatMinor(-line.AmountMinor, session.Settings) : string.Empty,
                 line.AmountMinor > 0 ? FormatMinor(line.AmountMinor, session.Settings) : string.Empty,
                 line.Memo ?? string.Empty));
         }
+
+        if (Lines.Count > 0)
+        {
+            _selectedLineIndex = 0;
+            Lines[0].IsSelected = true;
+        }
+
+        TotalDebitText = FormatMinor(debitMinor, session.Settings);
+        TotalCreditText = FormatMinor(creditMinor, session.Settings);
+        IsBalanced = debitMinor == creditMinor;
 
         var repository = new VoucherRepository(session);
         ReversalVoucher = await repository.GetReversalOfAsync(voucher.Id);
@@ -189,24 +343,105 @@ public partial class VoucherDetailViewModel : ObservableObject
             }
         }
 
-        OnPropertyChanged(nameof(Voucher));
-        OnPropertyChanged(nameof(Number));
-        OnPropertyChanged(nameof(TypeText));
-        OnPropertyChanged(nameof(DateText));
-        OnPropertyChanged(nameof(NarrationText));
-        OnPropertyChanged(nameof(ReferenceText));
-        OnPropertyChanged(nameof(CanReverse));
-        OnPropertyChanged(nameof(ReversalStatusText));
-        OnPropertyChanged(nameof(ShowReversalLink));
-        OnPropertyChanged(nameof(ReversalLinkText));
-        OnPropertyChanged(nameof(ShowOriginalLink));
-        OnPropertyChanged(nameof(OriginalLinkText));
-        OnPropertyChanged(nameof(ReversalVoucherId));
-        OnPropertyChanged(nameof(OriginalVoucherId));
-        OnPropertyChanged(nameof(ShowSiblings));
-        OnPropertyChanged(nameof(CanDuplicate));
+        NotifyAll();
         ReverseCommand.NotifyCanExecuteChanged();
         DuplicateAsJournalCommand.NotifyCanExecuteChanged();
+        PreviousCommand.NotifyCanExecuteChanged();
+        NextCommand.NotifyCanExecuteChanged();
+    }
+
+    /// <summary>Moves the selected ledger row by one position.</summary>
+    public bool MoveLineSelection(int delta)
+    {
+        if (Lines.Count == 0)
+        {
+            return false;
+        }
+
+        var current = _selectedLineIndex < 0 ? 0 : _selectedLineIndex;
+        var next = Math.Clamp(current + delta, 0, Lines.Count - 1);
+        SetSelectedLine(next);
+        return true;
+    }
+
+    public bool SelectFirstLine()
+    {
+        if (Lines.Count == 0)
+        {
+            return false;
+        }
+
+        SetSelectedLine(0);
+        return true;
+    }
+
+    public bool SelectLastLine()
+    {
+        if (Lines.Count == 0)
+        {
+            return false;
+        }
+
+        SetSelectedLine(Lines.Count - 1);
+        return true;
+    }
+
+    public bool SelectLine(VoucherLineRow row)
+    {
+        var index = Lines.IndexOf(row);
+        if (index < 0)
+        {
+            return false;
+        }
+
+        SetSelectedLine(index);
+        return true;
+    }
+
+    /// <summary>Opens a reversal, original or sibling voucher while keeping the current list where possible.</summary>
+    public async Task OpenLinkedAsync(Guid voucherId)
+    {
+        var session = _shell.Session;
+        if (session is null)
+        {
+            return;
+        }
+
+        StatusText = string.Empty;
+        if (_navigationIds.Contains(voucherId))
+        {
+            _navigationIndex = IndexOf(voucherId);
+            await LoadVoucherCoreAsync(voucherId, session, clearStatus: false);
+            return;
+        }
+
+        await LoadAsync(new VoucherNavigationRequest(voucherId));
+    }
+
+    [RelayCommand(CanExecute = nameof(CanGoPrevious))]
+    private async Task PreviousAsync()
+    {
+        if (!CanGoPrevious || _shell.Session is not BookSession session)
+        {
+            return;
+        }
+
+        var target = _navigationIds[_navigationIndex - 1];
+        _navigationIndex--;
+        await LoadVoucherCoreAsync(target, session, clearStatus: true);
+    }
+
+    [RelayCommand(CanExecute = nameof(CanGoNext))]
+    private async Task NextAsync()
+    {
+        if (!CanGoNext || _shell.Session is not BookSession session)
+        {
+            return;
+        }
+
+        var target = _navigationIds[_navigationIndex + 1];
+        _navigationIndex++;
+        await LoadVoucherCoreAsync(target, session, clearStatus: true);
     }
 
     [RelayCommand(CanExecute = nameof(CanReverse))]
@@ -230,8 +465,9 @@ public partial class VoucherDetailViewModel : ObservableObject
         }
 
         var session = _shell.Session!;
+        var originalId = Voucher.Id;
         var result = await new PostingService(session).ReverseAsync(
-            Voucher.Id,
+            originalId,
             request.Date,
             string.IsNullOrWhiteSpace(request.Narration) ? null : request.Narration.Trim());
         if (!result.Success)
@@ -240,8 +476,9 @@ public partial class VoucherDetailViewModel : ObservableObject
             return;
         }
 
-        StatusText = $"Voucher {Voucher.Number} was reversed by {result.Voucher!.Number}.";
-        await LoadAsync(Voucher.Id);
+        var message = $"Voucher {Voucher.Number} was reversed by {result.Voucher!.Number}.";
+        await LoadVoucherCoreAsync(originalId, session, clearStatus: true);
+        StatusText = message;
     }
 
     [RelayCommand(CanExecute = nameof(CanDuplicate))]
@@ -256,6 +493,23 @@ public partial class VoucherDetailViewModel : ObservableObject
         DuplicateRequested?.Invoke(Voucher.Id);
     }
 
+    private void SetSelectedLine(int index)
+    {
+        if (index < 0 || index >= Lines.Count)
+        {
+            return;
+        }
+
+        if (_selectedLineIndex >= 0 && _selectedLineIndex < Lines.Count)
+        {
+            Lines[_selectedLineIndex].IsSelected = false;
+        }
+
+        _selectedLineIndex = index;
+        Lines[index].IsSelected = true;
+        OnPropertyChanged(nameof(SelectedLine));
+    }
+
     private void ClearVoucher()
     {
         Voucher = null;
@@ -263,22 +517,65 @@ public partial class VoucherDetailViewModel : ObservableObject
         OriginalVoucher = null;
         Lines.Clear();
         SiblingVouchers.Clear();
+        _selectedLineIndex = -1;
+        TotalDebitText = string.Empty;
+        TotalCreditText = string.Empty;
+        IsBalanced = false;
+        _navigationIds = [];
+        _navigationIndex = -1;
+        _navigationContextLabel = "All vouchers";
+        NotifyAll();
+        ReverseCommand.NotifyCanExecuteChanged();
+        DuplicateAsJournalCommand.NotifyCanExecuteChanged();
+        PreviousCommand.NotifyCanExecuteChanged();
+        NextCommand.NotifyCanExecuteChanged();
+    }
+
+    private void NotifyAll()
+    {
         OnPropertyChanged(nameof(Voucher));
         OnPropertyChanged(nameof(Number));
         OnPropertyChanged(nameof(TypeText));
+        OnPropertyChanged(nameof(HeaderKickerText));
         OnPropertyChanged(nameof(DateText));
+        OnPropertyChanged(nameof(DateDisplayText));
+        OnPropertyChanged(nameof(LifecycleText));
         OnPropertyChanged(nameof(NarrationText));
+        OnPropertyChanged(nameof(NarrationDisplayText));
         OnPropertyChanged(nameof(ReferenceText));
+        OnPropertyChanged(nameof(ReferenceDisplayText));
+        OnPropertyChanged(nameof(TotalDebitText));
+        OnPropertyChanged(nameof(TotalCreditText));
+        OnPropertyChanged(nameof(IsBalanced));
+        OnPropertyChanged(nameof(BalanceText));
         OnPropertyChanged(nameof(CanReverse));
         OnPropertyChanged(nameof(ReversalStatusText));
         OnPropertyChanged(nameof(ShowReversalLink));
         OnPropertyChanged(nameof(ReversalLinkText));
         OnPropertyChanged(nameof(ShowOriginalLink));
         OnPropertyChanged(nameof(OriginalLinkText));
+        OnPropertyChanged(nameof(ReversalVoucherId));
+        OnPropertyChanged(nameof(OriginalVoucherId));
         OnPropertyChanged(nameof(ShowSiblings));
         OnPropertyChanged(nameof(CanDuplicate));
-        ReverseCommand.NotifyCanExecuteChanged();
-        DuplicateAsJournalCommand.NotifyCanExecuteChanged();
+        OnPropertyChanged(nameof(CanGoPrevious));
+        OnPropertyChanged(nameof(CanGoNext));
+        OnPropertyChanged(nameof(NavigationPositionText));
+        OnPropertyChanged(nameof(NavigationContextText));
+        OnPropertyChanged(nameof(SelectedLine));
+    }
+
+    private int IndexOf(Guid voucherId)
+    {
+        for (var i = 0; i < _navigationIds.Count; i++)
+        {
+            if (_navigationIds[i] == voucherId)
+            {
+                return i;
+            }
+        }
+
+        return -1;
     }
 
     private static string FormatMinor(long minor, BookSettings settings) =>

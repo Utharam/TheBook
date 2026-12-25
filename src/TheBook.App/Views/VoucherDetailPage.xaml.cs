@@ -1,15 +1,21 @@
+using CommunityToolkit.Mvvm.Input;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Navigation;
 using TheBook_App.Services;
 using TheBook_App.ViewModels;
+using Windows.System;
 
 namespace TheBook_App.Views;
 
 /// <summary>
-/// Detail of one voucher: metadata, lines, reversal status and links, and the
-/// siblings that belong to the same flow run. Navigation carries the voucher id.
+/// Structured view for one posted voucher: header metadata, page navigation,
+/// keyboard-selectable ledger rows, totals and the narration note. Navigation
+/// carries a voucher id or a <see cref="VoucherNavigationRequest"/> with its
+/// source list for previous/next navigation.
 /// </summary>
 public sealed partial class VoucherDetailPage : Page
 {
@@ -30,13 +36,14 @@ public sealed partial class VoucherDetailPage : Page
     {
         base.OnNavigatedTo(args);
 
-        var voucherId = args.Parameter switch
+        VoucherNavigationRequest? request = args.Parameter switch
         {
-            Guid id => id,
-            _ => Guid.Empty,
+            VoucherNavigationRequest navigation => navigation,
+            Guid id => new VoucherNavigationRequest(id),
+            _ => null,
         };
 
-        if (voucherId == Guid.Empty)
+        if (request is null || request.VoucherId == Guid.Empty)
         {
             _viewModel.NotFound = true;
             _viewModel.ErrorText = "No voucher was requested; open one from the daybook or journal.";
@@ -44,7 +51,13 @@ public sealed partial class VoucherDetailPage : Page
             return;
         }
 
-        _ = _viewModel.LoadAsync(voucherId);
+        _ = LoadAndFocusAsync(request);
+    }
+
+    private async Task LoadAndFocusAsync(VoucherNavigationRequest request)
+    {
+        await _viewModel.LoadAsync(request);
+        FocusSelectedLine();
     }
 
     private void OnDuplicateRequested(Guid voucherId) =>
@@ -56,28 +69,127 @@ public sealed partial class VoucherDetailPage : Page
     private Visibility ToInverseVisibility(bool value) =>
         value ? Visibility.Collapsed : Visibility.Visible;
 
-    private void OnOpenReversalLink(object sender, RoutedEventArgs args)
+    private async void OnOpenReversalLink(object sender, RoutedEventArgs args)
     {
         if (_viewModel.ReversalVoucherId is Guid id)
         {
-            Frame.Navigate(typeof(VoucherDetailPage), id);
+            await _viewModel.OpenLinkedAsync(id);
+            FocusSelectedLine();
         }
     }
 
-    private void OnOpenOriginalLink(object sender, RoutedEventArgs args)
+    private async void OnOpenOriginalLink(object sender, RoutedEventArgs args)
     {
         if (_viewModel.OriginalVoucherId is Guid id)
         {
-            Frame.Navigate(typeof(VoucherDetailPage), id);
+            await _viewModel.OpenLinkedAsync(id);
+            FocusSelectedLine();
         }
     }
 
-    private void OnOpenSibling(object sender, RoutedEventArgs args)
+    private async void OnOpenSibling(object sender, RoutedEventArgs args)
     {
         if ((sender as FrameworkElement)?.DataContext is VoucherSummaryRow row)
         {
-            Frame.Navigate(typeof(VoucherDetailPage), row.VoucherId);
+            await _viewModel.OpenLinkedAsync(row.VoucherId);
+            FocusSelectedLine();
         }
+    }
+
+    private void OnLineClick(object sender, RoutedEventArgs args)
+    {
+        if ((sender as FrameworkElement)?.DataContext is VoucherLineRow row)
+        {
+            _viewModel.SelectLine(row);
+        }
+    }
+
+    private async void OnPageKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        switch (e.Key)
+        {
+            case VirtualKey.PageUp:
+                e.Handled = true;
+                if (_viewModel.PreviousCommand.CanExecute(null))
+                {
+                    await _viewModel.PreviousCommand.ExecuteAsync(null);
+                    FocusSelectedLine();
+                }
+                break;
+            case VirtualKey.PageDown:
+                e.Handled = true;
+                if (_viewModel.NextCommand.CanExecute(null))
+                {
+                    await _viewModel.NextCommand.ExecuteAsync(null);
+                    FocusSelectedLine();
+                }
+                break;
+            case VirtualKey.Up:
+                if (_viewModel.MoveLineSelection(-1))
+                {
+                    e.Handled = true;
+                    FocusSelectedLine();
+                }
+                break;
+            case VirtualKey.Down:
+                if (_viewModel.MoveLineSelection(1))
+                {
+                    e.Handled = true;
+                    FocusSelectedLine();
+                }
+                break;
+            case VirtualKey.Home:
+                if (_viewModel.SelectFirstLine())
+                {
+                    e.Handled = true;
+                    FocusSelectedLine();
+                }
+                break;
+            case VirtualKey.End:
+                if (_viewModel.SelectLastLine())
+                {
+                    e.Handled = true;
+                    FocusSelectedLine();
+                }
+                break;
+        }
+    }
+
+    private void FocusSelectedLine()
+    {
+        var selected = _viewModel.SelectedLine;
+        if (selected is null)
+        {
+            return;
+        }
+
+        _ = DispatcherQueue.TryEnqueue(() =>
+        {
+            LinesItems.UpdateLayout();
+            var button = FindLineButton(LinesItems, selected);
+            button?.Focus(FocusState.Keyboard);
+        });
+    }
+
+    private static Button? FindLineButton(DependencyObject root, VoucherLineRow target)
+    {
+        var count = VisualTreeHelper.GetChildrenCount(root);
+        for (var i = 0; i < count; i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            if (child is Button button && ReferenceEquals(button.DataContext, target))
+            {
+                return button;
+            }
+
+            var match = FindLineButton(child, target);
+            if (match is not null)
+            {
+                return match;
+            }
+        }
+
+        return null;
     }
 
     /// <summary>Asks for the reversal date and narration; null closes without action.</summary>

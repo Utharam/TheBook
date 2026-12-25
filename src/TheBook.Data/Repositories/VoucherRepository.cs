@@ -87,6 +87,21 @@ public sealed class VoucherRepository(BookSession session)
             (int)r.sort_order)).ToList();
     }
 
+    /// <summary>All voucher ids in reading order (date, number), used for previous/next navigation.</summary>
+    public async Task<IReadOnlyList<Guid>> GetOrderedIdsAsync(CancellationToken cancellationToken = default)
+    {
+        var ids = await session.Connection.QueryAsync<string>(
+            new CommandDefinition(
+                """
+                SELECT id
+                FROM vouchers
+                ORDER BY date, number, created_at, id;
+                """,
+                cancellationToken: cancellationToken));
+
+        return ids.Select(id => Guid.ParseExact(id, "N")).ToList();
+    }
+
     public async Task InsertAsync(Voucher voucher, SqliteTransaction? tx = null)
     {
         ArgumentNullException.ThrowIfNull(voucher);

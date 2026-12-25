@@ -41,7 +41,7 @@ public sealed partial class LedgerPage : Page
         StatementTable.Columns = Columns;
         StatementTable.RowClicked += OnStatementRowClicked;
         _viewModel.StatementChanged += OnStatementChanged;
-        _viewModel.VoucherRequested += voucherId => Frame.Navigate(typeof(VoucherDetailPage), voucherId);
+        _viewModel.VoucherRequested += request => Frame.Navigate(typeof(VoucherDetailPage), request);
     }
 
     protected override void OnNavigatedTo(NavigationEventArgs args)

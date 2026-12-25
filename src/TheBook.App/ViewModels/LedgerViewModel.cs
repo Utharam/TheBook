@@ -27,8 +27,8 @@ public partial class LedgerViewModel : ReportViewModelBase
     {
     }
 
-    /// <summary>Raised so the page navigates to the voucher detail page.</summary>
-    public event Action<Guid>? VoucherRequested;
+    /// <summary>Raised so the page navigates to the voucher detail page with the statement list context.</summary>
+    public event Action<VoucherNavigationRequest>? VoucherRequested;
 
     /// <summary>Raised after the statement was rebuilt so the page can refresh its tree table.</summary>
     public event Action? StatementChanged;
@@ -369,7 +369,12 @@ public partial class LedgerViewModel : ReportViewModelBase
     {
         if (RowVouchers.TryGetValue(row, out var voucherId))
         {
-            VoucherRequested?.Invoke(voucherId);
+            var ids = _report.Lines.Select(line => line.VoucherId).Distinct().ToList();
+            var accountLabel = SelectedAccountItem?.Label ?? "Ledger";
+            VoucherRequested?.Invoke(new VoucherNavigationRequest(
+                voucherId,
+                ids,
+                $"Ledger · {accountLabel}"));
         }
     }
 

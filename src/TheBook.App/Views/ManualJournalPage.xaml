@@ -7,198 +7,279 @@
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     mc:Ignorable="d">
 
-    <ScrollViewer Background="{ThemeResource TheBook.PaperBrush}" Padding="{StaticResource TheBook.PagePadding}">
-        <Grid>
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
-            </Grid.RowDefinitions>
+    <Page.Resources>
+        <Style x:Key="MetaLabelStyle" TargetType="TextBlock">
+            <Setter Property="FontFamily" Value="{StaticResource TheBook.MonoFontFamily}" />
+            <Setter Property="FontSize" Value="10" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="CharacterSpacing" Value="60" />
+            <Setter Property="Foreground" Value="{ThemeResource TheBook.InkSecondaryBrush}" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+    </Page.Resources>
 
-            <StackPanel Orientation="Horizontal" Spacing="8">
-                <TextBlock
-                    Text="New entry"
-                    Style="{StaticResource TheBook.PageTitleTextBlockStyle}" />
-                <TextBlock
-                    Text="{Binding SelectedTypeLabel}"
-                    Style="{StaticResource TheBook.HintTextBlockStyle}"
-                    VerticalAlignment="Center" />
-            </StackPanel>
+    <Page.KeyboardAccelerators>
+        <KeyboardAccelerator Key="Enter" Modifiers="Control" Invoked="OnPostAccelerator" />
+    </Page.KeyboardAccelerators>
 
-        <StackPanel Grid.Row="1" Spacing="8" Margin="0,12,0,0">
-            <StackPanel Orientation="Horizontal" Spacing="16">
-                <ComboBox
-                    Header="Entry type"
-                    ItemsSource="{Binding AvailableTypes}"
-                    SelectedItem="{Binding SelectedType, Mode=TwoWay}"
-                    MinWidth="180" />
-                <DatePicker
-                    Header="Date"
-                    Date="{Binding Date, Mode=TwoWay}"
-                    MinWidth="180" />
-                <TextBox
-                    Header="Reference"
-                    Text="{Binding Reference, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                    PlaceholderText="Optional"
-                    MinWidth="200" />
-            </StackPanel>
-            <TextBox
-                Header="Narration"
-                Text="{Binding Narration, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                PlaceholderText="What is this entry for?"
-                MaxWidth="640"
-                HorizontalAlignment="Left" />
-        </StackPanel>
+    <Grid Background="{ThemeResource TheBook.PaperBrush}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
 
-        <StackPanel Grid.Row="2" Margin="0,8,0,0">
-            <TextBlock
-                Text="{Binding StatusText}"
-                TextWrapping="Wrap"
-                Style="{StaticResource TheBook.HintTextBlockStyle}" />
-            <TextBlock
-                Text="{Binding ErrorText}"
-                TextWrapping="Wrap"
-                Foreground="{ThemeResource TheBook.DangerBrush}" />
-        </StackPanel>
-
-        <Grid Grid.Row="3" Margin="0,12,0,4">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="240" />
-                <ColumnDefinition Width="120" />
-                <ColumnDefinition Width="160" />
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="40" />
-            </Grid.ColumnDefinitions>
-            <TextBlock Text="Account" FontWeight="SemiBold" />
-            <TextBlock Text="Side" Grid.Column="1" FontWeight="SemiBold" />
-            <TextBlock Text="Amount" Grid.Column="2" FontWeight="SemiBold" HorizontalAlignment="Right" Margin="0,0,12,0" />
-            <TextBlock Text="Memo" Grid.Column="3" FontWeight="SemiBold" />
-        </Grid>
-
-        <ListView
-            x:Name="LinesList"
-            Grid.Row="4"
-            ItemsSource="{Binding Lines}"
-            SelectionMode="None">
-            <ListView.ItemTemplate>
-                <DataTemplate>
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="240" />
-                            <ColumnDefinition Width="120" />
-                            <ColumnDefinition Width="160" />
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="40" />
-                        </Grid.ColumnDefinitions>
-                        <Button
-                            Click="OnPickAccount"
-                            HorizontalAlignment="Stretch"
-                            HorizontalContentAlignment="Left"
-                            ToolTipService.ToolTip="Search account...">
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="Auto" />
-                                    <ColumnDefinition Width="*" />
-                                </Grid.ColumnDefinitions>
-                                <FontIcon Glyph="&#xE721;" FontSize="14" VerticalAlignment="Center" Margin="0,0,6,0" />
+        <ScrollViewer
+            Grid.Row="0"
+            Padding="{StaticResource TheBook.PagePadding}"
+            HorizontalContentAlignment="Stretch"
+            HorizontalScrollBarVisibility="Disabled"
+            VerticalScrollBarVisibility="Auto">
+            <StackPanel
+                Spacing="16"
+                MaxWidth="1180"
+                HorizontalAlignment="Stretch">
+                <!-- Draft header -->
+                <Grid>
+                    <StackPanel Spacing="8">
+                        <TextBlock
+                            Text="DRAFT VOUCHER"
+                            Style="{StaticResource TheBook.KickerTextBlockStyle}" />
+                        <StackPanel Orientation="Horizontal" Spacing="12">
+                            <TextBlock
+                                Text="{Binding HeaderTitle}"
+                                FontFamily="{StaticResource TheBook.DisplayFontFamily}"
+                                FontSize="26"
+                                FontWeight="Bold"
+                                Foreground="{ThemeResource TheBook.InkBrush}"
+                                VerticalAlignment="Center" />
+                            <Border
+                                Background="{ThemeResource TheBook.AccentSoftBrush}"
+                                CornerRadius="999"
+                                Padding="10,4"
+                                VerticalAlignment="Center">
                                 <TextBlock
-                                    Grid.Column="1"
-                                    Text="{Binding AccountLabel}"
-                                    TextTrimming="CharacterEllipsis"
-                                    VerticalAlignment="Center" />
-                            </Grid>
-                        </Button>
-                        <ComboBox
-                            Grid.Column="1"
-                            SelectedIndex="{Binding SideIndex, Mode=TwoWay}"
-                            Margin="8,0,0,0">
-                            <ComboBoxItem Content="Debit" />
-                            <ComboBoxItem Content="Credit" />
-                        </ComboBox>
-                        <TextBox
-                            Text="{Binding AmountInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                            Grid.Column="2"
-                            Margin="8,0,0,0"
-                            PlaceholderText="0.00"
-                            HorizontalTextAlignment="Right" />
-                        <TextBox
-                            Text="{Binding Memo, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                            Grid.Column="3"
-                            Margin="8,0,0,0"
-                            PlaceholderText="Optional" />
-                        <Button
-                            Content="&#xE711;"
-                            FontFamily="{ThemeResource SymbolThemeFontFamily}"
-                            Grid.Column="4"
-                            Margin="8,0,0,0"
-                            Click="OnRemoveLine"
-                            ToolTipService.ToolTip="Remove line"
-                            AutomationProperties.Name="Remove line" />
-                    </Grid>
-                </DataTemplate>
-            </ListView.ItemTemplate>
-        </ListView>
+                                    Text="EDIT"
+                                    FontFamily="{StaticResource TheBook.MonoFontFamily}"
+                                    FontSize="11"
+                                    FontWeight="SemiBold"
+                                    CharacterSpacing="60"
+                                    Foreground="{ThemeResource TheBook.AccentInkBrush}" />
+                            </Border>
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Spacing="16">
+                            <ComboBox
+                                Header="Entry type"
+                                ItemsSource="{Binding AvailableTypes}"
+                                SelectedItem="{Binding SelectedType, Mode=TwoWay}"
+                                MinWidth="180" />
+                            <DatePicker
+                                Header="Date"
+                                Date="{Binding Date, Mode=TwoWay}"
+                                MinWidth="180" />
+                            <TextBox
+                                Header="Reference"
+                                Text="{Binding Reference, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                PlaceholderText="Optional"
+                                MinWidth="220" />
+                        </StackPanel>
+                    </StackPanel>
+                </Grid>
 
-        <StackPanel Grid.Row="5" Margin="0,8,0,0">
-            <Button Content="Add line" Command="{Binding AddLineCommand}" />
-            <ListView
-                ItemsSource="{Binding Preview}"
-                SelectionMode="None"
-                Margin="0,8,0,0"
-                IsEnabled="False">
-                <ListView.Header>
+                <!-- Validation / status -->
+                <StackPanel Spacing="4">
                     <TextBlock
-                        Text="Preview"
-                        Style="{StaticResource TheBook.SectionTitleTextBlockStyle}" />
-                </ListView.Header>
-                <ListView.ItemTemplate>
-                    <DataTemplate>
-                        <Grid>
+                        Text="{Binding StatusText}"
+                        TextWrapping="Wrap"
+                        Style="{StaticResource TheBook.HintTextBlockStyle}" />
+                    <TextBlock
+                        Text="{Binding ErrorText}"
+                        TextWrapping="Wrap"
+                        Foreground="{ThemeResource TheBook.DangerBrush}" />
+                </StackPanel>
+
+                <!-- Editable ledger sheet -->
+                <Border
+                    Background="{ThemeResource TheBook.SurfaceBrush}"
+                    BorderBrush="{ThemeResource TheBook.LineBrush}"
+                    BorderThickness="1"
+                    CornerRadius="12">
+                    <StackPanel>
+                        <Grid Padding="16,12">
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="240" />
-                                <ColumnDefinition Width="60" />
+                                <ColumnDefinition Width="2*" />
+                                <ColumnDefinition Width="116" />
                                 <ColumnDefinition Width="160" />
+                                <ColumnDefinition Width="1.5*" />
+                                <ColumnDefinition Width="44" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="ACCOUNT" Style="{StaticResource MetaLabelStyle}" />
+                            <TextBlock Grid.Column="1" Text="SIDE" Margin="8,0,0,0" Style="{StaticResource MetaLabelStyle}" />
+                            <TextBlock Grid.Column="2" Text="AMOUNT" Margin="8,0,0,0" Style="{StaticResource MetaLabelStyle}" HorizontalAlignment="Right" />
+                            <TextBlock Grid.Column="3" Text="MEMO" Margin="8,0,0,0" Style="{StaticResource MetaLabelStyle}" />
+                        </Grid>
+                        <Border Height="1" Background="{ThemeResource TheBook.LineBrush}" />
+
+                        <ListView
+                            x:Name="LinesList"
+                            ItemsSource="{Binding Lines}"
+                            SelectionMode="None"
+                            PreviewKeyDown="OnLinesPreviewKeyDown"
+                            ScrollViewer.VerticalScrollBarVisibility="Disabled">
+                            <ListView.ItemTemplate>
+                                <DataTemplate>
+                                    <Grid Margin="16,4">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="2*" />
+                                            <ColumnDefinition Width="116" />
+                                            <ColumnDefinition Width="160" />
+                                            <ColumnDefinition Width="1.5*" />
+                                            <ColumnDefinition Width="44" />
+                                        </Grid.ColumnDefinitions>
+                                        <Button
+                                            Grid.Column="0"
+                                            Tag="Account"
+                                            Click="OnPickAccount"
+                                            HorizontalAlignment="Stretch"
+                                            HorizontalContentAlignment="Left"
+                                            Padding="8,6"
+                                            ToolTipService.ToolTip="Search account...">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+                                                <FontIcon
+                                                    Glyph="&#xE721;"
+                                                    FontSize="14"
+                                                    VerticalAlignment="Center"
+                                                    Margin="0,0,6,0" />
+                                                <TextBlock
+                                                    Grid.Column="1"
+                                                    Text="{Binding AccountLabel}"
+                                                    TextTrimming="CharacterEllipsis"
+                                                    VerticalAlignment="Center" />
+                                            </Grid>
+                                        </Button>
+                                        <ComboBox
+                                            Grid.Column="1"
+                                            Tag="Side"
+                                            SelectedIndex="{Binding SideIndex, Mode=TwoWay}"
+                                            Margin="8,0,0,0">
+                                            <ComboBoxItem Content="Debit" />
+                                            <ComboBoxItem Content="Credit" />
+                                        </ComboBox>
+                                        <TextBox
+                                            Grid.Column="2"
+                                            Tag="Amount"
+                                            Text="{Binding AmountInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                            Margin="8,0,0,0"
+                                            PlaceholderText="0.00"
+                                            HorizontalTextAlignment="Right" />
+                                        <TextBox
+                                            Grid.Column="3"
+                                            Tag="Memo"
+                                            Text="{Binding Memo, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                            Margin="8,0,0,0"
+                                            PlaceholderText="Optional" />
+                                        <Button
+                                            Grid.Column="4"
+                                            Tag="Remove"
+                                            Content="&#xE711;"
+                                            FontFamily="{ThemeResource SymbolThemeFontFamily}"
+                                            Margin="8,0,0,0"
+                                            Click="OnRemoveLine"
+                                            ToolTipService.ToolTip="Remove line"
+                                            AutomationProperties.Name="Remove line" />
+                                    </Grid>
+                                </DataTemplate>
+                            </ListView.ItemTemplate>
+                        </ListView>
+
+                        <Border Height="1" Background="{ThemeResource TheBook.LineBrush}" />
+                        <Grid Padding="16,12" ColumnSpacing="12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
-                            <TextBlock Text="{Binding AccountLabel}" />
-                            <TextBlock Text="{Binding SideText}" Grid.Column="1" FontWeight="SemiBold" />
-                            <TextBlock
-                                Text="{Binding AmountText}"
-                                Grid.Column="2"
-                                HorizontalAlignment="Right"
-                                Margin="0,0,12,0" />
-                            <TextBlock
-                                Text="{Binding Memo}"
-                                Grid.Column="3"
-                                Style="{StaticResource TheBook.HintTextBlockStyle}" />
+                            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                <TextBlock Text="BALANCE" Style="{StaticResource MetaLabelStyle}" />
+                                <TextBlock
+                                    Text="{Binding DifferenceText}"
+                                    FontFamily="{StaticResource TheBook.MonoFontFamily}"
+                                    FontSize="12"
+                                    FontWeight="SemiBold"
+                                    VerticalAlignment="Center" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="24" HorizontalAlignment="Right">
+                                <StackPanel>
+                                    <TextBlock Text="TOTAL DEBIT" Style="{StaticResource MetaLabelStyle}" HorizontalAlignment="Right" />
+                                    <TextBlock
+                                        Text="{Binding DrTotalText}"
+                                        FontFamily="{StaticResource TheBook.MonoFontFamily}"
+                                        FontSize="13"
+                                        HorizontalAlignment="Right" />
+                                </StackPanel>
+                                <StackPanel>
+                                    <TextBlock Text="TOTAL CREDIT" Style="{StaticResource MetaLabelStyle}" HorizontalAlignment="Right" />
+                                    <TextBlock
+                                        Text="{Binding CrTotalText}"
+                                        FontFamily="{StaticResource TheBook.MonoFontFamily}"
+                                        FontSize="13"
+                                        HorizontalAlignment="Right" />
+                                </StackPanel>
+                            </StackPanel>
                         </Grid>
-                    </DataTemplate>
-                </ListView.ItemTemplate>
-            </ListView>
-        </StackPanel>
+                    </StackPanel>
+                </Border>
 
-        <StackPanel
-            Grid.Row="6"
-            Orientation="Horizontal"
-            Spacing="16"
-            Margin="0,12,0,0">
-            <StackPanel Orientation="Horizontal" Spacing="8">
-                <TextBlock Text="Total Dr" VerticalAlignment="Center" FontWeight="SemiBold" />
-                <TextBlock Text="{Binding DrTotalText}" VerticalAlignment="Center" />
-                <TextBlock Text="Total Cr" VerticalAlignment="Center" FontWeight="SemiBold" Margin="16,0,0,0" />
-                <TextBlock Text="{Binding CrTotalText}" VerticalAlignment="Center" />
-                <TextBlock Text="Difference" VerticalAlignment="Center" FontWeight="SemiBold" Margin="16,0,0,0" />
-                <TextBlock Text="{Binding DifferenceText}" VerticalAlignment="Center" />
+                <!-- Narration at the bottom -->
+                <Border
+                    Background="{ThemeResource TheBook.SurfaceBrush}"
+                    BorderBrush="{ThemeResource TheBook.LineBrush}"
+                    BorderThickness="1"
+                    CornerRadius="12"
+                    Padding="16">
+                    <StackPanel Spacing="6">
+                        <TextBlock Text="NARRATION" Style="{StaticResource MetaLabelStyle}" />
+                        <TextBox
+                            Text="{Binding Narration, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                            PlaceholderText="What is this entry for?"
+                            AcceptsReturn="True"
+                            TextWrapping="Wrap"
+                            MinHeight="70"
+                            BorderThickness="0"
+                            Background="Transparent" />
+                    </StackPanel>
+                </Border>
             </StackPanel>
-            <Button
-                Content="Post"
-                Style="{StaticResource TheBook.AccentButtonStyle}"
-                Command="{Binding PostCommand}" />
-        </StackPanel>
-        </Grid>
-    </ScrollViewer>
+        </ScrollViewer>
+
+        <!-- Sticky footer -->
+        <Border
+            Grid.Row="1"
+            Background="{ThemeResource TheBook.SurfaceBrush}"
+            BorderBrush="{ThemeResource TheBook.LineBrush}"
+            BorderThickness="0,1,0,0"
+            Padding="24,12">
+            <Grid MaxWidth="1180" HorizontalAlignment="Stretch" ColumnSpacing="16">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock
+                    Text="Tab / ↑ ↓  Move    Enter  Pick / Next    Ctrl+Enter  Post"
+                    Style="{StaticResource TheBook.HintTextBlockStyle}"
+                    VerticalAlignment="Center"
+                    TextTrimming="CharacterEllipsis" />
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                    <Button Content="Add line" Click="OnAddLineClick" />
+                    <Button Content="Cancel" Click="OnCancelClick" />
+                    <Button
+                        Content="Post"
+                        Style="{StaticResource TheBook.AccentButtonStyle}"
+                        Command="{Binding PostCommand}" />
+                </StackPanel>
+            </Grid>
+        </Border>
+    </Grid>
 </Page>
