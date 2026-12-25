@@ -9,20 +9,25 @@
     Title="Choose account"
     PrimaryButtonText="Select"
     CloseButtonText="Cancel"
-    DefaultButton="Primary"
-    MaxWidth="480">
+    DefaultButton="Primary">
+
+    <ContentDialog.Resources>
+        <x:Double x:Key="ContentDialogMaxWidth">480</x:Double>
+    </ContentDialog.Resources>
 
     <StackPanel MinWidth="420" Spacing="8">
         <TextBox
             x:Name="SearchBox"
             Header="Search"
             PlaceholderText="Search account..."
+            AutomationProperties.Name="Search accounts"
             TextChanged="OnSearchTextChanged"
-            KeyDown="OnSearchBoxKeyDown" />
+            PreviewKeyDown="OnSearchBoxPreviewKeyDown" />
         <ListView
             x:Name="AccountList"
             Height="320"
             SelectionMode="Single"
+            AutomationProperties.Name="Posting accounts"
             DoubleTapped="OnListDoubleTapped"
             KeyDown="OnAccountListKeyDown">
             <ListView.ItemTemplate>

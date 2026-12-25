@@ -29,6 +29,10 @@ public sealed record AppCommand(
     string? Shortcut,
     IReadOnlyList<string> Keywords,
     bool RequiresBook,
-    string Target);
+    string Target)
+{
+    /// <summary>Readable name for list rows and screen readers instead of the record dump.</summary>
+    public override string ToString() => Label;
+}
 
 public sealed record GlobalShortcut(string Keys, string Label);

@@ -21,4 +21,59 @@
     <SolidColorBrush x:Key="TheBook.AccentForegroundBrush" Color="#062E1F" />
     <SolidColorBrush x:Key="TheBook.AccentSoftBrush" Color="#10261F" />
 
+    <!-- Utharam emerald overrides for WinUI's system accent surfaces so
+         navigation, hyperlinks, focus borders, list selection and accent
+         buttons never fall back to the Windows default blue. -->
+    <Color x:Key="SystemAccentColor">#10B981</Color>
+    <Color x:Key="SystemAccentColorLight1">#34D399</Color>
+    <Color x:Key="SystemAccentColorLight2">#10B981</Color>
+    <Color x:Key="SystemAccentColorLight3">#6EE7B7</Color>
+    <Color x:Key="SystemAccentColorDark1">#059669</Color>
+    <Color x:Key="SystemAccentColorDark2">#047857</Color>
+    <Color x:Key="SystemAccentColorDark3">#065F46</Color>
+
+    <SolidColorBrush x:Key="AccentFillColorDefaultBrush" Color="#10B981" />
+    <SolidColorBrush x:Key="AccentFillColorSecondaryBrush" Color="#34D399" />
+    <SolidColorBrush x:Key="AccentFillColorTertiaryBrush" Color="#059669" />
+    <SolidColorBrush x:Key="AccentFillColorDisabledBrush" Color="#064E3B" />
+    <SolidColorBrush x:Key="AccentTextFillColorPrimaryBrush" Color="#34D399" />
+    <SolidColorBrush x:Key="AccentTextFillColorSecondaryBrush" Color="#6EE7B7" />
+    <SolidColorBrush x:Key="AccentTextFillColorTertiaryBrush" Color="#A7F3D0" />
+    <SolidColorBrush x:Key="AccentTextFillColorDisabledBrush" Color="#065F46" />
+    <SolidColorBrush x:Key="TextOnAccentFillColorPrimaryBrush" Color="#062E1F" />
+    <SolidColorBrush x:Key="TextOnAccentFillColorSecondaryBrush" Color="#062E1F" />
+    <SolidColorBrush x:Key="TextOnAccentFillColorDisabledBrush" Color="#064E3B" />
+
+    <SolidColorBrush x:Key="AccentButtonBackground" Color="#10B981" />
+    <SolidColorBrush x:Key="AccentButtonBackgroundPointerOver" Color="#34D399" />
+    <SolidColorBrush x:Key="AccentButtonBackgroundPressed" Color="#059669" />
+    <SolidColorBrush x:Key="AccentButtonBackgroundDisabled" Color="#064E3B" />
+    <SolidColorBrush x:Key="AccentButtonForeground" Color="#062E1F" />
+    <SolidColorBrush x:Key="AccentButtonForegroundPointerOver" Color="#062E1F" />
+    <SolidColorBrush x:Key="AccentButtonForegroundPressed" Color="#062E1F" />
+    <SolidColorBrush x:Key="AccentButtonForegroundDisabled" Color="#064E3B" />
+
+    <SolidColorBrush x:Key="HyperlinkButtonForeground" Color="#34D399" />
+    <SolidColorBrush x:Key="HyperlinkButtonForegroundPointerOver" Color="#6EE7B7" />
+    <SolidColorBrush x:Key="HyperlinkButtonForegroundPressed" Color="#A7F3D0" />
+    <SolidColorBrush x:Key="HyperlinkButtonForegroundDisabled" Color="#065F46" />
+
+    <SolidColorBrush x:Key="NavigationViewSelectionIndicatorForeground" Color="#10B981" />
+    <SolidColorBrush x:Key="NavigationViewItemBackgroundSelected" Color="#10261F" />
+    <SolidColorBrush x:Key="NavigationViewItemBackgroundSelectedPointerOver" Color="#143326" />
+    <SolidColorBrush x:Key="NavigationViewItemBackgroundSelectedPressed" Color="#184032" />
+    <SolidColorBrush x:Key="NavigationViewItemForegroundSelected" Color="#34D399" />
+    <SolidColorBrush x:Key="NavigationViewItemForegroundSelectedPointerOver" Color="#6EE7B7" />
+    <SolidColorBrush x:Key="NavigationViewItemForegroundSelectedPressed" Color="#A7F3D0" />
+
+    <SolidColorBrush x:Key="ListViewItemSelectionIndicatorBrush" Color="#10B981" />
+    <SolidColorBrush x:Key="ListViewItemSelectionIndicatorPointerOverBrush" Color="#10B981" />
+    <SolidColorBrush x:Key="ListViewItemSelectionIndicatorPressedBrush" Color="#10B981" />
+    <SolidColorBrush x:Key="ListViewItemBackgroundSelected" Color="#10261F" />
+    <SolidColorBrush x:Key="ListViewItemBackgroundSelectedPointerOver" Color="#143326" />
+    <SolidColorBrush x:Key="ListViewItemBackgroundSelectedPressed" Color="#184032" />
+
+    <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="#10B981" />
+    <SolidColorBrush x:Key="TextControlElevationBorderFocusedBrush" Color="#10B981" />
+
 </ResourceDictionary>

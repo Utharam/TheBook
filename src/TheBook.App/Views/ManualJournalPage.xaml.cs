@@ -21,11 +21,13 @@ namespace TheBook_App.Views;
 /// <see cref="ManualEntryRequest"/> carries a type and optional duplicate id;
 /// a bare <see cref="Guid"/> duplicates that voucher as a Journal.
 /// </summary>
-public sealed partial class ManualJournalPage : Page
+public sealed partial class ManualJournalPage : Page, INavigationGuard
 {
     private readonly ManualJournalViewModel _viewModel;
     private readonly ShellViewModel _shell;
     private AccountPickerDialog? _accountPicker;
+    private bool _leavePromptOpen;
+    private bool _leaveApproved;
 
     public ManualJournalPage()
     {
@@ -34,11 +36,29 @@ public sealed partial class ManualJournalPage : Page
         _viewModel = new ManualJournalViewModel(_shell);
         DataContext = _viewModel;
         _viewModel.Posted += OnPosted;
+        Loaded += (_, _) => UpdateSheetWidth();
+        SizeChanged += (_, _) => UpdateSheetWidth();
+    }
+
+    /// <summary>
+    /// A ScrollViewer measures its content freely, so cap the voucher sheet
+    /// explicitly and centre it; this keeps the header, sheet, and footer aligned
+    /// at every window width (including maximized).
+    /// </summary>
+    private void UpdateSheetWidth()
+    {
+        if (DraftSheet is null || ActualWidth <= 0)
+        {
+            return;
+        }
+
+        DraftSheet.Width = Math.Min(1180, Math.Max(320, ActualWidth - 48));
     }
 
     protected override void OnNavigatedTo(NavigationEventArgs args)
     {
         base.OnNavigatedTo(args);
+        _leaveApproved = false;
 
         var request = args.Parameter switch
         {
@@ -48,6 +68,46 @@ public sealed partial class ManualJournalPage : Page
             _ => new ManualEntryRequest(),
         };
         _ = OpenAndFocusAsync(request);
+    }
+
+    /// <summary>Prompts before discarding an edited draft; a clean form leaves immediately.</summary>
+    public async Task<bool> ConfirmLeaveAsync()
+    {
+        if (!_viewModel.IsDirty || _leaveApproved)
+        {
+            return true;
+        }
+
+        if (_leavePromptOpen)
+        {
+            return false;
+        }
+
+        _leavePromptOpen = true;
+        try
+        {
+            var dialog = new ContentDialog
+            {
+                XamlRoot = XamlRoot,
+                Title = "Discard draft?",
+                Content = "This entry has not been posted. Leaving now will discard it.",
+                PrimaryButtonText = "Discard",
+                CloseButtonText = "Keep editing",
+                DefaultButton = ContentDialogButton.Close,
+            };
+
+            if (await dialog.ShowAsync() != ContentDialogResult.Primary)
+            {
+                return false;
+            }
+
+            _leaveApproved = true;
+            return true;
+        }
+        finally
+        {
+            _leavePromptOpen = false;
+        }
     }
 
     private async Task OpenAndFocusAsync(ManualEntryRequest request)
@@ -119,8 +179,13 @@ public sealed partial class ManualJournalPage : Page
         FocusCell(_viewModel.Lines.LastOrDefault(), "Account");
     }
 
-    private void OnCancelClick(object sender, RoutedEventArgs args)
+    private async void OnCancelClick(object sender, RoutedEventArgs args)
     {
+        if (!await ConfirmLeaveAsync())
+        {
+            return;
+        }
+
         if (Frame.CanGoBack)
         {
             Frame.GoBack();
@@ -137,6 +202,10 @@ public sealed partial class ManualJournalPage : Page
         if (_viewModel.PostCommand.CanExecute(null))
         {
             _viewModel.PostCommand.Execute(null);
+        }
+        else
+        {
+            _viewModel.RevealValidationErrors();
         }
     }
 
@@ -260,57 +329,5 @@ public sealed partial class ManualJournalPage : Page
         }
 
         return null;
-    }
-
-    /// <summary>Asks for the reversal date and narration; null closes without action.</summary>
-    private async Task<ReversalRequest?> OnReverseRequested()
-    {
-        var dateBox = new DatePicker
-        {
-            Header = "Date",
-            Date = DateTimeOffset.Now,
-            MinWidth = 200,
-        };
-        var narrationBox = new TextBox
-        {
-            Header = "Narration",
-            PlaceholderText = "Optional",
-            AcceptsReturn = true,
-            TextWrapping = TextWrapping.Wrap,
-            MinWidth = 420,
-        };
-
-        var dialog = new ContentDialog
-        {
-            XamlRoot = XamlRoot,
-            Title = "Reverse voucher",
-            Content = new StackPanel
-            {
-                Spacing = 12,
-                Children =
-                {
-                    new TextBlock
-                    {
-                        Text = "A reversal voucher with the opposite lines is posted and the " +
-                            "original is marked reversed. This cannot be undone.",
-                        TextWrapping = TextWrapping.Wrap,
-                    },
-                    dateBox,
-                    narrationBox,
-                },
-            },
-            PrimaryButtonText = "Reverse",
-            CloseButtonText = "Cancel",
-            DefaultButton = ContentDialogButton.Primary,
-        };
-
-        if (await dialog.ShowAsync() != ContentDialogResult.Primary)
-        {
-            return null;
-        }
-
-        return new ReversalRequest(
-            DateOnly.FromDateTime(dateBox.Date.Date),
-            narrationBox.Text);
     }
 }

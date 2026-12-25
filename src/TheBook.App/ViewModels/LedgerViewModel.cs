@@ -11,7 +11,10 @@ using TheBook_App.Services;
 namespace TheBook_App.ViewModels;
 
 /// <summary>A tree item for the ledger's account picker; inactive accounts are labelled.</summary>
-public sealed record LedgerAccountItem(Account Account, string Label, IReadOnlyList<LedgerAccountItem> Children);
+public sealed record LedgerAccountItem(Account Account, string Label, IReadOnlyList<LedgerAccountItem> Children)
+{
+    public override string ToString() => Label;
+}
 
 /// <summary>
 /// The ledger: an account tree on the left and the account statement on the

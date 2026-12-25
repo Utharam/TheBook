@@ -64,22 +64,88 @@ public sealed partial class AccountPickerDialog : ContentDialog
         IsPrimaryButtonEnabled = AccountList.SelectedItem is Account;
     }
 
-    private void OnSearchBoxKeyDown(object sender, KeyRoutedEventArgs e)
+    private void OnSearchBoxPreviewKeyDown(object sender, KeyRoutedEventArgs e)
     {
-        if (e.Key == VirtualKey.Enter && AccountList.SelectedItem is Account account)
+        switch (e.Key)
         {
-            SelectedAccount = account;
-            Hide();
-            e.Handled = true;
+            case VirtualKey.Enter:
+                if (ConfirmSelection())
+                {
+                    e.Handled = true;
+                }
+                break;
+            case VirtualKey.Down:
+                MoveSelection(AccountList.SelectedIndex < 0 ? 0 : AccountList.SelectedIndex + 1);
+                e.Handled = AccountList.Items.Count > 0;
+                break;
+            case VirtualKey.Up:
+                MoveSelection(AccountList.SelectedIndex <= 0 ? 0 : AccountList.SelectedIndex - 1);
+                e.Handled = AccountList.Items.Count > 0;
+                break;
+            case VirtualKey.Home:
+                MoveSelection(0);
+                e.Handled = AccountList.Items.Count > 0;
+                break;
+            case VirtualKey.End:
+                MoveSelection(AccountList.Items.Count - 1);
+                e.Handled = AccountList.Items.Count > 0;
+                break;
+            case VirtualKey.PageDown:
+                MoveSelection((AccountList.SelectedIndex < 0 ? 0 : AccountList.SelectedIndex) + 8);
+                e.Handled = AccountList.Items.Count > 0;
+                break;
+            case VirtualKey.PageUp:
+                MoveSelection((AccountList.SelectedIndex < 0 ? 0 : AccountList.SelectedIndex) - 8);
+                e.Handled = AccountList.Items.Count > 0;
+                break;
         }
+    }
+
+    private void MoveSelection(int index)
+    {
+        var count = AccountList.Items.Count;
+        if (count == 0)
+        {
+            return;
+        }
+
+        var target = Math.Clamp(index, 0, count - 1);
+        if (AccountList.SelectedIndex != target)
+        {
+            AccountList.SelectedIndex = target;
+        }
+
+        if (AccountList.SelectedItem is { } item)
+        {
+            AccountList.ScrollIntoView(item);
+        }
+    }
+
+    private bool ConfirmSelection()
+    {
+        if (AccountList.SelectedItem is not Account account)
+        {
+            return false;
+        }
+
+        SelectedAccount = account;
+        Hide();
+        return true;
     }
 
     private void OnAccountListKeyDown(object sender, KeyRoutedEventArgs e)
     {
-        if (e.Key == VirtualKey.Enter && AccountList.SelectedItem is Account account)
+        if (e.Key == VirtualKey.Enter && ConfirmSelection())
         {
-            SelectedAccount = account;
-            Hide();
+            e.Handled = true;
+            return;
+        }
+
+        // Arrow keys keep working in the list; a fresh Down from the search box
+        // never needs to leave it, but Tab can still reach the list for mouse-free use.
+        if (e.Key == VirtualKey.Up && AccountList.SelectedIndex <= 0)
+        {
+            SearchBox.Focus(FocusState.Keyboard);
             e.Handled = true;
         }
     }

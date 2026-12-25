@@ -43,6 +43,7 @@ public sealed partial class ShellPage : Page
         _shell = AppHost.Services.GetRequiredService<ShellViewModel>();
         _dispatcher = AppHost.Services.GetRequiredService<CommandDispatcher>();
         _theme = AppHost.Services.GetRequiredService<ThemeService>();
+        _theme.ThemeChanged += OnThemeChanged;
 
         _shell.PropertyChanged += (_, _) => UpdateBookName();
         _shell.BookOpened += OnBookOpened;
@@ -66,7 +67,7 @@ public sealed partial class ShellPage : Page
 
         _ = DispatcherQueue.TryEnqueue(() =>
         {
-            NavigateTo("Home");
+            _ = NavigateToAsync("Home");
 
             if (offerOpeningBalances)
             {
@@ -92,42 +93,85 @@ public sealed partial class ShellPage : Page
 
         if (await dialog.ShowAsync() == ContentDialogResult.Primary)
         {
-            NavigateTo("OpeningBalances");
+            await NavigateToAsync("OpeningBalances");
         }
     }
 
     private void OnOpeningBalancesRequested(Guid? focusAccountId) =>
-        _ = DispatcherQueue.TryEnqueue(() => NavigateTo("OpeningBalances", focusAccountId));
+        _ = DispatcherQueue.TryEnqueue(() => _ = NavigateToAsync("OpeningBalances", focusAccountId));
 
     private void OnNavigationRequested(string tag) =>
-        _ = DispatcherQueue.TryEnqueue(() => NavigateTo(tag));
+        _ = DispatcherQueue.TryEnqueue(() => _ = NavigateToAsync(tag));
 
     private void OnVoucherRequested(Guid voucherId) =>
-        _ = DispatcherQueue.TryEnqueue(() => NavigateToVoucher(voucherId));
+        _ = DispatcherQueue.TryEnqueue(() => _ = NavigateToVoucherAsync(voucherId));
 
     private void OnManualJournalRequested(ManualEntryRequest? request) =>
-        _ = DispatcherQueue.TryEnqueue(() => NavigateTo("ManualJournal", request));
+        _ = DispatcherQueue.TryEnqueue(() => _ = NavigateToAsync("ManualJournal", request));
 
-    private void OnManualJournalClick(object sender, RoutedEventArgs args) =>
-        NavigateTo("ManualJournal");
+    private async void OnManualJournalClick(object sender, RoutedEventArgs args) =>
+        await NavigateToAsync("ManualJournal");
 
     /// <summary>
-    /// The single navigation path: choosing a destination also selects the
-    /// matching rail item, so the rail and the content frame cannot disagree.
+    /// The single navigation path: asking the current page first lets an editor
+    /// with unsaved work prompt before anything is discarded.
     /// </summary>
-    private void NavigateTo(string tag, object? parameter = null)
+    private async Task NavigateToAsync(string tag, object? parameter = null)
     {
+        if (!await ConfirmLeaveCurrentPageAsync())
+        {
+            SyncRailToContent();
+            return;
+        }
+
         var (pageType, railTag) = ResolveDestination(tag);
         SelectRail(railTag);
         ContentFrame.Navigate(pageType, parameter);
     }
 
     /// <summary>Voucher detail is not a rail destination; clear the rail selection.</summary>
-    private void NavigateToVoucher(Guid voucherId)
+    private async Task NavigateToVoucherAsync(Guid voucherId)
     {
+        if (!await ConfirmLeaveCurrentPageAsync())
+        {
+            SyncRailToContent();
+            return;
+        }
+
         SelectRail(null);
         ContentFrame.Navigate(typeof(VoucherDetailPage), voucherId);
     }
+
+    private async Task<bool> ConfirmLeaveCurrentPageAsync()
+    {
+        if (ContentFrame.Content is INavigationGuard guard)
+        {
+            return await guard.ConfirmLeaveAsync();
+        }
+
+        return true;
+    }
+
+    /// <summary>Keeps the rail on the page that is actually showing after a declined leave.</summary>
+    private void SyncRailToContent() => SelectRail(RailTagForPage(ContentFrame.Content?.GetType()));
+
+    /// <summary>Maps a page type to the rail item that represents it; null means no rail selection.</summary>
+    private static string? RailTagForPage(Type? pageType) => pageType switch
+    {
+        Type t when t == typeof(HomePage) => "Home",
+        Type t when t == typeof(FlowLauncherPage) || t == typeof(FlowDesignerPage) => "Flows",
+        Type t when t == typeof(DaybookPage) => "Daybook",
+        Type t when t == typeof(LedgerPage) => "Ledger",
+        Type t when t == typeof(ReportsPage)
+            || t == typeof(TrialBalancePage)
+            || t == typeof(ProfitAndLossPage)
+            || t == typeof(BalanceSheetPage) => "Reports",
+        Type t when t == typeof(OpeningBalancesPage) => "OpeningBalances",
+        Type t when t == typeof(ChartOfAccountsPage) => "Accounts",
+        Type t when t == typeof(SettingsPage) => "Settings",
+        Type t when t == typeof(DebugTreeTablePage) => "DebugTree",
+        _ => null,
+    };
 
     /// <summary>Maps a navigation tag to its page and the rail item that represents it.</summary>
     private static (Type PageType, string? RailTag) ResolveDestination(string tag) => tag switch
@@ -202,7 +246,7 @@ public sealed partial class ShellPage : Page
             return;
         }
 
-        NavigateTo(tag);
+        _ = NavigateToAsync(tag);
     }
 
     private void UpdateBookName()
@@ -221,8 +265,8 @@ public sealed partial class ShellPage : Page
             shortcuts.Select(shortcut => $"{shortcut.Keys}  {shortcut.Label}"));
     }
 
-    private void OnCompanySwitcherClick(object sender, RoutedEventArgs args) =>
-        NavigateTo("CompanyLibrary");
+    private async void OnCompanySwitcherClick(object sender, RoutedEventArgs args) =>
+        await NavigateToAsync("CompanyLibrary");
 
     private async void OnCommandPaletteClick(object sender, RoutedEventArgs args) =>
         await OpenCommandPaletteAsync();
@@ -235,7 +279,7 @@ public sealed partial class ShellPage : Page
         await OpenCommandPaletteAsync();
     }
 
-    private void OnEntryAccelerator(
+    private async void OnEntryAccelerator(
         KeyboardAccelerator sender,
         KeyboardAcceleratorInvokedEventArgs args)
     {
@@ -254,7 +298,13 @@ public sealed partial class ShellPage : Page
             _ => VoucherType.Journal,
         };
 
-        _shell.RequestManualJournal(new ManualEntryRequest(type));
+        if (!await ConfirmLeaveCurrentPageAsync())
+        {
+            SyncRailToContent();
+            return;
+        }
+
+        await NavigateToAsync("ManualJournal", new ManualEntryRequest(type));
     }
 
     private async Task OpenCommandPaletteAsync()
@@ -331,6 +381,11 @@ public sealed partial class ShellPage : Page
 
         if (ContentFrame.CanGoBack)
         {
+            if (!await ConfirmLeaveCurrentPageAsync())
+            {
+                return;
+            }
+
             ContentFrame.GoBack();
             return;
         }
@@ -371,30 +426,10 @@ public sealed partial class ShellPage : Page
         }
     }
 
-    private void OnContentFrameNavigated(object sender, NavigationEventArgs e)
-    {
-        var tag = e.SourcePageType switch
-        {
-            Type t when t == typeof(HomePage) => "Home",
-            Type t when t == typeof(FlowLauncherPage) || t == typeof(FlowDesignerPage) => "Flows",
-            Type t when t == typeof(DaybookPage) => "Daybook",
-            Type t when t == typeof(LedgerPage) => "Ledger",
-            Type t when t == typeof(ReportsPage)
-                || t == typeof(TrialBalancePage)
-                || t == typeof(ProfitAndLossPage)
-                || t == typeof(BalanceSheetPage) => "Reports",
-            Type t when t == typeof(OpeningBalancesPage) => "OpeningBalances",
-            Type t when t == typeof(ChartOfAccountsPage) => "Accounts",
-            Type t when t == typeof(SettingsPage) => "Settings",
-            Type t when t == typeof(DebugTreeTablePage) => "DebugTree",
-            Type t when t == typeof(CompanyLibraryPage)
-                || t == typeof(ManualJournalPage)
-                || t == typeof(VoucherDetailPage) => null,
-            _ => null,
-        };
+    private void OnContentFrameNavigated(object sender, NavigationEventArgs e) =>
+        SelectRail(RailTagForPage(e.SourcePageType));
 
-        SelectRail(tag);
-    }
+    private void OnThemeChanged(AppTheme theme) => UpdateThemeToggle();
 
     private void UpdateThemeToggle()
     {

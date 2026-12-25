@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace TheBook.Core;
 
 /// <summary>
@@ -38,6 +40,33 @@ public static class DatePresets
             _ => throw new ArgumentOutOfRangeException(nameof(preset), preset, "Unknown date preset."),
         };
     }
+
+    /// <summary>
+    /// Formats a resolved window for people. Open-ended sentinel windows (such as
+    /// All Time) read as plain words instead of year-0001 / year-9999 dates.
+    /// </summary>
+    public static string FormatWindow(DateOnly start, DateOnly end)
+    {
+        if (start == DateOnly.MinValue && end == DateOnly.MaxValue)
+        {
+            return "all dates";
+        }
+
+        if (start == DateOnly.MinValue)
+        {
+            return $"through {FormatDay(end)}";
+        }
+
+        if (end == DateOnly.MaxValue)
+        {
+            return $"from {FormatDay(start)}";
+        }
+
+        return $"{FormatDay(start)} to {FormatDay(end)}";
+    }
+
+    private static string FormatDay(DateOnly value) =>
+        value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
     private static (DateOnly Start, DateOnly End) Week(DateOnly today)
     {

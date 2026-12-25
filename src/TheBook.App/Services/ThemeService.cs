@@ -23,6 +23,9 @@ public sealed class ThemeService
 
     public AppTheme Current { get; private set; } = AppTheme.System;
 
+    /// <summary>Raised after a theme was applied so the shell and settings stay in sync.</summary>
+    public event Action<AppTheme>? ThemeChanged;
+
     /// <summary>Parses the theme name stored in settings.json; unknown or empty means System.</summary>
     public static AppTheme FromName(string? name) => name switch
     {
@@ -69,6 +72,7 @@ public sealed class ThemeService
         }
 
         UpdateTitleBar();
+        ThemeChanged?.Invoke(theme);
     }
 
     private void OnRootThemeChanged(FrameworkElement sender, object args) => UpdateTitleBar();
@@ -89,9 +93,9 @@ public sealed class ThemeService
         }
 
         var isDark = ResolveEffectiveThemeIsDark();
-        var background = isDark ? Color.FromArgb(0xFF, 0x1F, 0x1F, 0x23) : Color.FromArgb(0xFF, 0xFB, 0xF7, 0xF0);
-        var foreground = isDark ? Color.FromArgb(0xFF, 0xF2, 0xEF, 0xE9) : Color.FromArgb(0xFF, 0x32, 0x2D, 0x26);
-        var hover = isDark ? Color.FromArgb(0xFF, 0x29, 0x29, 0x2F) : Color.FromArgb(0xFF, 0xF3, 0xED, 0xE2);
+        var background = isDark ? Color.FromArgb(0xFF, 0x09, 0x0D, 0x14) : Color.FromArgb(0xFF, 0xFB, 0xFB, 0xFA);
+        var foreground = isDark ? Color.FromArgb(0xFF, 0xF8, 0xFA, 0xFC) : Color.FromArgb(0xFF, 0x0F, 0x17, 0x2A);
+        var hover = isDark ? Color.FromArgb(0xFF, 0x16, 0x20, 0x32) : Color.FromArgb(0xFF, 0xF4, 0xF6, 0xF8);
 
         titleBar.BackgroundColor = background;
         titleBar.ForegroundColor = foreground;

@@ -247,7 +247,8 @@
 
                         <Button
                             Style="{StaticResource TheBook.IndexRowButtonStyle}"
-                            Command="{Binding OpenBalanceSheetCommand}">
+                            Command="{Binding OpenBalanceSheetCommand}"
+                            AutomationProperties.Name="Balance sheet">
                             <Grid>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="44" />
@@ -289,7 +290,8 @@
 
                         <Button
                             Style="{StaticResource TheBook.IndexRowButtonStyle}"
-                            Command="{Binding OpenProfitAndLossCommand}">
+                            Command="{Binding OpenProfitAndLossCommand}"
+                            AutomationProperties.Name="Profit &amp; loss">
                             <Grid>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="44" />
@@ -331,7 +333,8 @@
 
                         <Button
                             Style="{StaticResource TheBook.IndexRowButtonStyle}"
-                            Command="{Binding OpenTrialBalanceCommand}">
+                            Command="{Binding OpenTrialBalanceCommand}"
+                            AutomationProperties.Name="Trial balance">
                             <Grid>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="44" />

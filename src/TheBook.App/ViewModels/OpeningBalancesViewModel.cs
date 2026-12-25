@@ -72,6 +72,10 @@ public partial class OpeningBalancesViewModel : ObservableObject
     [ObservableProperty]
     public partial string ErrorText { get; set; } = string.Empty;
 
+    public bool HasError => !string.IsNullOrEmpty(ErrorText);
+
+    partial void OnErrorTextChanged(string value) => OnPropertyChanged(nameof(HasError));
+
     [ObservableProperty]
     public partial string StatusText { get; set; } = string.Empty;
 

@@ -30,6 +30,23 @@ public sealed partial class VoucherDetailPage : Page
         DataContext = _viewModel;
         _viewModel.ReverseRequested += OnReverseRequested;
         _viewModel.DuplicateRequested += OnDuplicateRequested;
+        Loaded += (_, _) => UpdateSheetWidth();
+        SizeChanged += (_, _) => UpdateSheetWidth();
+    }
+
+    /// <summary>
+    /// A ScrollViewer measures its content freely, so cap the voucher sheet
+    /// explicitly and centre it; this keeps the header, sheet, and footer aligned
+    /// at every window width (including maximized).
+    /// </summary>
+    private void UpdateSheetWidth()
+    {
+        if (VoucherSheet is null || ActualWidth <= 0)
+        {
+            return;
+        }
+
+        VoucherSheet.Width = Math.Min(1180, Math.Max(320, ActualWidth - 48));
     }
 
     protected override void OnNavigatedTo(NavigationEventArgs args)

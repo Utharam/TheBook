@@ -21,6 +21,8 @@ public sealed partial class JournalLineRow : ObservableObject
 
     public string AccountLabel => _account is null ? "Search account..." : $"{_account.Code} {_account.Name}";
 
+    public override string ToString() => $"{AccountLabel} · {Side} · {AmountInput}";
+
     /// <summary>Sets the picked account and refreshes the row's label.</summary>
     public void SetAccount(Account? account)
     {
@@ -85,8 +87,28 @@ public partial class ManualJournalViewModel : ObservableObject
     ];
 
     private readonly ShellViewModel _shell;
+    private readonly HashSet<JournalLineRow> _touchedRows = [];
     private IReadOnlyDictionary<Guid, Account> _accounts = new Dictionary<Guid, Account>();
     private BookSettings? _settings;
+    private bool _loading;
+    private bool _showAllLineErrors;
+    private bool _isDirty;
+
+    /// <summary>True once the user changed this draft (or duplicated a voucher into it).</summary>
+    public bool IsDirty
+    {
+        get => _isDirty;
+        private set
+        {
+            if (_isDirty == value)
+            {
+                return;
+            }
+
+            _isDirty = value;
+            OnPropertyChanged();
+        }
+    }
 
     /// <summary>Raised after a voucher was posted; the page navigates to its detail.</summary>
     public event Action<Voucher>? Posted;
@@ -127,19 +149,28 @@ public partial class ManualJournalViewModel : ObservableObject
 
         OnPropertyChanged(nameof(SelectedTypeLabel));
         OnPropertyChanged(nameof(HeaderTitle));
+        MarkDirtyIfReady();
         Recalculate();
     }
 
     [ObservableProperty]
     public partial DateTimeOffset Date { get; set; } = DateTimeOffset.Now;
 
-    partial void OnDateChanged(DateTimeOffset value) => Recalculate();
+    partial void OnDateChanged(DateTimeOffset value)
+    {
+        MarkDirtyIfReady();
+        Recalculate();
+    }
 
     [ObservableProperty]
     public partial string Narration { get; set; } = string.Empty;
 
+    partial void OnNarrationChanged(string value) => MarkDirtyIfReady();
+
     [ObservableProperty]
     public partial string Reference { get; set; } = string.Empty;
+
+    partial void OnReferenceChanged(string value) => MarkDirtyIfReady();
 
     [ObservableProperty]
     public partial string DrTotalText { get; set; } = string.Empty;
@@ -179,80 +210,107 @@ public partial class ManualJournalViewModel : ObservableObject
 
     private async Task OpenCoreAsync(ManualEntryRequest request)
     {
-        // Duplicating always opens as a Journal; otherwise unsupported types
-        // (Opening, Sales, Purchase) fall back to Journal. Set this first so
-        // the selector shows the effective type even with no book open.
-        SelectedType = request.DuplicateOfId is not null
-            ? VoucherType.Journal
-            : IsAvailableEntryType(request.Type) ? request.Type : VoucherType.Journal;
-
-        var session = _shell.Session;
-        if (session is null)
-        {
-            ResetRows();
-            _accounts = new Dictionary<Guid, Account>();
-            _settings = null;
-            PostingAccounts = [];
-            Narration = Reference = string.Empty;
-            Date = DateTimeOffset.Now;
-            StatusText = string.Empty;
-            ErrorText = "Open a book before posting an entry.";
-            Recalculate();
-            return;
-        }
-
-        _settings = session.Settings;
-        PostingAccounts = (await new AccountRepository(session).GetAllAsync())
-            .Where(account => !account.IsGroup && account.IsActive)
-            .ToList();
-        _accounts = PostingAccounts.ToDictionary(account => account.Id);
-
+        _loading = true;
+        _touchedRows.Clear();
+        _showAllLineErrors = false;
+        IsDirty = false;
         Voucher? source = null;
-        if (request.DuplicateOfId is Guid id)
+        try
         {
-            source = await new VoucherRepository(session).GetAsync(id);
-            if (source is null)
+            // Duplicating always opens as a Journal; otherwise unsupported types
+            // (Opening, Sales, Purchase) fall back to Journal. Set this first so
+            // the selector shows the effective type even with no book open.
+            SelectedType = request.DuplicateOfId is not null
+                ? VoucherType.Journal
+                : IsAvailableEntryType(request.Type) ? request.Type : VoucherType.Journal;
+
+            var session = _shell.Session;
+            if (session is null)
             {
-                ResetDraftFields();
                 ResetRows();
+                _accounts = new Dictionary<Guid, Account>();
+                _settings = null;
+                PostingAccounts = [];
+                Narration = Reference = string.Empty;
+                Date = DateTimeOffset.Now;
+                StatusText = string.Empty;
+                ErrorText = "Open a book before posting an entry.";
                 Recalculate();
-                ErrorText = "The voucher to duplicate was not found in this book.";
                 return;
             }
-        }
 
-        ResetDraftFields();
-        ResetRows();
-        Date = DateTimeOffset.Now;
+            _settings = session.Settings;
+            PostingAccounts = (await new AccountRepository(session).GetAllAsync())
+                .Where(account => !account.IsGroup && account.IsActive)
+                .ToList();
+            _accounts = PostingAccounts.ToDictionary(account => account.Id);
 
-        if (source is null)
-        {
-            for (var i = 0; i < 3; i++)
+            if (request.DuplicateOfId is Guid id)
             {
-                AddRow();
+                source = await new VoucherRepository(session).GetAsync(id);
+                if (source is null)
+                {
+                    ResetDraftFields();
+                    ResetRows();
+                    Recalculate();
+                    ErrorText = "The voucher to duplicate was not found in this book.";
+                    return;
+                }
             }
 
-            StatusText = "Enter a balanced entry; Post is enabled once it balances.";
-        }
-        else
-        {
-            Narration = source.Narration ?? string.Empty;
-            Reference = source.Reference ?? string.Empty;
-            foreach (var line in source.Lines)
+            ResetDraftFields();
+            ResetRows();
+            Date = DateTimeOffset.Now;
+
+            if (source is null)
             {
-                _accounts.TryGetValue(line.AccountId, out var account);
-                var row = new JournalLineRow();
-                row.SetAccount(account);
-                row.SideIndex = line.AmountMinor < 0 ? 0 : 1;
-                row.AmountInput = FormatMinor(Math.Abs(line.AmountMinor));
-                row.Memo = line.Memo ?? string.Empty;
-                AttachRow(row);
-                Lines.Add(row);
+                for (var i = 0; i < 3; i++)
+                {
+                    AddRow();
+                }
+
+                StatusText = "Enter a balanced entry; Post is enabled once it balances.";
+            }
+            else
+            {
+                Narration = source.Narration ?? string.Empty;
+                Reference = source.Reference ?? string.Empty;
+                foreach (var line in source.Lines)
+                {
+                    _accounts.TryGetValue(line.AccountId, out var account);
+                    var row = new JournalLineRow();
+                    row.SetAccount(account);
+                    row.SideIndex = line.AmountMinor < 0 ? 0 : 1;
+                    row.AmountInput = FormatMinor(Math.Abs(line.AmountMinor));
+                    row.Memo = line.Memo ?? string.Empty;
+                    AttachRow(row);
+                    Lines.Add(row);
+                }
+
+                StatusText = $"Duplicating voucher {source.Number} — review the draft before posting.";
             }
 
-            StatusText = $"Duplicating voucher {source.Number} — review the draft before posting.";
+            Recalculate();
+            IsDirty = source is not null;
         }
+        finally
+        {
+            _loading = false;
+        }
+    }
 
+    private void MarkDirtyIfReady()
+    {
+        if (!_loading)
+        {
+            IsDirty = true;
+        }
+    }
+
+    /// <summary>Shows validation for every line after an attempted post or review.</summary>
+    public void RevealValidationErrors()
+    {
+        _showAllLineErrors = true;
         Recalculate();
     }
 
@@ -260,6 +318,7 @@ public partial class ManualJournalViewModel : ObservableObject
     private void AddLine()
     {
         AddRow();
+        MarkDirtyIfReady();
         Recalculate();
     }
 
@@ -271,8 +330,10 @@ public partial class ManualJournalViewModel : ObservableObject
             return;
         }
 
+        _touchedRows.Remove(row);
         DetachRow(row);
         Lines.Remove(row);
+        MarkDirtyIfReady();
         Recalculate();
     }
 
@@ -291,8 +352,8 @@ public partial class ManualJournalViewModel : ObservableObject
             return;
         }
 
-        var drafts = BuildDrafts(out _);
-        if (drafts is null)
+        var drafts = BuildDrafts(out _, out var invalidLineCount);
+        if (drafts is null || invalidLineCount > 0)
         {
             return;
         }
@@ -312,13 +373,15 @@ public partial class ManualJournalViewModel : ObservableObject
             return;
         }
 
+        IsDirty = false;
         StatusText = $"Voucher {result.Voucher!.Number} posted.";
         Posted?.Invoke(result.Voucher);
     }
 
-    private List<VoucherLineDraft>? BuildDrafts(out List<string> lineErrors)
+    private List<VoucherLineDraft>? BuildDrafts(out List<string> lineErrors, out int invalidLineCount)
     {
         lineErrors = [];
+        invalidLineCount = 0;
         if (_settings is null)
         {
             return null;
@@ -328,9 +391,15 @@ public partial class ManualJournalViewModel : ObservableObject
         for (var i = 0; i < Lines.Count; i++)
         {
             var row = Lines[i];
+            var reportError = _showAllLineErrors || _touchedRows.Contains(row);
             if (row.AccountId is null)
             {
-                lineErrors.Add($"Line {i + 1}: pick an account.");
+                invalidLineCount++;
+                if (reportError)
+                {
+                    lineErrors.Add($"Line {i + 1}: pick an account.");
+                }
+
                 continue;
             }
 
@@ -340,7 +409,12 @@ public partial class ManualJournalViewModel : ObservableObject
                     CultureInfo.CurrentCulture,
                     out var minor) || minor == 0)
             {
-                lineErrors.Add($"Line {i + 1}: enter a positive amount.");
+                invalidLineCount++;
+                if (reportError)
+                {
+                    lineErrors.Add($"Line {i + 1}: enter a positive amount.");
+                }
+
                 continue;
             }
 
@@ -361,7 +435,7 @@ public partial class ManualJournalViewModel : ObservableObject
             return;
         }
 
-        var drafts = BuildDrafts(out var lineErrors) ?? [];
+        var drafts = BuildDrafts(out var lineErrors, out var invalidLineCount) ?? [];
 
         var date = ToDate(Date);
         var dateError = date < _settings.BooksStartDate
@@ -395,7 +469,8 @@ public partial class ManualJournalViewModel : ObservableObject
         }
 
         ErrorText = string.Join("  ", errors.Take(4));
-        CanPost = errors.Count == 0 && totals.DifferenceMinor == 0 && drafts.Count >= 2;
+        CanPost = errors.Count == 0 && invalidLineCount == 0 &&
+            totals.DifferenceMinor == 0 && drafts.Count >= 2;
         PostCommand.NotifyCanExecuteChanged();
     }
 
@@ -432,8 +507,16 @@ public partial class ManualJournalViewModel : ObservableObject
         row.PropertyChanged -= OnRowChanged;
     }
 
-    private void OnRowChanged(object? sender, PropertyChangedEventArgs args) =>
+    private void OnRowChanged(object? sender, PropertyChangedEventArgs args)
+    {
+        if (sender is JournalLineRow row)
+        {
+            _touchedRows.Add(row);
+        }
+
+        MarkDirtyIfReady();
         Recalculate();
+    }
 
     private void ResetDraftFields()
     {

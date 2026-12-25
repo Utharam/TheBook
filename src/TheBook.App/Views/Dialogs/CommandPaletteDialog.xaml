@@ -30,10 +30,11 @@
 
         <ListView
             x:Name="CommandList"
-            MaxHeight="360"
+            MaxHeight="480"
             SelectionMode="Single"
             IsItemClickEnabled="True"
             ItemClick="OnItemClick"
+            SelectionChanged="OnListSelectionChanged"
             KeyDown="OnListKeyDown"
             AutomationProperties.Name="Matching commands">
             <ListView.GroupStyle>
@@ -50,7 +51,11 @@
             </ListView.GroupStyle>
             <ListView.ItemTemplate>
                 <DataTemplate>
-                    <Grid ColumnSpacing="12" Padding="0,4,0,4">
+                    <Grid
+                        ColumnSpacing="12"
+                        Padding="0,4,0,4"
+                        AutomationProperties.Name="{Binding Label}"
+                        AutomationProperties.HelpText="{Binding Description}">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />

@@ -62,9 +62,10 @@
             VerticalScrollBarVisibility="Auto"
             Visibility="{x:Bind ToInverseVisibility(_viewModel.NotFound), Mode=OneWay}">
             <StackPanel
+                x:Name="VoucherSheet"
                 Spacing="16"
                 MaxWidth="1180"
-                HorizontalAlignment="Stretch">
+                HorizontalAlignment="Center">
                 <!-- Voucher header -->
                 <Grid ColumnSpacing="20">
                     <Grid.ColumnDefinitions>

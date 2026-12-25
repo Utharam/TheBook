@@ -35,9 +35,10 @@
             HorizontalScrollBarVisibility="Disabled"
             VerticalScrollBarVisibility="Auto">
             <StackPanel
+                x:Name="DraftSheet"
                 Spacing="16"
                 MaxWidth="1180"
-                HorizontalAlignment="Stretch">
+                HorizontalAlignment="Center">
                 <!-- Draft header -->
                 <Grid>
                     <StackPanel Spacing="8">
@@ -69,15 +70,18 @@
                         <StackPanel Orientation="Horizontal" Spacing="16">
                             <ComboBox
                                 Header="Entry type"
+                                AutomationProperties.Name="Entry type"
                                 ItemsSource="{Binding AvailableTypes}"
                                 SelectedItem="{Binding SelectedType, Mode=TwoWay}"
                                 MinWidth="180" />
                             <DatePicker
                                 Header="Date"
+                                AutomationProperties.Name="Date"
                                 Date="{Binding Date, Mode=TwoWay}"
                                 MinWidth="180" />
                             <TextBox
                                 Header="Reference"
+                                AutomationProperties.Name="Reference"
                                 Text="{Binding Reference, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                 PlaceholderText="Optional"
                                 MinWidth="220" />
@@ -142,6 +146,7 @@
                                             HorizontalAlignment="Stretch"
                                             HorizontalContentAlignment="Left"
                                             Padding="8,6"
+                                            AutomationProperties.Name="{Binding AccountLabel}"
                                             ToolTipService.ToolTip="Search account...">
                                             <Grid>
                                                 <Grid.ColumnDefinitions>
@@ -163,6 +168,7 @@
                                         <ComboBox
                                             Grid.Column="1"
                                             Tag="Side"
+                                            AutomationProperties.Name="Side"
                                             SelectedIndex="{Binding SideIndex, Mode=TwoWay}"
                                             Margin="8,0,0,0">
                                             <ComboBoxItem Content="Debit" />
@@ -171,6 +177,7 @@
                                         <TextBox
                                             Grid.Column="2"
                                             Tag="Amount"
+                                            AutomationProperties.Name="Amount"
                                             Text="{Binding AmountInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                             Margin="8,0,0,0"
                                             PlaceholderText="0.00"
@@ -178,6 +185,7 @@
                                         <TextBox
                                             Grid.Column="3"
                                             Tag="Memo"
+                                            AutomationProperties.Name="Memo"
                                             Text="{Binding Memo, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                             Margin="8,0,0,0"
                                             PlaceholderText="Optional" />
@@ -242,6 +250,7 @@
                     <StackPanel Spacing="6">
                         <TextBlock Text="NARRATION" Style="{StaticResource MetaLabelStyle}" />
                         <TextBox
+                            AutomationProperties.Name="Narration"
                             Text="{Binding Narration, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                             PlaceholderText="What is this entry for?"
                             AcceptsReturn="True"

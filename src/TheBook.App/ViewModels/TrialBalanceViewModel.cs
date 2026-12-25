@@ -159,9 +159,8 @@ public partial class TrialBalanceViewModel : ReportViewModelBase
         RowAccounts = tree.AccountIds;
 
         UpdateTotals(session.Settings);
-        StatusText = $"{_report.Rows.Count} row{(_report.Rows.Count == 1 ? string.Empty : "s")} " +
-            $"{start.ToString("yyyy-MM-dd", CultureInfo.CurrentCulture)} to " +
-            $"{end.ToString("yyyy-MM-dd", CultureInfo.CurrentCulture)}";
+        StatusText = $"{_report.Rows.Count} row{(_report.Rows.Count == 1 ? string.Empty : "s")} · " +
+            DatePresets.FormatWindow(start, end);
         IsExportEnabled = IsLatestReload(generation);
         TreeRowsChanged?.Invoke();
     }
@@ -211,8 +210,7 @@ public partial class TrialBalanceViewModel : ReportViewModelBase
     }
 
     private string PeriodText(DateOnly start, DateOnly end) =>
-        $"{start.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)} to " +
-        $"{end.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}";
+        DatePresets.FormatWindow(start, end);
 
     /// <summary>Exports the report as CSV.</summary>
     [RelayCommand]

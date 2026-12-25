@@ -11,7 +11,10 @@ using TheBook_App.Services;
 namespace TheBook_App.ViewModels;
 
 /// <summary>A day header: the date plus the day's debit/credit totals.</summary>
-public sealed record DaybookHeaderRow(string DateText, string TotalDebitText, string TotalCreditText);
+public sealed record DaybookHeaderRow(string DateText, string TotalDebitText, string TotalCreditText)
+{
+    public override string ToString() => $"{DateText} · total {TotalDebitText} Dr";
+}
 
 /// <summary>One voucher with its positive debit/credit totals and a link to the detail page.</summary>
 public sealed record DaybookVoucherRow(
@@ -23,7 +26,12 @@ public sealed record DaybookVoucherRow(
     string DebitText,
     string CreditText,
     bool HasLines,
-    bool IsExpanded);
+    bool IsExpanded)
+{
+    public override string ToString() => string.IsNullOrWhiteSpace(NarrationText)
+        ? $"{Number} · {TypeText}"
+        : $"{Number} · {TypeText} · {NarrationText}";
+}
 
 /// <summary>One expanded voucher line with natural Dr/Cr amounts.</summary>
 public sealed record DaybookLineRow(string AccountLabel, string MemoText, string DebitText, string CreditText);
@@ -162,9 +170,8 @@ public partial class DaybookViewModel : ReportViewModelBase
         RebuildRows();
         StatusText = _entries.Count == 0
             ? "No vouchers in this window."
-            : $"{_entries.Count} voucher{(_entries.Count == 1 ? string.Empty : "s")} " +
-              $"{start.ToString("yyyy-MM-dd", CultureInfo.CurrentCulture)} to " +
-              $"{end.ToString("yyyy-MM-dd", CultureInfo.CurrentCulture)}" +
+            : $"{_entries.Count} voucher{(_entries.Count == 1 ? string.Empty : "s")} · " +
+              DatePresets.FormatWindow(start, end) +
               (type is null ? string.Empty : $" of type {type}");
     }
 

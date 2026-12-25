@@ -9,7 +9,12 @@ public sealed record TreeTableRow(
     bool IsGroup,
     bool IsExpanded,
     IReadOnlyList<string> Cells,
-    IReadOnlyList<TreeTableRow>? Children = null);
+    IReadOnlyList<TreeTableRow>? Children = null)
+{
+    /// <summary>Readable row name for screen readers instead of the record dump.</summary>
+    public override string ToString() =>
+        string.Join("  ", Cells.Where(cell => !string.IsNullOrWhiteSpace(cell)));
+}
 
 /// <summary>
 /// Flattens a tree of rows into the visible list, in document order.

@@ -79,6 +79,27 @@ public class DatePresetsTests
     }
 
     [Fact]
+    public void Format_window_hides_the_sentinel_dates_for_all_time()
+    {
+        Assert.Equal("all dates", DatePresets.FormatWindow(DateOnly.MinValue, DateOnly.MaxValue));
+    }
+
+    [Fact]
+    public void Format_window_reads_a_normal_range_as_iso_days()
+    {
+        Assert.Equal(
+            "2020-04-01 to 2021-03-31",
+            DatePresets.FormatWindow(new DateOnly(2020, 4, 1), new DateOnly(2021, 3, 31)));
+    }
+
+    [Fact]
+    public void Format_window_describes_open_ended_ranges()
+    {
+        Assert.Equal("through 2021-03-31", DatePresets.FormatWindow(DateOnly.MinValue, new DateOnly(2021, 3, 31)));
+        Assert.Equal("from 2020-04-01", DatePresets.FormatWindow(new DateOnly(2020, 4, 1), DateOnly.MaxValue));
+    }
+
+    [Fact]
     public void Custom_passes_the_given_window_through()
     {
         var (start, end) = DatePresets.Resolve(
