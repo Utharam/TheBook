@@ -491,6 +491,326 @@ public sealed class TallyExportPlannerTests : BookTest
         Assert.Contains(plan.Notes, n => n.Contains("fresh Tally company", StringComparison.OrdinalIgnoreCase));
     }
 
+    [Fact]
+    public async Task Reversed_opening_voucher_exports_as_journal_and_preserves_closing_balances()
+    {
+        var settings = new BookSettings("Reversed Opening Books", "INR", 2, 4, new DateOnly(2026, 4, 1));
+        await using var session = await BookSession.CreateAsync(TempBook(), settings);
+
+        var assets = await AddGroupAsync(session, "1", "Assets", AccountType.Asset);
+        var equity = await AddGroupAsync(session, "3", "Equity", AccountType.Equity);
+        var revenue = await AddGroupAsync(session, "4", "Revenue", AccountType.Revenue);
+        var cash = await AddLedgerAsync(session, "1000", "Cash", AccountType.Asset, assets.Id);
+        var capital = await AddLedgerAsync(session, "3000", "Capital", AccountType.Equity, equity.Id);
+        var sales = await AddLedgerAsync(session, "4000", "Sales", AccountType.Revenue, revenue.Id);
+
+        var opening = await PostAsync(
+            session,
+            VoucherType.Opening,
+            new DateOnly(2026, 3, 31),
+            "Opening balances",
+            null,
+            (cash.Id, -50000),
+            (capital.Id, 50000));
+        var reversal = await new PostingService(session).ReverseAsync(
+            opening.Id, new DateOnly(2026, 4, 1), "Reverse opening");
+        Assert.True(reversal.Success, string.Join(" ", reversal.Errors));
+        Assert.Equal(VoucherType.Opening, reversal.Voucher!.Type);
+        Assert.True(reversal.Voucher.IsReversal);
+        Assert.Equal("REV-2026-0001", reversal.Voucher.Number);
+
+        var replacement = await PostAsync(
+            session,
+            VoucherType.Opening,
+            new DateOnly(2026, 3, 31),
+            "Replacement opening",
+            null,
+            (cash.Id, -70000),
+            (capital.Id, 70000));
+        var journal = await PostAsync(
+            session,
+            VoucherType.Journal,
+            new DateOnly(2026, 4, 2),
+            "Sale entry",
+            null,
+            (cash.Id, -1000),
+            (sales.Id, 1000));
+
+        var plan = await TallyExportPlanner.BuildAsync(session);
+
+        Assert.False(plan.HasErrors, string.Join(Environment.NewLine, plan.Errors));
+        Assert.Equal(-120000, Assert.Single(plan.Ledgers, l => l.Name == "Cash").OpeningMinor);
+        Assert.Equal(120000, Assert.Single(plan.Ledgers, l => l.Name == "Capital").OpeningMinor);
+        Assert.Equal(0, Assert.Single(plan.Ledgers, l => l.Name == "Sales").OpeningMinor);
+        Assert.Equal(2, plan.Summary.OpeningLedgerCount);
+        Assert.Equal(120000, plan.Summary.OpeningDebitMinor);
+        Assert.Equal(120000, plan.Summary.OpeningCreditMinor);
+
+        Assert.Equal(2, plan.Vouchers.Count);
+        Assert.DoesNotContain(plan.Vouchers, v => v.Number == replacement.Number);
+        var exportedReversal = plan.Vouchers[0];
+        Assert.Equal(reversal.Voucher.Number, exportedReversal.Number);
+        Assert.Equal(VoucherType.Journal, exportedReversal.Type);
+        Assert.Equal(new DateOnly(2026, 4, 1), exportedReversal.Date);
+        Assert.Equal(
+            [new TallyExportLine("Cash", 50000), new TallyExportLine("Capital", -50000)],
+            exportedReversal.Lines);
+
+        var exportedJournal = plan.Vouchers[1];
+        Assert.Equal(journal.Number, exportedJournal.Number);
+        Assert.Equal(VoucherType.Journal, exportedJournal.Type);
+        Assert.Equal(new DateOnly(2026, 4, 2), exportedJournal.Date);
+        Assert.Equal(
+            [new TallyExportLine("Cash", -1000), new TallyExportLine("Sales", 1000)],
+            exportedJournal.Lines);
+        Assert.Equal(
+            new TallyVoucherCount(VoucherType.Journal, 2),
+            Assert.Single(plan.Summary.VoucherCounts));
+
+        long ExportedClosing(string ledgerName)
+        {
+            var openingMinor = Assert.Single(plan.Ledgers, l => l.Name == ledgerName).OpeningMinor;
+            return openingMinor + plan.Vouchers
+                .SelectMany(v => v.Lines)
+                .Where(line => line.LedgerName == ledgerName)
+                .Sum(line => line.AmountMinor);
+        }
+
+        Assert.Equal(-71000, ExportedClosing("Cash"));
+        Assert.Equal(70000, ExportedClosing("Capital"));
+        Assert.Equal(1000, ExportedClosing("Sales"));
+    }
+
+    [Fact]
+    public async Task Corrupt_opening_lines_do_not_create_a_spurious_imbalance_error()
+    {
+        var settings = new BookSettings("Corrupt Opening Books", "INR", 2, 4, new DateOnly(2026, 4, 1));
+        await using var session = await BookSession.CreateAsync(TempBook(), settings);
+
+        var assets = await AddGroupAsync(session, "1", "Assets", AccountType.Asset);
+        var equity = await AddGroupAsync(session, "3", "Equity", AccountType.Equity);
+        var cash = await AddLedgerAsync(session, "1000", "Cash", AccountType.Asset, assets.Id);
+        var capital = await AddLedgerAsync(session, "3000", "Capital", AccountType.Equity, equity.Id);
+        var badName = await AddLedgerAsync(session, "1003", "Bad\u0001Name", AccountType.Asset, assets.Id);
+
+        await session.Connection.ExecuteAsync("PRAGMA foreign_keys = OFF;");
+        try
+        {
+            await InsertVoucherAsync(
+                session,
+                VoucherType.Opening,
+                "OP-2026-0001",
+                new DateOnly(2026, 3, 31),
+                [
+                    (cash.Id, -5000),
+                    (capital.Id, 5000),
+                    (assets.Id, 1000),
+                    (badName.Id, 700),
+                    (Guid.NewGuid(), 300),
+                ],
+                narration: "Corrupt opening");
+        }
+        finally
+        {
+            await session.Connection.ExecuteAsync("PRAGMA foreign_keys = ON;");
+        }
+
+        var plan = await TallyExportPlanner.BuildAsync(session);
+
+        Assert.True(plan.HasErrors);
+        Assert.Contains(plan.Errors, e =>
+            e.Contains("group account", StringComparison.OrdinalIgnoreCase) &&
+            e.Contains("Assets", StringComparison.Ordinal));
+        Assert.Contains(plan.Errors, e =>
+            e.Contains("references unknown account", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(plan.Errors, e => e.Contains("control characters", StringComparison.OrdinalIgnoreCase));
+        Assert.DoesNotContain(plan.Errors, e =>
+            e.Contains("Opening balances do not balance", StringComparison.OrdinalIgnoreCase));
+        Assert.Equal(-5000, Assert.Single(plan.Ledgers, l => l.Name == "Cash").OpeningMinor);
+        Assert.Equal(5000, Assert.Single(plan.Ledgers, l => l.Name == "Capital").OpeningMinor);
+        Assert.Equal(2, plan.Summary.OpeningLedgerCount);
+        Assert.Equal(5000, plan.Summary.OpeningDebitMinor);
+        Assert.Equal(5000, plan.Summary.OpeningCreditMinor);
+    }
+
+    [Fact]
+    public async Task Control_characters_in_voucher_fields_are_planner_errors_before_writing()
+    {
+        var settings = new BookSettings("Control Char Books", "INR", 2, 4, new DateOnly(2026, 4, 1));
+        await using var session = await BookSession.CreateAsync(TempBook(), settings);
+
+        var assets = await AddGroupAsync(session, "1", "Assets", AccountType.Asset);
+        var revenue = await AddGroupAsync(session, "4", "Revenue", AccountType.Revenue);
+        var cash = await AddLedgerAsync(session, "1000", "Cash", AccountType.Asset, assets.Id);
+        var sales = await AddLedgerAsync(session, "4000", "Sales", AccountType.Revenue, revenue.Id);
+
+        await InsertVoucherAsync(
+            session,
+            VoucherType.Journal,
+            "JV-2026-0001",
+            new DateOnly(2026, 4, 2),
+            [(cash.Id, -1000), (sales.Id, 1000)],
+            narration: "Valid",
+            reference: "R-1");
+        await InsertVoucherAsync(
+            session,
+            VoucherType.Journal,
+            "JV-2026-0002",
+            new DateOnly(2026, 4, 3),
+            [(cash.Id, -1000), (sales.Id, 1000)],
+            narration: "Bad\u0001Narration",
+            reference: "R-2");
+        await InsertVoucherAsync(
+            session,
+            VoucherType.Journal,
+            "JV-2026-0003",
+            new DateOnly(2026, 4, 4),
+            [(cash.Id, -1000), (sales.Id, 1000)],
+            narration: "Valid",
+            reference: "Bad\u0002Reference");
+        await InsertVoucherAsync(
+            session,
+            VoucherType.Journal,
+            "JV\u0003-2026-0004",
+            new DateOnly(2026, 4, 5),
+            [(cash.Id, -1000), (sales.Id, 1000)],
+            narration: "Valid",
+            reference: "R-4");
+
+        var plan = await TallyExportPlanner.BuildAsync(session);
+
+        Assert.True(plan.HasErrors);
+        Assert.Contains(plan.Errors, e =>
+            e.Contains("narration contains control characters", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(plan.Errors, e =>
+            e.Contains("reference contains control characters", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(plan.Errors, e =>
+            e.Contains("voucher number contains control characters", StringComparison.OrdinalIgnoreCase));
+        Assert.Equal("JV-2026-0001", Assert.Single(plan.Vouchers).Number);
+
+        var folder = TempDirectory();
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => TallyExportXmlWriter.WriteAsync(plan, folder));
+        Assert.Contains("has errors", error.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Empty(Directory.GetFileSystemEntries(folder));
+    }
+
+    [Fact]
+    public async Task Custom_groups_are_emitted_parent_first_when_child_code_sorts_first()
+    {
+        var settings = new BookSettings("Order Books", "INR", 2, 4, new DateOnly(2026, 4, 1));
+        await using var session = await BookSession.CreateAsync(TempBook(), settings);
+
+        await AddGroupAsync(session, "5", "Expenses", AccountType.Expense);
+        var officeCosts = await AddGroupAsync(session, "6200", "Office Costs", AccountType.Expense, null);
+        var printing = await AddGroupAsync(session, "6100", "Printing", AccountType.Expense, officeCosts.Id);
+        await AddGroupAsync(session, "6001", "Sundry Printing", AccountType.Expense, printing.Id);
+        await AddLedgerAsync(session, "6002", "Paper", AccountType.Expense, printing.Id);
+
+        var plan = await TallyExportPlanner.BuildAsync(session);
+
+        Assert.False(plan.HasErrors, string.Join(Environment.NewLine, plan.Errors));
+        Assert.Equal(
+            [
+                new TallyExportGroup("Office Costs", "Indirect Expenses"),
+                new TallyExportGroup("Printing", "Office Costs"),
+                new TallyExportGroup("Sundry Printing", "Printing"),
+            ],
+            plan.CustomGroups);
+        Assert.Equal("Printing", Assert.Single(plan.Ledgers, l => l.Name == "Paper").ParentGroupName);
+    }
+
+    [Fact]
+    public async Task Group_parent_cycle_is_reported_without_hanging()
+    {
+        var settings = new BookSettings("Cycle Books", "INR", 2, 4, new DateOnly(2026, 4, 1));
+        await using var session = await BookSession.CreateAsync(TempBook(), settings);
+
+        var first = await AddGroupAsync(session, "6100", "Loop A", AccountType.Expense);
+        var second = await AddGroupAsync(session, "6200", "Loop B", AccountType.Expense);
+        var repository = new AccountRepository(session);
+        await repository.UpdateAsync(first with { ParentId = second.Id });
+        await repository.UpdateAsync(second with { ParentId = first.Id });
+
+        var plan = await TallyExportPlanner.BuildAsync(session);
+
+        Assert.True(plan.HasErrors);
+        Assert.Contains(plan.Errors, e =>
+            e.Contains("parent chain loops", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public async Task Missing_and_non_group_parents_are_reported_for_groups_and_ledgers()
+    {
+        var settings = new BookSettings("Bad Parent Books", "INR", 2, 4, new DateOnly(2026, 4, 1));
+        await using var session = await BookSession.CreateAsync(TempBook(), settings);
+
+        var assets = await AddGroupAsync(session, "1", "Assets", AccountType.Asset);
+        var parentLedger = await AddLedgerAsync(session, "1000", "Parent Ledger", AccountType.Asset, assets.Id);
+        await AddGroupAsync(session, "6000", "Bad Group Parent", AccountType.Expense, parentLedger.Id);
+        await AddLedgerAsync(session, "1001", "Bad Ledger Parent", AccountType.Asset, parentLedger.Id);
+
+        await session.Connection.ExecuteAsync("PRAGMA foreign_keys = OFF;");
+        try
+        {
+            await AddGroupAsync(
+                session, "6001", "Missing Parent Group", AccountType.Expense, Guid.NewGuid());
+            await AddLedgerAsync(
+                session, "1002", "Missing Parent Ledger", AccountType.Asset, Guid.NewGuid());
+        }
+        finally
+        {
+            await session.Connection.ExecuteAsync("PRAGMA foreign_keys = ON;");
+        }
+
+        var plan = await TallyExportPlanner.BuildAsync(session);
+
+        Assert.True(plan.HasErrors);
+        Assert.Contains(plan.Errors, e =>
+            e.Contains("Group 'Bad Group Parent'", StringComparison.Ordinal) &&
+            e.Contains("Parent Ledger", StringComparison.Ordinal) &&
+            e.Contains("is not a group", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(plan.Errors, e =>
+            e.Contains("Ledger 'Bad Ledger Parent'", StringComparison.Ordinal) &&
+            e.Contains("Parent Ledger", StringComparison.Ordinal) &&
+            e.Contains("is not a group", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(plan.Errors, e =>
+            e.Contains("Group 'Missing Parent Group'", StringComparison.Ordinal) &&
+            e.Contains("was not found", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(plan.Errors, e =>
+            e.Contains("Ledger 'Missing Parent Ledger'", StringComparison.Ordinal) &&
+            e.Contains("was not found", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public async Task Non_reversal_opening_voucher_in_range_is_an_error()
+    {
+        var settings = new BookSettings("Opening Range Books", "INR", 2, 4, new DateOnly(2026, 4, 1));
+        await using var session = await BookSession.CreateAsync(TempBook(), settings);
+
+        var assets = await AddGroupAsync(session, "1", "Assets", AccountType.Asset);
+        var equity = await AddGroupAsync(session, "3", "Equity", AccountType.Equity);
+        var cash = await AddLedgerAsync(session, "1000", "Cash", AccountType.Asset, assets.Id);
+        var capital = await AddLedgerAsync(session, "3000", "Capital", AccountType.Equity, equity.Id);
+
+        await InsertVoucherAsync(
+            session,
+            VoucherType.Opening,
+            "OP-2026-0001",
+            new DateOnly(2026, 4, 2),
+            [(cash.Id, -5000), (capital.Id, 5000)],
+            narration: "Opening in range");
+
+        var plan = await TallyExportPlanner.BuildAsync(session);
+
+        Assert.True(plan.HasErrors);
+        Assert.Contains(plan.Errors, e =>
+            e.Contains("OP-2026-0001", StringComparison.Ordinal) &&
+            e.Contains("Opening voucher cannot be exported", StringComparison.OrdinalIgnoreCase));
+        Assert.Empty(plan.Vouchers);
+        Assert.Empty(plan.Summary.VoucherCounts);
+    }
+
     private static async Task<Account> AddAccountAsync(
         BookSession session,
         string code,

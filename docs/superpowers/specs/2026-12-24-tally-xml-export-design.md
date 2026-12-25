@@ -68,7 +68,9 @@ Tally data, or replace The Book's `.ledger`.
   - Opening balance per ledger = signed sum of all voucher lines dated
     before `BooksStartDate` (same rule as The Book reports; debit negative,
     credit positive). If zero, omit `<OPENINGBALANCE>`.
-  - The Book's Opening voucher(s) are not written to `Transactions.xml`.
+  - The Book's Opening voucher(s) are not written to `Transactions.xml`; a
+    reversal of an Opening voucher (dated on/after `BooksStartDate`) is
+    written as a `Journal` voucher with its negated lines.
 - **Transactions**: every voucher dated on/after `BooksStartDate`, including
   reversals as ordinary vouchers, in stable date/number order.
   - Voucher type map: `Journal -> Journal`, `Receipt -> Receipt`,

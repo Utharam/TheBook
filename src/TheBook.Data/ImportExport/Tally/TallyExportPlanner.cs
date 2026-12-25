@@ -223,13 +223,6 @@ public static class TallyExportPlanner
                 customByKey[custom.NormalizedKey] = custom;
             }
 
-            if (StandardGroups.TryGetValue(custom.NormalizedKey, out var standard))
-            {
-                errors.Add(
-                    $"Custom group '{custom.DisplayName}' ({custom.Account.Code}) collides with Tally " +
-                    $"standard group '{standard.Name}'.");
-            }
-
             if (ledgerByKey.TryGetValue(custom.NormalizedKey, out var ledger))
             {
                 errors.Add(
@@ -281,7 +274,7 @@ public static class TallyExportPlanner
         var voucherRows = await session.Connection.QueryAsync<VoucherRow>(
             new CommandDefinition(
                 """
-                SELECT id, type, number, date, narration, reference
+                SELECT id, type, number, date, narration, reference, is_reversal
                 FROM vouchers
                 ORDER BY date, number;
                 """,
@@ -328,14 +321,41 @@ public static class TallyExportPlanner
                 continue;
             }
 
+            var label = ContainsControlCharacter(row.number)
+                ? $"Voucher ({row.id})"
+                : $"Voucher '{row.number}' ({row.id})";
+            var fieldsValid = true;
+            if (ContainsControlCharacter(row.number))
+            {
+                errors.Add($"{label}: the voucher number contains control characters.");
+                fieldsValid = false;
+            }
+
+            if (ContainsControlCharacter(row.narration))
+            {
+                errors.Add($"{label}: the narration contains control characters.");
+                fieldsValid = false;
+            }
+
+            if (ContainsControlCharacter(row.reference))
+            {
+                errors.Add($"{label}: the reference contains control characters.");
+                fieldsValid = false;
+            }
+
+            if (!fieldsValid)
+            {
+                continue;
+            }
+
             linesByVoucher.TryGetValue(row.id, out var lines);
             parsedVouchers.Add(new ParsedVoucher(
-                row.id,
                 type,
                 row.number,
                 date,
                 row.narration,
                 row.reference,
+                row.is_reversal != 0,
                 lines ?? []));
         }
 
@@ -361,7 +381,6 @@ public static class TallyExportPlanner
                     continue;
                 }
 
-                openingTotal += line.amount_minor;
                 if (!infos.TryGetValue(accountId, out var accountInfo))
                 {
                     errors.Add(
@@ -385,6 +404,7 @@ public static class TallyExportPlanner
 
                 openingByAccount[accountId] =
                     openingByAccount.GetValueOrDefault(accountId) + line.amount_minor;
+                openingTotal += line.amount_minor;
             }
         }
 
@@ -444,10 +464,19 @@ public static class TallyExportPlanner
             }
 
             var label = VoucherLabel(voucher);
+            var exportType = voucher.Type;
             if (voucher.Type == VoucherType.Opening)
             {
-                errors.Add($"{label}: an Opening voucher cannot be exported in Transactions.xml.");
-                continue;
+                if (!voucher.IsReversal)
+                {
+                    errors.Add($"{label}: an Opening voucher cannot be exported in Transactions.xml.");
+                    continue;
+                }
+
+                // A reversed Opening voucher is dated on or after BooksStartDate and
+                // already carries negated lines; export it as a Journal so Tally's
+                // balances match The Book's Trial Balance.
+                exportType = VoucherType.Journal;
             }
 
             var aggregated = new List<AggregatedLine>();
@@ -543,13 +572,13 @@ public static class TallyExportPlanner
             }
 
             vouchers.Add(new TallyExportVoucher(
-                voucher.Type,
+                exportType,
                 voucher.Number,
                 voucher.Date,
                 TrimToNull(voucher.Narration),
                 TrimToNull(voucher.Reference),
                 exportLines));
-            voucherCounts[voucher.Type] = voucherCounts.GetValueOrDefault(voucher.Type) + 1;
+            voucherCounts[exportType] = voucherCounts.GetValueOrDefault(exportType) + 1;
         }
 
         var customGroups = customGroupOrder
@@ -586,7 +615,7 @@ public static class TallyExportPlanner
             }
             else if (info.NameValid)
             {
-                var parentName = info.LedgerParent ?? ResolveDefaultGroup(account.Type, info.NormalizedKey);
+                var parentName = info.LedgerParent!;
                 var openingMinor = openingAmounts.GetValueOrDefault(account.Id);
                 ledgers.Add(new TallyExportLedger(
                     account.Code,
@@ -1023,7 +1052,8 @@ public static class TallyExportPlanner
         string number,
         string date,
         string? narration,
-        string? reference);
+        string? reference,
+        long is_reversal);
 
     private sealed record VoucherLineRow(
         string voucher_id,
@@ -1032,11 +1062,11 @@ public static class TallyExportPlanner
         long sort_order);
 
     private sealed record ParsedVoucher(
-        string Id,
         VoucherType Type,
         string Number,
         DateOnly Date,
         string? Narration,
         string? Reference,
+        bool IsReversal,
         IReadOnlyList<VoucherLineRow> Lines);
 }

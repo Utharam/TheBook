@@ -526,6 +526,95 @@ public sealed class TallyExportXmlWriterTests : BookTest
     }
 
     [Fact]
+    public async Task Writes_reversed_opening_voucher_as_journal_on_reversal_date()
+    {
+        var settings = new BookSettings("Reversal Books", "INR", 2, 4, new DateOnly(2026, 4, 1));
+        await using var session = await BookSession.CreateAsync(TempBook(), settings);
+
+        var assets = await AddGroupAsync(session, "1", "Assets", AccountType.Asset);
+        var equity = await AddGroupAsync(session, "3", "Equity", AccountType.Equity);
+        var revenue = await AddGroupAsync(session, "4", "Revenue", AccountType.Revenue);
+        var cash = await AddLedgerAsync(session, "1000", "Cash", AccountType.Asset, assets.Id);
+        var capital = await AddLedgerAsync(session, "3000", "Capital", AccountType.Equity, equity.Id);
+        var sales = await AddLedgerAsync(session, "4000", "Sales", AccountType.Revenue, revenue.Id);
+
+        var opening = await PostAsync(
+            session,
+            VoucherType.Opening,
+            new DateOnly(2026, 3, 31),
+            "Opening balances",
+            null,
+            (cash.Id, -50000),
+            (capital.Id, 50000));
+        var reversal = await new PostingService(session).ReverseAsync(
+            opening.Id, new DateOnly(2026, 4, 1), "Reverse opening");
+        Assert.True(reversal.Success, string.Join(" ", reversal.Errors));
+        var replacement = await PostAsync(
+            session,
+            VoucherType.Opening,
+            new DateOnly(2026, 3, 31),
+            "Replacement opening",
+            null,
+            (cash.Id, -70000),
+            (capital.Id, 70000));
+        var journal = await PostAsync(
+            session,
+            VoucherType.Journal,
+            new DateOnly(2026, 4, 2),
+            "Sale entry",
+            null,
+            (cash.Id, -1000),
+            (sales.Id, 1000));
+
+        var plan = await TallyExportPlanner.BuildAsync(session);
+        Assert.False(plan.HasErrors, string.Join(Environment.NewLine, plan.Errors));
+
+        var result = await TallyExportXmlWriter.WriteAsync(plan, TempDirectory());
+        var transactionsText = await File.ReadAllTextAsync(result.TransactionsPath);
+        Assert.DoesNotContain(replacement.Number, transactionsText, StringComparison.Ordinal);
+
+        var transactions = XDocument.Parse(transactionsText);
+        var vouchers = Descendants(transactions, "VOUCHER").ToList();
+        Assert.Equal(
+            new[] { reversal.Voucher!.Number, journal.Number },
+            vouchers.Select(voucher => ChildValue(voucher, "VOUCHERNUMBER")).ToArray());
+
+        var reversalElement = vouchers[0];
+        AssertVoucher(reversalElement, "Journal", reversal.Voucher.Number, new DateOnly(2026, 4, 1));
+        Assert.Equal("Journal", (string?)reversalElement.Attribute("VCHTYPE"));
+        Assert.Equal("20260401", ChildValue(reversalElement, "DATE"));
+        Assert.Empty(Entries(reversalElement, "LEDGERENTRIES.LIST"));
+        var reversalEntries = Entries(reversalElement, "ALLLEDGERENTRIES.LIST");
+        Assert.Equal(2, reversalEntries.Count);
+        AssertEntry(reversalEntries[0], "Cash", "No", "500.00");
+        AssertEntry(reversalEntries[1], "Capital", "Yes", "-500.00");
+
+        var journalElement = vouchers[1];
+        AssertVoucher(journalElement, "Journal", journal.Number, new DateOnly(2026, 4, 2));
+        var journalEntries = Entries(journalElement, "ALLLEDGERENTRIES.LIST");
+        Assert.Equal(2, journalEntries.Count);
+        AssertEntry(journalEntries[0], "Cash", "Yes", "-10.00");
+        AssertEntry(journalEntries[1], "Sales", "No", "10.00");
+    }
+
+    [Fact]
+    public async Task Refuses_plans_with_decimal_places_outside_supported_range()
+    {
+        var plan = await BuildSimplePlanAsync();
+
+        foreach (var decimalPlaces in new[] { -1, 5 })
+        {
+            var folder = TempDirectory();
+            var invalidPlan = plan with { DecimalPlaces = decimalPlaces };
+            var error = await Assert.ThrowsAsync<InvalidOperationException>(
+                () => TallyExportXmlWriter.WriteAsync(invalidPlan, folder));
+            Assert.Contains("decimal places", error.Message, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("0 to 4", error.Message, StringComparison.Ordinal);
+            Assert.Empty(Directory.GetFileSystemEntries(folder));
+        }
+    }
+
+    [Fact]
     public async Task Writes_empty_book_envelopes_without_masters_or_vouchers()
     {
         var settings = new BookSettings("Empty Books", "INR", 2, 4, new DateOnly(2026, 4, 1));

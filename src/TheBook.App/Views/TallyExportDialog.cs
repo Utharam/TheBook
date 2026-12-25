@@ -44,7 +44,7 @@ public sealed class TallyExportDialog : ContentDialog
 
         _chooseFolderButton = new Button
         {
-            Content = "Choose folder...",
+            Content = "Choose folder…",
         };
         _chooseFolderButton.Click += OnChooseFolderClick;
         _folderText = new TextBlock
@@ -74,21 +74,6 @@ public sealed class TallyExportDialog : ContentDialog
             Text = BuildSummary(plan),
             TextWrapping = TextWrapping.Wrap,
         });
-        panel.Children.Add(new TextBlock
-        {
-            Text = $"Account mappings ({plan.Mappings.Count})",
-            FontWeight = FontWeights.SemiBold,
-        });
-        panel.Children.Add(BuildMappingList(plan.Mappings));
-        if (plan.Warnings.Count > 0)
-        {
-            panel.Children.Add(BuildList("Warnings:", plan.Warnings, warningBrush));
-        }
-
-        if (plan.Notes.Count > 0)
-        {
-            panel.Children.Add(BuildList("Notes:", plan.Notes, null));
-        }
 
         if (plan.HasErrors)
         {
@@ -100,6 +85,23 @@ public sealed class TallyExportDialog : ContentDialog
         panel.Children.Add(_folderText);
         panel.Children.Add(_targetPathText);
         panel.Children.Add(_folderErrorText);
+
+        if (plan.Warnings.Count > 0)
+        {
+            panel.Children.Add(BuildList("Warnings:", plan.Warnings, warningBrush));
+        }
+
+        if (plan.Notes.Count > 0)
+        {
+            panel.Children.Add(BuildList("Notes:", plan.Notes, null));
+        }
+
+        panel.Children.Add(new TextBlock
+        {
+            Text = $"Account mappings ({plan.Mappings.Count})",
+            FontWeight = FontWeights.SemiBold,
+        });
+        panel.Children.Add(BuildMappingList(plan.Mappings));
 
         Content = new ScrollViewer
         {
@@ -179,6 +181,10 @@ public sealed class TallyExportDialog : ContentDialog
     {
         _folderErrorText.Text = message ?? string.Empty;
         _folderErrorText.Visibility = message is null ? Visibility.Collapsed : Visibility.Visible;
+        if (message is not null && _folderErrorText.XamlRoot is not null)
+        {
+            _folderErrorText.StartBringIntoView();
+        }
     }
 
     private void UpdatePrimaryButtonState()
@@ -258,7 +264,7 @@ public sealed class TallyExportDialog : ContentDialog
             .AppendLine(plan.BooksStartDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
         builder.Append("Currency: ").AppendLine(currency);
         builder.Append("Decimal places: ")
-            .AppendLine(plan.DecimalPlaces.ToString(CultureInfo.InvariantCulture));
+            .AppendLine(decimalPlaces.ToString(CultureInfo.InvariantCulture));
         builder.AppendLine();
         builder.Append("Custom groups to create: ")
             .AppendLine(summary.CustomGroupCount.ToString(CultureInfo.CurrentCulture));

@@ -61,10 +61,10 @@ Importing into or merging with an existing book is not supported in this version
 You can send a The Book company to TallyPrime as two XML files from **Settings** > **Export**:
 
 1. Click **Export to Tally (XML)…**. The preview shows the book name, books start date, currency, decimal places, counts (custom groups to create, standard groups referenced, ledgers, opening balance ledgers, opening debit/credit totals), vouchers by type, the automatic account mappings (`Code BookName -> TallyName (Kind)`), warnings, notes, and any errors.
-2. **Choose folder...** opens the system folder picker. The dialog shows the two target files; **Export** stays disabled while errors exist, no folder is chosen, or either target already exists.
+2. **Choose folder…** opens the system folder picker. The dialog shows the two target files; **Export** stays disabled while errors exist, no folder is chosen, or either target already exists.
 3. Click **Export**. The files are written as `Masters.xml` and `Transactions.xml` in the chosen folder (UTF-8 XML with an XML declaration), and Settings shows a success message with the folder and the Tally import steps. Existing files are never overwritten: if either target exists the dialog names it and disables Export, and the writer also refuses and writes neither.
 
-Masters contains the custom groups (parent-first) and every ledger under its mapped Tally group with its opening balance (the signed sum of lines dated before the books start date; zero openings are omitted; Opening vouchers are not written to `Transactions.xml`). Transactions contains every non-opening voucher dated on or after the books start date, aggregated per account, with voucher types Journal, Receipt, Payment, Contra, Sales, and Purchase, narration, and reference copied from the book. Built-in Tally groups are not emitted. The book's full history is exported in one file, including multiple fiscal years.
+Masters contains the custom groups (parent-first) and every ledger under its mapped Tally group with its opening balance (the signed sum of lines dated before the books start date; zero openings are omitted; Opening vouchers are not written to `Transactions.xml`). Transactions contains every non-opening voucher dated on or after the books start date, aggregated per account, with voucher types Journal, Receipt, Payment, Contra, Sales, and Purchase, narration, and reference copied from the book. A reversed Opening voucher (dated on or after the books start date) is written to `Transactions.xml` as a Journal with its negated lines, so Tally's Trial Balance matches The Book's Trial Balance after an opening correction; a non-reversed Opening voucher dated on or after the books start date is an export error. Built-in Tally groups are not emitted. The book's full history is exported in one file, including multiple fiscal years.
 
 The mapping is automatic and read-only in this version: group names matching a Tally standard group are kept, the generic Assets/Liabilities/Equity/Revenue/Expenses roots are transparent, other groups become custom Tally groups under a mapped parent, and other ledgers map by their group/type and name hints (or the account-type default). Adjust the book's chart or names and reopen the preview to change a mapping. Warnings call out a non-INR currency or decimal places other than 2 (create the Tally company with the matching base currency and decimal places; Tally XML does not carry currency or scale), and a note calls out books spanning multiple fiscal years (use Tally's Change Period to view older years).
 
@@ -95,7 +95,7 @@ dotnet run --project src/TheBook.App/TheBook.App.csproj
 dotnet test TheBook.sln
 ```
 
-Current status: 364 tests passing (188 Core, 124 Data, 52 Reports).
+Current status: 374 tests passing (188 Core, 133 Data, 53 Reports).
 
 ## Keyboard
 
