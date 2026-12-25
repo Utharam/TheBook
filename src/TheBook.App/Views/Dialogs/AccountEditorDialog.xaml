@@ -9,8 +9,11 @@
     Title="Account"
     PrimaryButtonText="Save"
     CloseButtonText="Cancel"
-    DefaultButton="Primary"
-    MaxWidth="520">
+    DefaultButton="Primary">
+
+    <ContentDialog.Resources>
+        <x:Double x:Key="ContentDialogMaxWidth">520</x:Double>
+    </ContentDialog.Resources>
 
     <ScrollViewer MaxHeight="520" VerticalScrollBarVisibility="Auto">
         <StackPanel Spacing="12" MinWidth="420">

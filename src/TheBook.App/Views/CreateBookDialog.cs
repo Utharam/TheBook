@@ -1,5 +1,6 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using TheBook_App.Controls;
 using TheBook_App.ViewModels;
 
 namespace TheBook_App.Views;
@@ -14,7 +15,7 @@ public sealed class CreateBookDialog : ContentDialog
     private readonly TextBox _currencyBox;
     private readonly NumberBox _decimalsBox;
     private readonly NumberBox _fiscalYearBox;
-    private readonly DatePicker _startDatePicker;
+    private readonly SmartDateBox _startDateBox;
     private readonly TextBlock _errorText;
     private readonly TextBlock _pathText;
 
@@ -45,11 +46,11 @@ public sealed class CreateBookDialog : ContentDialog
             SmallChange = 1,
             Header = "Fiscal year start month",
         };
-        _startDatePicker = new DatePicker
+        _startDateBox = new SmartDateBox
         {
             Header = "Books start date",
         };
-        _startDatePicker.Date = new DateTimeOffset(new DateTime(DateTime.Now.Year, 1, 1));
+        _startDateBox.Date = new DateTimeOffset(new DateTime(DateTime.Now.Year, 1, 1));
         _errorText = new TextBlock
         {
             Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["TheBook.DangerBrush"],
@@ -70,7 +71,7 @@ public sealed class CreateBookDialog : ContentDialog
                 _currencyBox,
                 _decimalsBox,
                 _fiscalYearBox,
-                _startDatePicker,
+                _startDateBox,
                 _pathText,
                 _errorText,
             },
@@ -87,7 +88,7 @@ public sealed class CreateBookDialog : ContentDialog
 
     public int FiscalYearStartMonth => (int)_fiscalYearBox.Value;
 
-    public DateOnly BooksStartDate => DateOnly.FromDateTime(_startDatePicker.Date.DateTime);
+    public DateOnly BooksStartDate => DateOnly.FromDateTime(_startDateBox.Date.Date);
 
     private void OnNameChanged(object sender, TextChangedEventArgs args)
     {

@@ -34,7 +34,12 @@ public sealed record DaybookVoucherRow(
 }
 
 /// <summary>One expanded voucher line with natural Dr/Cr amounts.</summary>
-public sealed record DaybookLineRow(string AccountLabel, string MemoText, string DebitText, string CreditText);
+public sealed record DaybookLineRow(string AccountLabel, string MemoText, string DebitText, string CreditText)
+{
+    public override string ToString() => string.IsNullOrWhiteSpace(MemoText)
+        ? AccountLabel
+        : $"{AccountLabel} · {MemoText}";
+}
 
 /// <summary>
 /// The daybook: a date window, a voucher-type filter, a case-insensitive search
@@ -63,6 +68,21 @@ public partial class DaybookViewModel : ReportViewModelBase
 
     [ObservableProperty]
     public partial string SearchText { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial bool HasNoVouchers { get; set; }
+
+    [ObservableProperty]
+    public partial string EmptyStateText { get; set; } = string.Empty;
+
+    /// <summary>Raised after the row projection changes (load, filter, or expansion).</summary>
+    public event Action? RowsReloaded;
+
+    [RelayCommand]
+    private void ShowAllTime() => PresetIndex = (int)DatePreset.AllTime;
+
+    [RelayCommand]
+    private void ShowThisFiscalYear() => PresetIndex = (int)DatePreset.ThisFiscalYear;
 
     public IReadOnlyList<string> TypeLabels { get; } =
     [
@@ -169,10 +189,17 @@ public partial class DaybookViewModel : ReportViewModelBase
         _accountsById = accountsById;
         RebuildRows();
         StatusText = _entries.Count == 0
-            ? "No vouchers in this window."
+            ? $"No vouchers {DatePresets.FormatWindow(start, end)}."
             : $"{_entries.Count} voucher{(_entries.Count == 1 ? string.Empty : "s")} · " +
               DatePresets.FormatWindow(start, end) +
               (type is null ? string.Empty : $" of type {type}");
+        HasNoVouchers = _entries.Count == 0;
+        EmptyStateText = _entries.Count == 0
+            ? $"No vouchers {DatePresets.FormatWindow(start, end)}" +
+              (type is null ? string.Empty : $" of type {type}") +
+              (string.IsNullOrWhiteSpace(SearchText) ? "." : $" matching “{SearchText.Trim()}”.") +
+              " Try another window or show all time."
+            : string.Empty;
     }
 
     private void RebuildRows()
@@ -201,7 +228,7 @@ public partial class DaybookViewModel : ReportViewModelBase
                     entry.VoucherId,
                     entry.Number,
                     entry.Type.ToString(),
-                    entry.Narration ?? string.Empty,
+                    VoucherNarration.For(entry, _accountsById),
                     entry.Reference ?? string.Empty,
                     ReportFormatting.Amount(entry.DebitMinor, settings),
                     ReportFormatting.Amount(entry.CreditMinor, settings),
@@ -226,6 +253,8 @@ public partial class DaybookViewModel : ReportViewModelBase
                 }
             }
         }
+
+        RowsReloaded?.Invoke();
     }
 
     public void ToggleLines(DaybookVoucherRow row)

@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.UI.Xaml;
 using TheBook.Core;
+using TheBook.Data;
 using TheBook.Reports;
 
 namespace TheBook_App.ViewModels;
@@ -102,6 +103,12 @@ public partial class HomeViewModel : ObservableObject
     public partial bool HasNoEntries { get; set; }
 
     [ObservableProperty]
+    public partial string FiscalYearNotice { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial Visibility FiscalYearNoticeVisibility { get; set; } = Visibility.Collapsed;
+
+    [ObservableProperty]
     public partial string ErrorText { get; set; } = string.Empty;
 
     [ObservableProperty]
@@ -141,6 +148,8 @@ public partial class HomeViewModel : ObservableObject
                 fiscalYear.Start,
                 today);
             var recent = await new DaybookService().GetRecentAsync(session, 4);
+            var accountsById = (await new AccountRepository(session).GetAllAsync())
+                .ToDictionary(account => account.Id);
 
             BookName = settings.Name;
             LedgerFileName = Path.GetFileName(session.Path);
@@ -160,12 +169,29 @@ public partial class HomeViewModel : ObservableObject
             var rows = recent
                 .Select(entry => new HomeRecentEntry(
                     entry.VoucherId,
-                    entry.Date.ToString("dd MMM", CultureInfo.CurrentCulture),
-                    string.IsNullOrWhiteSpace(entry.Narration) ? "No narration" : entry.Narration,
+                    entry.Date.Year == today.Year
+                        ? entry.Date.ToString("dd MMM", CultureInfo.CurrentCulture)
+                        : entry.Date.ToString("dd MMM yyyy", CultureInfo.CurrentCulture),
+                    VoucherNarration.For(entry, accountsById),
                     entry.Number,
                     ReportFormatting.Amount(entry.DebitMinor, settings)))
                 .ToList();
             var hasEntries = rows.Count > 0;
+
+            // The book's vouchers may all sit in an earlier fiscal year; say so
+            // instead of presenting a quiet zero for the current year.
+            if (recent.Count > 0 && recent[0].Date < fiscalYear.Start)
+            {
+                FiscalYearNotice =
+                    $"No entries in {FiscalYearText} \u00b7 latest entry " +
+                    $"{recent[0].Date.ToString("dd MMM yyyy", CultureInfo.CurrentCulture)}";
+                FiscalYearNoticeVisibility = Visibility.Visible;
+            }
+            else
+            {
+                FiscalYearNotice = string.Empty;
+                FiscalYearNoticeVisibility = Visibility.Collapsed;
+            }
 
             UpdateBalanceState(balanceSheet.Totals, hasEntries, settings);
             UpdateSummaries(balanceSheet.Totals, profitAndLoss.Totals, settings);

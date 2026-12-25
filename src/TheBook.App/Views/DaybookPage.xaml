@@ -9,6 +9,10 @@
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     mc:Ignorable="d">
 
+    <Page.KeyboardAccelerators>
+        <KeyboardAccelerator Key="F" Modifiers="Control" Invoked="OnFindAccelerator" />
+    </Page.KeyboardAccelerators>
+
     <Page.Resources>
         <!-- Shared column widths: the header grid, voucher rows, and expanded
              lines all use 44 / 120 / 90 / * / 130 / 110 / 110 so numbers line up. -->
@@ -173,6 +177,7 @@
             Spacing="8"
             Margin="0,12,0,8">
             <controls:DateRangeFilter
+                x:Name="PeriodFilter"
                 PresetIndex="{Binding PresetIndex, Mode=TwoWay}"
                 StartDate="{Binding StartDate, Mode=TwoWay}"
                 EndDate="{Binding EndDate, Mode=TwoWay}" />
@@ -182,7 +187,9 @@
                 ItemsSource="{Binding TypeLabels}"
                 SelectedIndex="{Binding TypeIndex, Mode=TwoWay}" />
             <TextBox
+                x:Name="SearchBox"
                 Header="Search"
+                AutomationProperties.Name="Search daybook"
                 PlaceholderText="Number, narration, or reference"
                 MinWidth="240"
                 Text="{Binding SearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
@@ -224,9 +231,41 @@
         </Grid>
 
         <ListView
+            x:Name="RowsList"
             Grid.Row="4"
             ItemsSource="{Binding Rows}"
             ItemTemplateSelector="{StaticResource RowSelector}"
-            SelectionMode="None" />
+            SelectionMode="Single"
+            AutomationProperties.Name="Daybook vouchers"
+            PreviewKeyDown="OnRowsPreviewKeyDown" />
+
+        <Border
+            Grid.Row="4"
+            VerticalAlignment="Top"
+            Margin="0,16,0,0"
+            Padding="20"
+            Background="{ThemeResource TheBook.SurfaceBrush}"
+            BorderBrush="{ThemeResource TheBook.LineBrush}"
+            BorderThickness="1"
+            CornerRadius="8"
+            Visibility="{Binding HasNoVouchers, Converter={StaticResource BoolToVisibility}}">
+            <StackPanel Spacing="10">
+                <TextBlock
+                    Text="{Binding EmptyStateText}"
+                    TextWrapping="Wrap"
+                    Style="{StaticResource TheBook.HintTextBlockStyle}" />
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Button
+                        x:Name="ShowAllTimeButton"
+                        Content="Show all time"
+                        Style="{StaticResource TheBook.AccentButtonStyle}"
+                        Click="OnShowAllTimeClick" />
+                    <Button
+                        x:Name="ShowThisFiscalYearButton"
+                        Content="Show this fiscal year"
+                        Click="OnShowThisFiscalYearClick" />
+                </StackPanel>
+            </StackPanel>
+        </Border>
     </Grid>
 </Page>

@@ -1,9 +1,12 @@
+using System.Collections.ObjectModel;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using System.Windows.Input;
 using TheBook.Core;
+using Windows.System;
 
 namespace TheBook_App.Controls;
 
@@ -22,9 +25,10 @@ public sealed class TreeTableColumn
 }
 
 /// <summary>
-/// Virtualized tree table used by the trial balance and ledger. Rows come from
-/// <see cref="TreeTableFlattener"/>; group rows toggle with a chevron or a
-/// row click.
+/// Virtualized tree table used by reports and the ledger. Rows come from
+/// <see cref="TreeTableFlattener"/>; group rows toggle with a chevron, click,
+/// or keyboard. The visible row collection is persistent so focus and selection
+/// can be restored after a group expands or collapses.
 /// </summary>
 public sealed partial class TreeTable : UserControl
 {
@@ -35,6 +39,13 @@ public sealed partial class TreeTable : UserControl
             typeof(TreeTable),
             new PropertyMetadata(null, OnColumnsChanged));
 
+    private const int PageRows = 10;
+    private const int LeftBracketKey = 219;
+    private const int RightBracketKey = 221;
+
+    private readonly ObservableCollection<TreeTableRow> _visibleRows = [];
+    private readonly Dictionary<TreeTableRow, TreeTableRow> _parentByRow =
+        new(TreeTableRowReferenceComparer.Instance);
     private IReadOnlyList<TreeTableRow>? _roots;
     private readonly HashSet<TreeTableRow> _expandedRows = new(TreeTableRowReferenceComparer.Instance);
     private ScrollViewer? _rowsScrollViewer;
@@ -42,6 +53,7 @@ public sealed partial class TreeTable : UserControl
     public TreeTable()
     {
         InitializeComponent();
+        RowsList.ItemsSource = _visibleRows;
         RowsList.ItemClick += OnRowClick;
         RowsList.ContainerContentChanging += OnContainerContentChanging;
         RowsList.SizeChanged += OnRowsSizeChanged;
@@ -51,9 +63,12 @@ public sealed partial class TreeTable : UserControl
 
     /// <summary>
     /// Raised for every row click, groups included (a group row click also
-    /// toggles it). Report pages use this to open vouchers from a row.
+    /// toggles it). Report pages use this to drill into an account.
     /// </summary>
     public event Action<TreeTableRow>? RowClicked;
+
+    /// <summary>Raised when Enter or Space activates a leaf row from the keyboard.</summary>
+    public event Action<TreeTableRow>? RowActivated;
 
     /// <summary>
     /// Optional command invoked with the toggled group row so a view model can
@@ -67,6 +82,8 @@ public sealed partial class TreeTable : UserControl
         set => SetValue(ColumnsProperty, value);
     }
 
+    public TreeTableRow? SelectedRow => RowsList.SelectedItem as TreeTableRow;
+
     /// <summary>
     /// Sets the tree the table displays. Rows marked <c>IsExpanded</c> start
     /// expanded; toggling afterwards is owned by this control.
@@ -77,7 +94,77 @@ public sealed partial class TreeTable : UserControl
         _roots = roots;
         _expandedRows.Clear();
         SeedExpanded(roots);
-        Refresh(preserveScroll: false);
+        BuildParents(roots, null);
+        Refresh(preserveScroll: false, focusRow: null);
+    }
+
+    /// <summary>
+    /// Selects a row (for example a restored account) and gives it keyboard focus,
+    /// expanding collapsed ancestors when the row is currently hidden.
+    /// </summary>
+    public void SelectAndFocus(TreeTableRow? row)
+    {
+        if (row is null)
+        {
+            return;
+        }
+
+        if (!_visibleRows.Contains(row))
+        {
+            var expandedAncestor = false;
+            var current = row;
+            while (_parentByRow.TryGetValue(current, out var parent))
+            {
+                if (_expandedRows.Add(parent))
+                {
+                    expandedAncestor = true;
+                }
+
+                current = parent;
+            }
+
+            if (expandedAncestor)
+            {
+                Refresh(preserveScroll: false, focusRow: row);
+                return;
+            }
+
+            return;
+        }
+
+        RowsList.SelectedItem = row;
+        RowsList.ScrollIntoView(row);
+        FocusRowDeferred(row);
+    }
+
+    /// <summary>Focuses the selected row, or the first row when none is selected.</summary>
+    public void FocusList()
+    {
+        if (_visibleRows.Count == 0)
+        {
+            RowsList.Focus(FocusState.Programmatic);
+            return;
+        }
+
+        var target = RowsList.SelectedItem as TreeTableRow ?? _visibleRows[0];
+        SelectAndFocus(target);
+    }
+
+    public void ExpandAll()
+    {
+        foreach (var group in EnumerateGroups(_roots))
+        {
+            _ = _expandedRows.Add(group);
+        }
+
+        Refresh(preserveScroll: true, focusRow: SelectedRow ?? _visibleRows.FirstOrDefault());
+    }
+
+    public void CollapseAll()
+    {
+        var selected = SelectedRow;
+        _expandedRows.Clear();
+        Refresh(preserveScroll: true, focusRow: selected ?? _visibleRows.FirstOrDefault());
     }
 
     private void SeedExpanded(IReadOnlyList<TreeTableRow> rows)
@@ -96,7 +183,49 @@ public sealed partial class TreeTable : UserControl
         }
     }
 
-    private void Refresh(bool preserveScroll)
+    private void BuildParents(IReadOnlyList<TreeTableRow> rows, TreeTableRow? parent)
+    {
+        if (parent is null)
+        {
+            _parentByRow.Clear();
+        }
+
+        foreach (var row in rows)
+        {
+            if (parent is not null)
+            {
+                _parentByRow[row] = parent;
+            }
+
+            if (row.Children is { Count: > 0 } children)
+            {
+                BuildParents(children, row);
+            }
+        }
+    }
+
+    private static IEnumerable<TreeTableRow> EnumerateGroups(IReadOnlyList<TreeTableRow>? rows)
+    {
+        if (rows is null)
+        {
+            yield break;
+        }
+
+        foreach (var row in rows)
+        {
+            if (row.IsGroup)
+            {
+                yield return row;
+            }
+
+            foreach (var child in EnumerateGroups(row.Children))
+            {
+                yield return child;
+            }
+        }
+    }
+
+    private void Refresh(bool preserveScroll, TreeTableRow? focusRow)
     {
         double offset = 0;
         if (preserveScroll && _rowsScrollViewer is not null)
@@ -104,9 +233,26 @@ public sealed partial class TreeTable : UserControl
             offset = _rowsScrollViewer.VerticalOffset;
         }
 
-        RowsList.ItemsSource = _roots is null
-            ? null
+        var selected = focusRow ?? RowsList.SelectedItem as TreeTableRow;
+        var flat = _roots is null
+            ? []
             : TreeTableFlattener.Flatten(_roots, row => _expandedRows.Contains(row));
+        var remembered = selected is not null && flat.Contains(selected) ? selected : null;
+
+        // Keep the same ObservableCollection bound to the ListView; rewriting
+        // its members avoids swapping ItemsSource and losing UI identity.
+        _visibleRows.Clear();
+        foreach (var row in flat)
+        {
+            _visibleRows.Add(row);
+        }
+
+        if (remembered is not null)
+        {
+            RowsList.SelectedItem = remembered;
+            RowsList.ScrollIntoView(remembered);
+            FocusRowDeferred(remembered);
+        }
 
         if (preserveScroll)
         {
@@ -117,6 +263,22 @@ public sealed partial class TreeTable : UserControl
         UpdateHeaderWidth();
     }
 
+    private void FocusRowDeferred(TreeTableRow row)
+    {
+        _ = DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+        {
+            RowsList.UpdateLayout();
+            if (RowsList.ContainerFromItem(row) is Control container)
+            {
+                container.Focus(FocusState.Keyboard);
+            }
+            else
+            {
+                RowsList.Focus(FocusState.Keyboard);
+            }
+        });
+    }
+
     private void ToggleRow(TreeTableRow row)
     {
         if (!_expandedRows.Remove(row))
@@ -124,7 +286,7 @@ public sealed partial class TreeTable : UserControl
             _ = _expandedRows.Add(row);
         }
 
-        Refresh(preserveScroll: true);
+        Refresh(preserveScroll: true, focusRow: row);
         ToggleCommand?.Execute(row);
     }
 
@@ -139,9 +301,131 @@ public sealed partial class TreeTable : UserControl
         {
             ToggleRow(row);
         }
+        else
+        {
+            RowsList.SelectedItem = row;
+        }
 
         RowClicked?.Invoke(row);
     }
+
+    private void OnRowsPreviewKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (_visibleRows.Count == 0)
+        {
+            return;
+        }
+
+        var current = RowsList.SelectedItem as TreeTableRow;
+        var index = current is null ? -1 : _visibleRows.IndexOf(current);
+        var control = IsKeyDown(VirtualKey.Control);
+
+        if (control && (int)e.Key == RightBracketKey)
+        {
+            ExpandAll();
+            e.Handled = true;
+            return;
+        }
+
+        if (control && (int)e.Key == LeftBracketKey)
+        {
+            CollapseAll();
+            e.Handled = true;
+            return;
+        }
+
+        switch (e.Key)
+        {
+            case VirtualKey.Down:
+                SelectIndex(Math.Min(_visibleRows.Count - 1, Math.Max(0, index + 1)));
+                e.Handled = true;
+                break;
+            case VirtualKey.Up:
+                SelectIndex(current is null ? 0 : Math.Max(0, index - 1));
+                e.Handled = true;
+                break;
+            case VirtualKey.Home:
+                SelectIndex(0);
+                e.Handled = true;
+                break;
+            case VirtualKey.End:
+                SelectIndex(_visibleRows.Count - 1);
+                e.Handled = true;
+                break;
+            case VirtualKey.PageDown:
+                SelectIndex(Math.Min(_visibleRows.Count - 1, Math.Max(0, index) + PageRows));
+                e.Handled = true;
+                break;
+            case VirtualKey.PageUp:
+                SelectIndex(current is null ? 0 : Math.Max(0, index - PageRows));
+                e.Handled = true;
+                break;
+            case VirtualKey.Right:
+                if (current is not null)
+                {
+                    if (current.IsGroup)
+                    {
+                        if (!_expandedRows.Contains(current))
+                        {
+                            ToggleRow(current);
+                        }
+                        else if (index + 1 < _visibleRows.Count)
+                        {
+                            SelectIndex(index + 1);
+                        }
+                    }
+                }
+
+                e.Handled = true;
+                break;
+            case VirtualKey.Left:
+                if (current is not null)
+                {
+                    if (current.IsGroup && _expandedRows.Contains(current))
+                    {
+                        ToggleRow(current);
+                    }
+                    else if (_parentByRow.TryGetValue(current, out var parent))
+                    {
+                        SelectAndFocus(parent);
+                    }
+                }
+
+                e.Handled = true;
+                break;
+            case VirtualKey.Space:
+            case VirtualKey.Enter:
+                if (current is not null)
+                {
+                    if (current.IsGroup)
+                    {
+                        ToggleRow(current);
+                    }
+                    else
+                    {
+                        RowActivated?.Invoke(current);
+                    }
+                }
+
+                e.Handled = true;
+                break;
+        }
+    }
+
+    private void SelectIndex(int index)
+    {
+        if (_visibleRows.Count == 0)
+        {
+            return;
+        }
+
+        var clamped = Math.Clamp(index, 0, _visibleRows.Count - 1);
+        SelectAndFocus(_visibleRows[clamped]);
+    }
+
+    private static bool IsKeyDown(VirtualKey key) =>
+        (Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(key) &
+            Windows.UI.Core.CoreVirtualKeyStates.Down) == Windows.UI.Core.CoreVirtualKeyStates.Down;
 
     private void OnContainerContentChanging(ListViewBase sender, ContainerContentChangingEventArgs args)
     {

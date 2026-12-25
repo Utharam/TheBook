@@ -78,7 +78,9 @@
                 Grid.Row="1"
                 SelectionMode="Single"
                 IsItemClickEnabled="True"
-                ItemTemplate="{StaticResource TreeTableRowTemplate}" />
+                ItemTemplate="{StaticResource TreeTableRowTemplate}"
+                AutomationProperties.Name="Rows"
+                PreviewKeyDown="OnRowsPreviewKeyDown" />
         </Grid>
     </Border>
 </UserControl>

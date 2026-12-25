@@ -32,6 +32,10 @@ public sealed partial class OpeningBalanceRow : ObservableObject
 
     public bool IsFocused { get; init; }
 
+    public bool IsLocked { get; init; }
+
+    public double InputOpacity => IsLocked ? 0.65 : 1.0;
+
     /// <summary>Visible mark used by the account shortcut to highlight its row.</summary>
     public string FocusMarker => IsFocused ? "\u25C0" : string.Empty;
 }
@@ -56,6 +60,36 @@ public partial class OpeningBalancesViewModel : ObservableObject
     }
 
     public ObservableCollection<OpeningBalanceRow> Rows { get; } = [];
+
+    /// <summary>Rows after the account filter / focused-account restriction; bound to the list.</summary>
+    public ObservableCollection<OpeningBalanceRow> VisibleRows { get; } = [];
+
+    [ObservableProperty]
+    public partial string FilterText { get; set; } = string.Empty;
+
+    partial void OnFilterTextChanged(string value)
+    {
+        ApplyFilter();
+        OnPropertyChanged(nameof(CanShowAllAccounts));
+    }
+
+    [ObservableProperty]
+    public partial bool HasExistingOpening { get; set; }
+
+    [ObservableProperty]
+    public partial string ExistingOpeningText { get; set; } = string.Empty;
+
+    /// <summary>Show-all is offered only while a focused-account or text filter is narrowing the list.</summary>
+    public bool CanShowAllAccounts => FocusAccountId is not null || !string.IsNullOrWhiteSpace(FilterText);
+
+    [RelayCommand]
+    private void OpenExisting()
+    {
+        if (_existingOpeningId is Guid id)
+        {
+            _shell.RequestVoucher(id);
+        }
+    }
 
     [ObservableProperty]
     public partial long DifferenceMinor { get; set; }
@@ -93,6 +127,7 @@ public partial class OpeningBalancesViewModel : ObservableObject
     public async Task OpenAsync(Guid? focusAccountId = null)
     {
         FocusAccountId = focusAccountId;
+        OnPropertyChanged(nameof(CanShowAllAccounts));
 
         var session = _shell.Session;
         if (session is null)
@@ -101,6 +136,8 @@ public partial class OpeningBalancesViewModel : ObservableObject
             _accounts = new Dictionary<Guid, Account>();
             _settings = null;
             FocusAccountText = string.Empty;
+            HasExistingOpening = false;
+            ExistingOpeningText = string.Empty;
             ErrorText = "Open a book before setting opening balances.";
             StatusText = string.Empty;
             CanPost = false;
@@ -150,6 +187,7 @@ public partial class OpeningBalancesViewModel : ObservableObject
             var row = new OpeningBalanceRow(account.Id, account.Code, account.Name)
             {
                 IsFocused = focusAccountId == account.Id,
+                IsLocked = _existingOpeningId is not null,
             };
 
             if (signed < 0)
@@ -165,10 +203,42 @@ public partial class OpeningBalancesViewModel : ObservableObject
             Rows.Add(row);
         }
 
+        HasExistingOpening = _existingOpeningId is not null;
+        ExistingOpeningText = _existingOpeningId is null
+            ? string.Empty
+            : string.IsNullOrWhiteSpace(existingNumber)
+                ? "Open opening voucher"
+                : $"Open {existingNumber}";
         StatusText = _existingOpeningId is null
             ? $"Enter one balanced opening voucher dated {OpeningDateText}."
             : $"Opening voucher {existingNumber} already exists. Reverse it before posting a new one.";
+        FilterText = string.Empty;
+        ApplyFilter();
         Recalculate();
+    }
+
+    private void ApplyFilter()
+    {
+        var query = FilterText.Trim();
+        VisibleRows.Clear();
+        foreach (var row in Rows)
+        {
+            if (FocusAccountId is Guid focusId && row.AccountId != focusId)
+            {
+                continue;
+            }
+
+            if (query.Length > 0 &&
+                !row.Code.Contains(query, StringComparison.OrdinalIgnoreCase) &&
+                !row.Name.Contains(query, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            VisibleRows.Add(row);
+        }
+
+        OnPropertyChanged(nameof(CanShowAllAccounts));
     }
 
     [RelayCommand(CanExecute = nameof(CanPost))]
@@ -193,7 +263,14 @@ public partial class OpeningBalancesViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private async Task ClearFocusAsync() => await OpenAsync(null);
+    private void ClearFocus()
+    {
+        FocusAccountId = null;
+        FilterText = string.Empty;
+        FocusAccountText = string.Empty;
+        ApplyFilter();
+        OnPropertyChanged(nameof(CanShowAllAccounts));
+    }
 
     private void OnRowChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
     {
@@ -270,6 +347,7 @@ public partial class OpeningBalancesViewModel : ObservableObject
         }
 
         Rows.Clear();
+        VisibleRows.Clear();
         _result = null;
         ErrorText = string.Empty;
         DifferenceMinor = 0;

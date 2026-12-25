@@ -7,6 +7,12 @@
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     mc:Ignorable="d">
 
+    <Page.KeyboardAccelerators>
+        <KeyboardAccelerator Key="T" Invoked="OnTrialBalanceAccelerator" />
+        <KeyboardAccelerator Key="P" Invoked="OnProfitAndLossAccelerator" />
+        <KeyboardAccelerator Key="B" Invoked="OnBalanceSheetAccelerator" />
+    </Page.KeyboardAccelerators>
+
     <Grid Background="{ThemeResource TheBook.PaperBrush}" Padding="{StaticResource TheBook.PagePadding}">
         <StackPanel
             MaxWidth="720"
@@ -25,6 +31,7 @@
             <StackPanel Margin="0,24,0,0" Spacing="20">
                 <StackPanel Spacing="2">
                     <HyperlinkButton
+                        x:Name="TrialBalanceLink"
                         Content="Trial balance"
                         HorizontalAlignment="Left"
                         Padding="0"

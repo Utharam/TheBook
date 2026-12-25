@@ -76,6 +76,8 @@ public sealed partial class DateRangeFilter : UserControl
             var custom = (DatePreset)PresetIndex == DatePreset.Custom;
             FromBox.Visibility = custom ? Visibility.Visible : Visibility.Collapsed;
             ToBox.Visibility = custom ? Visibility.Visible : Visibility.Collapsed;
+            SyncPicker(FromBox, StartDate);
+            SyncPicker(ToBox, EndDate);
         }
         finally
         {
@@ -83,20 +85,33 @@ public sealed partial class DateRangeFilter : UserControl
         }
     }
 
+    /// <summary>Moves focus to the Period picker (Alt+F2 on report pages).</summary>
+    public void FocusPreset()
+    {
+        PresetBox.Focus(FocusState.Keyboard);
+        PresetBox.IsDropDownOpen = true;
+    }
+
+    /// <summary>Moves focus to the custom From box when the window is Custom.</summary>
+    public void FocusFrom() => FromBox.FocusInput();
+
     private static void OnStartDateChanged(DependencyObject sender, DependencyPropertyChangedEventArgs args) =>
         ((DateRangeFilter)sender).SyncPicker(((DateRangeFilter)sender).FromBox, ((DateRangeFilter)sender).StartDate);
 
     private static void OnEndDateChanged(DependencyObject sender, DependencyPropertyChangedEventArgs args) =>
         ((DateRangeFilter)sender).SyncPicker(((DateRangeFilter)sender).ToBox, ((DateRangeFilter)sender).EndDate);
 
-    // DatePicker.Date is a DateTimeOffset; keep the picker and the DateOnly
-    // property in step without re-entering the user-change handlers.
-    private void SyncPicker(DatePicker picker, DateOnly value)
+    private void SyncPicker(SmartDateBox box, DateOnly value)
     {
         _syncing = true;
         try
         {
-            picker.Date = new DateTimeOffset(value.Year, value.Month, value.Day, 0, 0, 0, TimeSpan.Zero);
+            if (value == default || value == DateOnly.MinValue || value == DateOnly.MaxValue)
+            {
+                return;
+            }
+
+            box.Date = new DateTimeOffset(value.Year, value.Month, value.Day, 0, 0, 0, TimeSpan.Zero);
         }
         finally
         {
@@ -118,7 +133,7 @@ public sealed partial class DateRangeFilter : UserControl
         PresetIndex = PresetBox.SelectedIndex;
     }
 
-    private void OnFromChanged(object sender, DatePickerValueChangedEventArgs args)
+    private void OnFromChanged(object? sender, EventArgs args)
     {
         if (_syncing)
         {
@@ -128,7 +143,7 @@ public sealed partial class DateRangeFilter : UserControl
         StartDate = DateOnly.FromDateTime(FromBox.Date.Date);
     }
 
-    private void OnToChanged(object sender, DatePickerValueChangedEventArgs args)
+    private void OnToChanged(object? sender, EventArgs args)
     {
         if (_syncing)
         {

@@ -28,6 +28,7 @@
             Spacing="8"
             Margin="0,12,0,8">
             <controls:DateRangeFilter
+                x:Name="PeriodFilter"
                 PresetIndex="{Binding PresetIndex, Mode=TwoWay}"
                 StartDate="{Binding StartDate, Mode=TwoWay}"
                 EndDate="{Binding EndDate, Mode=TwoWay}" />

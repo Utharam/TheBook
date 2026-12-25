@@ -25,6 +25,7 @@ public sealed record AccountDraft(
 public partial class ChartOfAccountsViewModel : ObservableObject
 {
     private readonly ShellViewModel _shell;
+    private IReadOnlyList<Account> _allAccounts = [];
 
     public ChartOfAccountsViewModel(ShellViewModel shell)
     {
@@ -43,6 +44,38 @@ public partial class ChartOfAccountsViewModel : ObservableObject
     [ObservableProperty]
     public partial AccountNode? SelectedAccount { get; set; }
 
+    partial void OnSelectedAccountChanged(AccountNode? value)
+    {
+        OnPropertyChanged(nameof(HasSelectedAccount));
+        OnPropertyChanged(nameof(CanSetOpeningBalance));
+        OnPropertyChanged(nameof(ActiveStatusText));
+    }
+
+    /// <summary>True when an account is selected in the tree.</summary>
+    public bool HasSelectedAccount => SelectedAccount is not null;
+
+    /// <summary>Opening balances apply only to posting accounts, never groups.</summary>
+    public bool CanSetOpeningBalance => SelectedAccount is { Account.IsGroup: false };
+
+    /// <summary>Readable active/inactive state instead of a raw boolean.</summary>
+    public string ActiveStatusText => SelectedAccount is null
+        ? string.Empty
+        : SelectedAccount.Account.IsActive ? "Active" : "Inactive";
+
+    [ObservableProperty]
+    public partial string FilterText { get; set; } = string.Empty;
+
+    /// <summary>Flat matching accounts shown while the filter box has text.</summary>
+    public ObservableCollection<AccountNode> FilterMatches { get; } = [];
+
+    public bool IsFiltering => !string.IsNullOrWhiteSpace(FilterText);
+
+    partial void OnFilterTextChanged(string value)
+    {
+        UpdateFilterMatches();
+        OnPropertyChanged(nameof(IsFiltering));
+    }
+
     [ObservableProperty]
     public partial string ErrorText { get; set; } = string.Empty;
 
@@ -56,20 +89,47 @@ public partial class ChartOfAccountsViewModel : ObservableObject
         {
             Roots.Clear();
             Accounts = [];
+            _allAccounts = [];
             ErrorText = "Open a book before editing its chart of accounts.";
             return;
         }
 
         var accounts = await new AccountRepository(session).GetAllAsync();
         Accounts = accounts;
-        Roots.Clear();
-        foreach (var root in CoatTree.Build(accounts))
-        {
-            Roots.Add(root);
-        }
+        _allAccounts = accounts;
+        RebuildRoots();
+        UpdateFilterMatches();
 
         SelectedAccount = null;
         StatusText = $"{accounts.Count} accounts in the chart.";
+    }
+
+    private void RebuildRoots()
+    {
+        Roots.Clear();
+        foreach (var root in CoatTree.Build(_allAccounts))
+        {
+            Roots.Add(root);
+        }
+    }
+
+    private void UpdateFilterMatches()
+    {
+        FilterMatches.Clear();
+        var query = FilterText.Trim();
+        if (query.Length == 0)
+        {
+            return;
+        }
+
+        foreach (var account in _allAccounts
+                     .Where(account =>
+                         account.Code.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+                         account.Name.Contains(query, StringComparison.OrdinalIgnoreCase))
+                     .OrderBy(account => account.Code, StringComparer.Ordinal))
+        {
+            FilterMatches.Add(new AccountNode(account, []));
+        }
     }
 
     /// <summary>Validates a draft against the current tree without writing anything.</summary>

@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Navigation;
 using TheBook.Core;
 using TheBook_App.ViewModels;
@@ -13,37 +14,97 @@ namespace TheBook_App.Views;
 /// sample-value voucher preview and the validator's errors and warnings below.
 /// Saving writes a new template definition; past flow runs keep their snapshots.
 /// </summary>
-public sealed partial class FlowDesignerPage : Page
+public sealed partial class FlowDesignerPage : Page, INavigationGuard, IFocusLanding, IShortcutHints
 {
     private readonly FlowDesignerViewModel _viewModel;
     private AccountPickerDialog? _accountPicker;
+    private bool _leavePromptOpen;
+    private bool _leaveApproved;
+    private bool _loaded;
 
     public FlowDesignerPage()
     {
         InitializeComponent();
         _viewModel = AppHost.Services.GetRequiredService<FlowDesignerViewModel>();
         DataContext = _viewModel;
-        Loaded += (_, _) => FitToWindow();
-        SizeChanged += (_, _) => FitToWindow();
     }
 
-    /// <summary>
-    /// The navigation host measures pages with an unbounded height. Cap the
-    /// designer scroller to the visible content area so its preview and the
-    /// step canvas scroll inside the window instead of stretching the shell.
-    /// </summary>
-    private void FitToWindow()
+    public string ShortcutHints =>
+        "Ctrl+S Save flow    Tab Move between fields    Enter Open picker / dialog    Esc Back";
+
+    public void FocusOnEntered(NavigationMode mode)
     {
-        if (XamlRoot is { } root)
+        if (_loaded)
         {
-            RootScroll.MaxHeight = Math.Max(480, root.Size.Height - 125);
+            NameBox.Focus(FocusState.Keyboard);
+            NameBox.SelectAll();
         }
     }
 
     protected override void OnNavigatedTo(NavigationEventArgs args)
     {
         base.OnNavigatedTo(args);
-        _ = _viewModel.OpenAsync(args.Parameter as Guid?);
+        _leaveApproved = false;
+        _ = OpenAndFocusAsync(args.Parameter as Guid?);
+    }
+
+    private async Task OpenAndFocusAsync(Guid? templateId)
+    {
+        await _viewModel.OpenAsync(templateId);
+        _loaded = true;
+        _ = DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+        {
+            NameBox.Focus(FocusState.Keyboard);
+            NameBox.SelectAll();
+        });
+    }
+
+    /// <summary>Prompts before discarding unsaved flow edits on navigation or Esc.</summary>
+    public async Task<bool> ConfirmLeaveAsync()
+    {
+        if (!_viewModel.IsDirty || _leaveApproved)
+        {
+            return true;
+        }
+
+        if (_leavePromptOpen)
+        {
+            return false;
+        }
+
+        _leavePromptOpen = true;
+        try
+        {
+            var dialog = new ContentDialog
+            {
+                XamlRoot = XamlRoot,
+                Title = "Discard unsaved flow?",
+                Content = "This flow has changes that have not been saved. Leaving now will discard them.",
+                PrimaryButtonText = "Discard",
+                CloseButtonText = "Keep editing",
+                DefaultButton = ContentDialogButton.Close,
+            };
+            if (await dialog.ShowAsync() != ContentDialogResult.Primary)
+            {
+                return false;
+            }
+
+            _leaveApproved = true;
+            return true;
+        }
+        finally
+        {
+            _leavePromptOpen = false;
+        }
+    }
+
+    private void OnSaveAccelerator(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        args.Handled = true;
+        if (_viewModel.SaveCommand.CanExecute(null))
+        {
+            _viewModel.SaveCommand.Execute(null);
+        }
     }
 
     private async void OnPickParent(object sender, RoutedEventArgs args)

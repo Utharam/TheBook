@@ -14,6 +14,17 @@
         <KeyboardAccelerator Key="F5" Invoked="OnEntryAccelerator" />
         <KeyboardAccelerator Key="F6" Invoked="OnEntryAccelerator" />
         <KeyboardAccelerator Key="F7" Invoked="OnEntryAccelerator" />
+        <KeyboardAccelerator Key="F1" Invoked="OnShortcutsAccelerator" />
+        <KeyboardAccelerator Key="F3" Invoked="OnCompanyLibraryAccelerator" />
+        <KeyboardAccelerator Key="F2" Modifiers="Menu" Invoked="OnPeriodAccelerator" />
+        <KeyboardAccelerator Key="Number1" Modifiers="Menu" Invoked="OnRailAccelerator" />
+        <KeyboardAccelerator Key="Number2" Modifiers="Menu" Invoked="OnRailAccelerator" />
+        <KeyboardAccelerator Key="Number3" Modifiers="Menu" Invoked="OnRailAccelerator" />
+        <KeyboardAccelerator Key="Number4" Modifiers="Menu" Invoked="OnRailAccelerator" />
+        <KeyboardAccelerator Key="Number5" Modifiers="Menu" Invoked="OnRailAccelerator" />
+        <KeyboardAccelerator Key="Number6" Modifiers="Menu" Invoked="OnRailAccelerator" />
+        <KeyboardAccelerator Key="Number7" Modifiers="Menu" Invoked="OnRailAccelerator" />
+        <KeyboardAccelerator Key="Number8" Modifiers="Menu" Invoked="OnRailAccelerator" />
     </Page.KeyboardAccelerators>
 
     <Grid Background="{ThemeResource TheBook.PaperBrush}" KeyDown="OnShellKeyDown">

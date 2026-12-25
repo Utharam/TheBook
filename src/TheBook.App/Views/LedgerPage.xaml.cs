@@ -13,10 +13,11 @@ namespace TheBook_App.Views;
 
 /// <summary>
 /// The ledger: the account tree on the left, the statement of the selected
-/// account on the right with opening/running/closing balances. A row click
-/// opens that voucher's detail page.
+/// account on the right with opening/running/closing balances. A row opens its
+/// voucher; Enter on a search result opens the account and lands on the
+/// statement so keyboard users can drill in without a mouse.
 /// </summary>
-public sealed partial class LedgerPage : Page
+public sealed partial class LedgerPage : Page, IFocusLanding, IShortcutHints, IPeriodFocus
 {
     private static readonly TreeTableColumn[] Columns =
     [
@@ -30,6 +31,9 @@ public sealed partial class LedgerPage : Page
     ];
 
     private readonly LedgerViewModel _viewModel;
+    private bool _focusStatementWhenLoaded;
+    private bool _landedWithRequest;
+    private LedgerNavigationRequest? _pendingRequest;
 
     public LedgerPage()
     {
@@ -39,15 +43,43 @@ public sealed partial class LedgerPage : Page
         DataContext = _viewModel;
 
         StatementTable.Columns = Columns;
-        StatementTable.RowClicked += OnStatementRowClicked;
+        StatementTable.RowClicked += OnStatementRowActivated;
+        StatementTable.RowActivated += OnStatementRowActivated;
         _viewModel.StatementChanged += OnStatementChanged;
         _viewModel.VoucherRequested += request => Frame.Navigate(typeof(VoucherDetailPage), request);
+    }
+
+    public string ShortcutHints =>
+        "Ctrl+F Search    ↓ Results    Enter Open    Alt+F2 Period    Ctrl+E Export CSV";
+
+    public void FocusPeriod() => PeriodFilter.FocusPreset();
+
+    public void FocusOnEntered(NavigationMode mode)
+    {
+        // Focus is chosen after the async load in LoadAndFocusAsync so a quick
+        // load can never race with a late landing focus and steal the row.
     }
 
     protected override void OnNavigatedTo(NavigationEventArgs args)
     {
         base.OnNavigatedTo(args);
-        _ = _viewModel.LoadAsync();
+        _pendingRequest = args.Parameter as LedgerNavigationRequest;
+        _landedWithRequest = _pendingRequest is not null && NavigationFocus.RecallGuid("Ledger.Row") is null;
+        _ = LoadAndFocusAsync(_pendingRequest);
+    }
+
+    private async Task LoadAndFocusAsync(LedgerNavigationRequest? request)
+    {
+        var restoringRow = NavigationFocus.RecallGuid("Ledger.Row") is not null;
+        await _viewModel.LoadAsync(request);
+        if (request is null && !restoringRow)
+        {
+            _ = DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+            {
+                AccountSearchBox.Focus(FocusState.Keyboard);
+                AccountSearchBox.SelectAll();
+            });
+        }
     }
 
     private void OnStatementChanged() =>
@@ -61,29 +93,125 @@ public sealed partial class LedgerPage : Page
             {
                 StatementTable.SetRows([]);
             }
+
+            if (NavigationFocus.RecallGuid("Ledger.Row") is Guid voucherId)
+            {
+                var row = _viewModel.RowVouchers.FirstOrDefault(pair => pair.Value == voucherId).Key;
+                if (row is not null)
+                {
+                    NavigationFocus.Remember("Ledger.Row", null);
+                    _landedWithRequest = false;
+                    StatementTable.SelectAndFocus(row);
+                    return;
+                }
+            }
+
+            var hasRows = _viewModel.StatementRoots is { Count: > 0 };
+            if (_focusStatementWhenLoaded)
+            {
+                _focusStatementWhenLoaded = false;
+                _landedWithRequest = false;
+                FocusStatementOrSearch(hasRows);
+            }
+            else if (_pendingRequest is not null)
+            {
+                _pendingRequest = null;
+                _landedWithRequest = false;
+                FocusStatementOrSearch(hasRows);
+            }
         });
 
-    private void OnStatementRowClicked(TreeTableRow row) =>
-        _viewModel.OpenVoucher(row);
+    private void FocusStatementOrSearch(bool hasRows)
+    {
+        if (hasRows)
+        {
+            StatementTable.FocusList();
+        }
+        else
+        {
+            AccountSearchBox.Focus(FocusState.Keyboard);
+            AccountSearchBox.SelectAll();
+        }
+    }
 
-    private void OnAccountSearchKeyDown(object sender, KeyRoutedEventArgs e)
+    private void OnStatementRowActivated(TreeTableRow row)
+    {
+        if (_viewModel.RowVouchers.TryGetValue(row, out var voucherId))
+        {
+            NavigationFocus.Remember("Ledger.Row", voucherId.ToString());
+        }
+
+        _viewModel.OpenVoucher(row);
+    }
+
+    private void OnAccountSearchPreviewKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        switch (e.Key)
+        {
+            case VirtualKey.Enter:
+                e.Handled = true;
+                _focusStatementWhenLoaded = true;
+                _ = _viewModel.OpenFirstSearchResultAsync();
+                break;
+            case VirtualKey.Down:
+                if (_viewModel.SearchResults.Count > 0)
+                {
+                    e.Handled = true;
+                    if (AccountSearchResultsList.SelectedIndex < 0)
+                    {
+                        AccountSearchResultsList.SelectedIndex = 0;
+                    }
+
+                    FocusResultsList();
+                }
+                break;
+            case VirtualKey.Up:
+                if (_viewModel.SearchResults.Count > 0)
+                {
+                    e.Handled = true;
+                    AccountSearchResultsList.SelectedIndex = _viewModel.SearchResults.Count - 1;
+                    FocusResultsList();
+                }
+                break;
+            case VirtualKey.Escape when !string.IsNullOrWhiteSpace(_viewModel.AccountSearchText):
+                _viewModel.AccountSearchText = string.Empty;
+                if (sender is TextBox box)
+                {
+                    box.Text = string.Empty;
+                }
+
+                e.Handled = true;
+                break;
+        }
+    }
+
+    private void FocusResultsList() =>
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+        {
+            AccountSearchResultsList.UpdateLayout();
+            var index = Math.Max(0, AccountSearchResultsList.SelectedIndex);
+            if (AccountSearchResultsList.ContainerFromIndex(index) is Control container)
+            {
+                container.Focus(FocusState.Keyboard);
+            }
+            else
+            {
+                AccountSearchResultsList.Focus(FocusState.Keyboard);
+            }
+        });
+
+    private void OnSearchResultsKeyDown(object sender, KeyRoutedEventArgs e)
     {
         if (e.Key == VirtualKey.Enter)
         {
-            _viewModel.LoadFirstSearchResult();
             e.Handled = true;
-            return;
+            StatementTable.FocusList();
         }
-
-        if (e.Key == VirtualKey.Escape && !string.IsNullOrWhiteSpace(_viewModel.AccountSearchText))
+        else if (e.Key == VirtualKey.Escape)
         {
-            _viewModel.AccountSearchText = string.Empty;
-            if (sender is TextBox box)
-            {
-                box.Text = string.Empty;
-            }
-
             e.Handled = true;
+            AccountSearchBox.Focus(FocusState.Keyboard);
+            AccountSearchBox.SelectAll();
         }
     }
 
@@ -100,6 +228,15 @@ public sealed partial class LedgerPage : Page
         args.Handled = true;
         AccountSearchBox.Focus(FocusState.Programmatic);
         AccountSearchBox.SelectAll();
+    }
+
+    private void OnExportAccelerator(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        args.Handled = true;
+        if (_viewModel.ExportCsvCommand.CanExecute(null))
+        {
+            _viewModel.ExportCsvCommand.Execute(null);
+        }
     }
 
     protected override void OnKeyDown(KeyRoutedEventArgs e)

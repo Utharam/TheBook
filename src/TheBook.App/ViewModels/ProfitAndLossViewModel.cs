@@ -53,6 +53,9 @@ public partial class ProfitAndLossViewModel : ReportViewModelBase
     protected override DateOnly? SectionCustomEnd(ReportPreferences preferences) =>
         preferences.ProfitAndLossCustomEnd;
 
+    /// <summary>The report's active inclusive date window.</summary>
+    public (DateOnly Start, DateOnly End) CurrentWindow => ResolveWindow();
+
     /// <summary>The date window changed; rebuild the report and remember.</summary>
     protected override void OnFilterChanged() => _ = ApplyWindowAsync();
 

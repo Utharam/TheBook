@@ -1,34 +1,96 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Navigation;
 using TheBook.Core;
 using TheBook.Data.ImportExport.Tally;
 using TheBook_App.Services;
 using TheBook_App.ViewModels;
+using Windows.System;
 
 namespace TheBook_App.Views;
 
 /// <summary>
 /// The company library: recent books with create, open, and remove-recent.
-/// Removing never deletes the book file.
+/// Removing never deletes the book file. Keyboard: arrows select a book,
+/// Enter opens it, Delete asks before removing it from the list, Ctrl+N creates.
 /// </summary>
-public sealed partial class CompanyLibraryPage : Page
+public sealed partial class CompanyLibraryPage : Page, IFocusLanding, IShortcutHints
 {
     private readonly CompanyLibraryViewModel _viewModel;
     private bool _importing;
+    private bool _loaded;
 
     public CompanyLibraryPage()
     {
         InitializeComponent();
         _viewModel = AppHost.Services.GetRequiredService<CompanyLibraryViewModel>();
         RecentList.ItemsSource = _viewModel.Recent;
-        Loaded += async (_, _) => await _viewModel.LoadAsync();
+        Loaded += (_, _) => _ = LoadAndFocusAsync();
     }
 
-    private async void OnRefreshClick(object sender, RoutedEventArgs args) =>
-        await _viewModel.LoadAsync();
+    public string ShortcutHints =>
+        "↑ ↓ Books    Enter Open    Delete Remove recent    Ctrl+N Create book";
 
-    private async void OnCreateClick(object sender, RoutedEventArgs args)
+    public void FocusOnEntered(NavigationMode mode)
+    {
+        if (_loaded)
+        {
+            FocusList();
+        }
+    }
+
+    private async Task LoadAndFocusAsync()
+    {
+        await _viewModel.LoadAsync();
+        _loaded = true;
+        FocusList();
+    }
+
+    private void FocusList()
+    {
+        _ = DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+        {
+            if (_viewModel.Recent.Count == 0)
+            {
+                CreateButton.Focus(FocusState.Keyboard);
+                return;
+            }
+
+            if (RecentList.SelectedIndex < 0)
+            {
+                RecentList.SelectedIndex = 0;
+            }
+
+            RecentList.UpdateLayout();
+            if (RecentList.ContainerFromIndex(RecentList.SelectedIndex) is Control container)
+            {
+                container.Focus(FocusState.Keyboard);
+            }
+            else
+            {
+                RecentList.Focus(FocusState.Keyboard);
+            }
+        });
+    }
+
+    private async void OnRefreshClick(object sender, RoutedEventArgs args)
+    {
+        await _viewModel.LoadAsync();
+        FocusList();
+    }
+
+    private async void OnCreateClick(object sender, RoutedEventArgs args) => await CreateBookAsync();
+
+    private async void OnCreateAccelerator(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        args.Handled = true;
+        await CreateBookAsync();
+    }
+
+    private async Task CreateBookAsync()
     {
         var dialog = new CreateBookDialog { XamlRoot = XamlRoot };
         await dialog.ShowAsync();
@@ -53,6 +115,60 @@ public sealed partial class CompanyLibraryPage : Page
         {
             await ShowErrorAsync("Could not create the book", error.Message);
         }
+    }
+
+    private async void OnItemClick(object sender, ItemClickEventArgs args)
+    {
+        if (args.ClickedItem is RecentBookItem item)
+        {
+            await OpenItemAsync(item);
+        }
+    }
+
+    private void OnListPreviewKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key == VirtualKey.Enter && RecentList.SelectedItem is RecentBookItem item)
+        {
+            e.Handled = true;
+            _ = OpenItemAsync(item);
+        }
+        else if (e.Key == VirtualKey.Delete && RecentList.SelectedItem is RecentBookItem removeItem)
+        {
+            e.Handled = true;
+            _ = RemoveRecentWithPromptAsync(removeItem);
+        }
+    }
+
+    private async Task OpenItemAsync(RecentBookItem item)
+    {
+        try
+        {
+            await _viewModel.OpenBookAsync(item.Path);
+        }
+        catch (Exception error)
+        {
+            await ShowErrorAsync("Could not open the book", error.Message);
+        }
+    }
+
+    private async Task RemoveRecentWithPromptAsync(RecentBookItem item)
+    {
+        var dialog = new ContentDialog
+        {
+            XamlRoot = XamlRoot,
+            Title = "Remove from recent?",
+            Content = $"Remove {item.Name} from the recent books list? The .ledger file stays on disk.",
+            PrimaryButtonText = "Remove",
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Close,
+        };
+        if (await dialog.ShowAsync() != ContentDialogResult.Primary)
+        {
+            return;
+        }
+
+        await _viewModel.RemoveRecentAsync(item.Path);
+        FocusList();
     }
 
     private async void OnImportTallyClick(object sender, RoutedEventArgs args)

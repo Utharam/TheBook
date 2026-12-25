@@ -8,12 +8,18 @@
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     mc:Ignorable="d">
 
+    <Page.KeyboardAccelerators>
+        <KeyboardAccelerator Key="F" Modifiers="Control" Invoked="OnFindAccelerator" />
+        <KeyboardAccelerator Key="Enter" Modifiers="Control" Invoked="OnPostAccelerator" />
+    </Page.KeyboardAccelerators>
+
     <Page.Resources>
         <local:BoolToVisibilityConverter x:Key="BoolToVisibilityConverter" />
     </Page.Resources>
 
     <Grid Background="{ThemeResource TheBook.PaperBrush}" Padding="{StaticResource TheBook.PagePadding}">
         <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
@@ -47,7 +53,24 @@
             <TextBlock Text="{Binding ErrorText}" TextWrapping="Wrap" Foreground="{ThemeResource TheBook.DangerBrush}" />
         </Border>
 
-        <Grid Grid.Row="3" Margin="0,12,0,4">
+        <Grid Grid.Row="3" Margin="0,10,0,6" ColumnSpacing="8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="320" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBox
+                x:Name="FilterBox"
+                PlaceholderText="Filter accounts (Ctrl+F)"
+                AutomationProperties.Name="Filter accounts"
+                Text="{Binding FilterText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+            <Button
+                Grid.Column="1"
+                Content="{Binding ExistingOpeningText}"
+                Command="{Binding OpenExistingCommand}"
+                Visibility="{Binding HasExistingOpening, Converter={StaticResource BoolToVisibilityConverter}}" />
+        </Grid>
+
+        <Grid Grid.Row="4" Margin="0,4,0,4">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="40" />
                 <ColumnDefinition Width="80" />
@@ -64,9 +87,11 @@
 
         <ListView
             x:Name="RowsList"
-            Grid.Row="4"
-            ItemsSource="{Binding Rows}"
-            SelectionMode="None">
+            Grid.Row="5"
+            ItemsSource="{Binding VisibleRows}"
+            SelectionMode="None"
+            AutomationProperties.Name="Opening balance rows"
+            PreviewKeyDown="OnRowsPreviewKeyDown">
             <ListView.ItemTemplate>
                 <DataTemplate>
                     <Grid>
@@ -90,14 +115,22 @@
                             Grid.Column="2"
                             VerticalAlignment="Center" />
                         <TextBox
-                            Text="{Binding DebitInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                             Grid.Column="3"
+                            Tag="Debit"
+                            AutomationProperties.Name="Debit"
+                            Text="{Binding DebitInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                            IsReadOnly="{Binding IsLocked}"
+                            Opacity="{Binding InputOpacity}"
                             Margin="0,0,8,0"
                             PlaceholderText="0.00"
                             HorizontalTextAlignment="Right" />
                         <TextBox
-                            Text="{Binding CreditInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                             Grid.Column="4"
+                            Tag="Credit"
+                            AutomationProperties.Name="Credit"
+                            Text="{Binding CreditInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                            IsReadOnly="{Binding IsLocked}"
+                            Opacity="{Binding InputOpacity}"
                             Margin="8,0,0,0"
                             PlaceholderText="0.00"
                             HorizontalTextAlignment="Right" />
@@ -107,7 +140,7 @@
         </ListView>
 
         <StackPanel
-            Grid.Row="5"
+            Grid.Row="6"
             Orientation="Horizontal"
             Margin="0,12,0,0">
             <TextBlock Text="Difference" VerticalAlignment="Center" FontWeight="SemiBold" />
@@ -116,13 +149,15 @@
                 Margin="8,0,20,0"
                 VerticalAlignment="Center" />
             <Button
+                x:Name="PostButton"
                 Content="Post opening balances"
                 Style="{StaticResource TheBook.AccentButtonStyle}"
                 Command="{Binding PostCommand}" />
             <Button
                 Content="Show all accounts"
                 Margin="8,0,0,0"
-                Command="{Binding ClearFocusCommand}" />
+                Command="{Binding ClearFocusCommand}"
+                IsEnabled="{Binding CanShowAllAccounts}" />
         </StackPanel>
     </Grid>
 </Page>

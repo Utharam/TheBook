@@ -49,6 +49,21 @@
                                 FontSize="12"
                                 Foreground="{ThemeResource TheBook.InkSecondaryBrush}"
                                 Margin="0,2,0,0" />
+                            <StackPanel
+                                Orientation="Horizontal"
+                                Spacing="10"
+                                Visibility="{Binding FiscalYearNoticeVisibility}">
+                                <TextBlock
+                                    Text="{Binding FiscalYearNotice}"
+                                    FontSize="12"
+                                    Foreground="{ThemeResource TheBook.WarningBrush}"
+                                    VerticalAlignment="Center" />
+                                <HyperlinkButton
+                                    Content="Open daybook"
+                                    Padding="0"
+                                    VerticalAlignment="Center"
+                                    Command="{Binding OpenDaybookCommand}" />
+                            </StackPanel>
                         </StackPanel>
 
                         <StackPanel
@@ -67,6 +82,7 @@
                                 Foreground="{ThemeResource TheBook.InkSecondaryBrush}"
                                 HorizontalAlignment="Right" />
                             <Button
+                                x:Name="WriteEntryButton"
                                 Content="Write an entry"
                                 Style="{StaticResource TheBook.AccentButtonStyle}"
                                 Command="{Binding WriteEntryCommand}"
@@ -246,6 +262,7 @@
                             Margin="8,0,0,8" />
 
                         <Button
+                            x:Name="BalanceSheetButton"
                             Style="{StaticResource TheBook.IndexRowButtonStyle}"
                             Command="{Binding OpenBalanceSheetCommand}"
                             AutomationProperties.Name="Balance sheet">

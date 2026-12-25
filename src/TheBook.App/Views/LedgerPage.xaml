@@ -11,6 +11,7 @@
 
     <Page.KeyboardAccelerators>
         <KeyboardAccelerator Modifiers="Control" Key="F" Invoked="OnFindAccelerator" />
+        <KeyboardAccelerator Modifiers="Control" Key="E" Invoked="OnExportAccelerator" />
     </Page.KeyboardAccelerators>
 
     <Page.Resources>
@@ -49,8 +50,9 @@
                         x:Name="AccountSearchBox"
                         Grid.Column="1"
                         PlaceholderText="Search accounts"
+                        AutomationProperties.Name="Search accounts"
                         Text="{Binding AccountSearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                        KeyDown="OnAccountSearchKeyDown" />
+                        PreviewKeyDown="OnAccountSearchPreviewKeyDown" />
                 </Grid>
                 <TextBlock
                     Grid.Row="1"
@@ -74,7 +76,9 @@
                         x:Name="AccountSearchResultsList"
                         ItemsSource="{Binding SearchResults}"
                         SelectionMode="Single"
+                        AutomationProperties.Name="Account search results"
                         SelectionChanged="OnAccountSearchResultsSelectionChanged"
+                        KeyDown="OnSearchResultsKeyDown"
                         Visibility="{Binding IsAccountSearchActive, Converter={StaticResource BoolToVisibilityConverter}}">
                         <ListView.ItemTemplate>
                             <DataTemplate>
@@ -102,6 +106,7 @@
 
                 <StackPanel Orientation="Horizontal" Spacing="8">
                     <controls:DateRangeFilter
+                        x:Name="PeriodFilter"
                         PresetIndex="{Binding PresetIndex, Mode=TwoWay}"
                         StartDate="{Binding StartDate, Mode=TwoWay}"
                         EndDate="{Binding EndDate, Mode=TwoWay}" />
@@ -121,7 +126,11 @@
                         Text="{Binding StatusText}"
                         TextWrapping="Wrap"
                         Style="{StaticResource TheBook.HintTextBlockStyle}" />
-                    <StackPanel Orientation="Horizontal" Spacing="16" Margin="0,6,0,0">
+                    <StackPanel
+                        Orientation="Horizontal"
+                        Spacing="16"
+                        Margin="0,6,0,0"
+                        Visibility="{Binding HasStatementAccount, Converter={StaticResource BoolToVisibilityConverter}}">
                         <TextBlock VerticalAlignment="Center">
                             <Run Text="Opening: " FontWeight="SemiBold" />
                             <Run Text="{Binding OpeningText, Mode=OneWay}" />

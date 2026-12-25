@@ -1,3 +1,4 @@
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using TheBook.Core;
 using TheBook_App.ViewModels;
@@ -41,6 +42,20 @@ public sealed partial class AccountEditorDialog : ContentDialog
         ParentBox.SelectedItem = options.FirstOrDefault(option => option.Id == initial.ParentId);
 
         PrimaryButtonClick += OnPrimaryButtonClick;
+        Opened += OnOpened;
+    }
+
+    private void OnOpened(ContentDialog sender, ContentDialogOpenedEventArgs args)
+    {
+        if (string.IsNullOrWhiteSpace(CodeBox.Text))
+        {
+            CodeBox.Focus(FocusState.Programmatic);
+        }
+        else
+        {
+            NameBox.Focus(FocusState.Programmatic);
+            NameBox.SelectAll();
+        }
     }
 
     /// <summary>The validated draft, set only when the dialog was confirmed.</summary>

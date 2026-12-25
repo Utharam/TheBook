@@ -22,9 +22,11 @@ public sealed partial class ShellPage : Page
     private readonly ShellViewModel _shell;
     private readonly CommandDispatcher _dispatcher;
     private readonly ThemeService _theme;
+    private readonly List<string> _recentScreens = [];
     private bool _suppressNavSelection;
     private bool _exitDialogOpen;
     private bool _commandPaletteOpen;
+    private bool _shortcutSheetOpen;
 
     public ShellPage()
     {
@@ -127,6 +129,22 @@ public sealed partial class ShellPage : Page
         var (pageType, railTag) = ResolveDestination(tag);
         SelectRail(railTag);
         ContentFrame.Navigate(pageType, parameter);
+        RememberScreen(tag);
+    }
+
+    private void RememberScreen(string tag)
+    {
+        if (tag == "CompanyLibrary")
+        {
+            return;
+        }
+
+        _ = _recentScreens.Remove(tag);
+        _recentScreens.Insert(0, tag);
+        if (_recentScreens.Count > 5)
+        {
+            _recentScreens.RemoveRange(5, _recentScreens.Count - 5);
+        }
     }
 
     /// <summary>Voucher detail is not a rail destination; clear the rail selection.</summary>
@@ -258,11 +276,17 @@ public sealed partial class ShellPage : Page
 
     private void UpdateFooterHints()
     {
-        var shortcuts = CommandCatalog.GlobalShortcuts
-            .Where(shortcut => _shell.HasBook || shortcut.Keys is "Alt+G" or "Ctrl+K");
-        FooterHintsText.Text = string.Join(
-            "    ",
-            shortcuts.Select(shortcut => $"{shortcut.Keys}  {shortcut.Label}"));
+        var parts = CommandCatalog.GlobalShortcuts
+            .Where(shortcut => _shell.HasBook || shortcut.Keys is "Alt+G" or "Ctrl+K")
+            .Select(shortcut => $"{shortcut.Keys}  {shortcut.Label}")
+            .ToList();
+        parts.Add("F1  Keys");
+        if (ContentFrame.Content is IShortcutHints page && !string.IsNullOrWhiteSpace(page.ShortcutHints))
+        {
+            parts.Add(page.ShortcutHints);
+        }
+
+        FooterHintsText.Text = string.Join("    ", parts);
     }
 
     private async void OnCompanySwitcherClick(object sender, RoutedEventArgs args) =>
@@ -284,6 +308,12 @@ public sealed partial class ShellPage : Page
         KeyboardAcceleratorInvokedEventArgs args)
     {
         if (!_shell.HasBook || HasOpenContentDialog())
+        {
+            return;
+        }
+
+        // The draft editor switches its type in place (F4-F7) itself.
+        if (ContentFrame.Content is ManualJournalPage)
         {
             return;
         }
@@ -317,7 +347,8 @@ public sealed partial class ShellPage : Page
         _commandPaletteOpen = true;
         try
         {
-            var dialog = new CommandPaletteDialog(_dispatcher.AvailableCommands)
+            var commands = await BuildPaletteCommandsAsync();
+            var dialog = new CommandPaletteDialog(commands)
             {
                 XamlRoot = XamlRoot,
             };
@@ -326,7 +357,7 @@ public sealed partial class ShellPage : Page
 
             if (dialog.SelectedCommand is { } command)
             {
-                _dispatcher.Execute(command);
+                await ExecutePaletteCommandAsync(command);
             }
         }
         finally
@@ -335,9 +366,200 @@ public sealed partial class ShellPage : Page
         }
     }
 
+    /// <summary>Catalog commands plus recent screens, account jumps, and actions.</summary>
+    private async Task<IReadOnlyList<AppCommand>> BuildPaletteCommandsAsync()
+    {
+        var all = _dispatcher.AvailableCommands.ToList();
+
+        if (_shell.Session is { } session)
+        {
+            try
+            {
+                var accounts = (await new AccountRepository(session).GetAllAsync())
+                    .Where(account => !account.IsGroup && account.IsActive)
+                    .OrderBy(account => account.Code, StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+                foreach (var account in accounts)
+                {
+                    all.Add(new AppCommand(
+                        $"go.account:{account.Id}",
+                        $"Ledger: {account.Code} {account.Name}",
+                        "Open this account's ledger statement",
+                        CommandGroup.Accounts,
+                        CommandScope.Report,
+                        null,
+                        ["ledger", "account", account.Code, account.Name],
+                        true,
+                        "ledger-account"));
+                }
+            }
+            catch (Exception exception) when (exception is IOException or InvalidOperationException)
+            {
+                // Account shortcuts are optional; the catalog still opens.
+            }
+        }
+
+        foreach (var tag in _recentScreens.Take(4))
+        {
+            all.Add(new AppCommand(
+                $"recent.{tag}",
+                $"Recent: {DestinationLabel(tag)}",
+                "Recently visited screen",
+                CommandGroup.Book,
+                CommandScope.Global,
+                null,
+                ["recent", tag, DestinationLabel(tag)],
+                tag is not ("CompanyLibrary" or "Settings"),
+                tag));
+        }
+
+        all.Add(new AppCommand(
+            "action.theme",
+            "Toggle theme",
+            "Cycle System, Light, and Dark",
+            CommandGroup.Settings,
+            CommandScope.Global,
+            null,
+            ["theme", "dark", "light", "appearance"],
+            false,
+            "action-theme"));
+        all.Add(new AppCommand(
+            "action.backup",
+            "Back up book...",
+            "Save a copy of the .ledger file",
+            CommandGroup.Settings,
+            CommandScope.Global,
+            null,
+            ["backup", "copy", "save", "export"],
+            true,
+            "action-backup"));
+        all.Add(new AppCommand(
+            "action.export-tally",
+            "Export Tally XML...",
+            "Write Masters.xml and Transactions.xml",
+            CommandGroup.Settings,
+            CommandScope.Global,
+            null,
+            ["tally", "export", "xml", "masters", "transactions"],
+            true,
+            "action-export-tally"));
+        return all;
+    }
+
+    private async Task ExecutePaletteCommandAsync(AppCommand command)
+    {
+        if (command.Id.StartsWith("go.account:", StringComparison.Ordinal) &&
+            Guid.TryParse(command.Id["go.account:".Length..], out var accountId))
+        {
+            await NavigateToAsync("Ledger", new LedgerNavigationRequest(accountId));
+            return;
+        }
+
+        switch (command.Target)
+        {
+            case "action-theme":
+                await CycleThemeAsync();
+                return;
+            case "action-backup":
+                await BackupFromPaletteAsync();
+                return;
+            case "action-export-tally":
+                await ExportTallyFromPaletteAsync();
+                return;
+        }
+
+        _dispatcher.Execute(command);
+    }
+
+    private static string DestinationLabel(string tag) => tag switch
+    {
+        "Home" => "Home",
+        "Flows" => "Flows",
+        "Daybook" => "Daybook",
+        "Ledger" => "Ledger",
+        "Reports" => "Reports",
+        "TrialBalance" => "Trial balance",
+        "ProfitAndLoss" => "Profit & loss",
+        "BalanceSheet" => "Balance sheet",
+        "OpeningBalances" => "Opening balances",
+        "Accounts" => "Chart of accounts",
+        "Settings" => "Settings",
+        "ManualJournal" => "New entry",
+        "CompanyLibrary" => "Company library",
+        _ => tag,
+    };
+
+    private async Task BackupFromPaletteAsync()
+    {
+        if (_shell.Session is null)
+        {
+            return;
+        }
+
+        var destination = await FileDialogs.PickSaveAsync("book-backup", "The Book files", ".ledger");
+        if (destination is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var viewModel = AppHost.Services.GetRequiredService<SettingsViewModel>();
+            await viewModel.BackupAsync(destination);
+            await ShowMessageAsync("Backup saved", $"A backup was saved to {destination}");
+        }
+        catch (Exception exception)
+        {
+            await ShowMessageAsync("Backup failed", exception.Message);
+        }
+    }
+
+    private async Task ExportTallyFromPaletteAsync()
+    {
+        if (_shell.Session is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var viewModel = AppHost.Services.GetRequiredService<SettingsViewModel>();
+            var plan = await viewModel.BuildTallyExportPlanAsync();
+            var dialog = new TallyExportDialog(plan)
+            {
+                XamlRoot = XamlRoot,
+            };
+            if (await dialog.ShowAsync() != ContentDialogResult.Primary ||
+                dialog.SelectedFolder is not { } folder)
+            {
+                return;
+            }
+
+            await viewModel.ExportTallyAsync(plan, folder);
+            await ShowMessageAsync("Tally XML exported", viewModel.StatusText);
+        }
+        catch (Exception exception)
+        {
+            await ShowMessageAsync("Export failed", exception.Message);
+        }
+    }
+
+    private async Task ShowMessageAsync(string title, string message)
+    {
+        var dialog = new ContentDialog
+        {
+            XamlRoot = XamlRoot,
+            Title = title,
+            Content = new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap },
+            CloseButtonText = "OK",
+            DefaultButton = ContentDialogButton.Close,
+        };
+        await dialog.ShowAsync();
+    }
+
     private bool HasOpenContentDialog()
     {
-        if (_exitDialogOpen || _commandPaletteOpen)
+        if (_exitDialogOpen || _commandPaletteOpen || _shortcutSheetOpen)
         {
             return true;
         }
@@ -426,8 +648,151 @@ public sealed partial class ShellPage : Page
         }
     }
 
-    private void OnContentFrameNavigated(object sender, NavigationEventArgs e) =>
+    private void OnContentFrameNavigated(object sender, NavigationEventArgs e)
+    {
         SelectRail(RailTagForPage(e.SourcePageType));
+        UpdateFooterHints();
+        if (e.Content is IFocusLanding landing)
+        {
+            _ = DispatcherQueue.TryEnqueue(
+                Microsoft.UI.Dispatching.DispatcherQueuePriority.Low,
+                () => landing.FocusOnEntered(e.NavigationMode));
+        }
+    }
+
+    private async void OnShortcutsAccelerator(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        args.Handled = true;
+        await ShowShortcutCheatSheetAsync();
+    }
+
+    private async void OnCompanyLibraryAccelerator(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        if (HasOpenContentDialog())
+        {
+            return;
+        }
+
+        args.Handled = true;
+        await NavigateToAsync("CompanyLibrary");
+    }
+
+    private void OnPeriodAccelerator(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        if (HasOpenContentDialog())
+        {
+            return;
+        }
+
+        args.Handled = true;
+        if (ContentFrame.Content is IPeriodFocus target)
+        {
+            target.FocusPeriod();
+        }
+    }
+
+    private async void OnRailAccelerator(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        if (HasOpenContentDialog())
+        {
+            return;
+        }
+
+        var tag = sender.Key switch
+        {
+            VirtualKey.Number1 => "Home",
+            VirtualKey.Number2 => "Flows",
+            VirtualKey.Number3 => "Daybook",
+            VirtualKey.Number4 => "Ledger",
+            VirtualKey.Number5 => "Reports",
+            VirtualKey.Number6 => "OpeningBalances",
+            VirtualKey.Number7 => "Accounts",
+            VirtualKey.Number8 => "Settings",
+            _ => null,
+        };
+        if (tag is null || (!_shell.HasBook && tag is not ("Home" or "Settings")))
+        {
+            return;
+        }
+
+        args.Handled = true;
+        await NavigateToAsync(tag);
+    }
+
+    private async Task ShowShortcutCheatSheetAsync()
+    {
+        if (XamlRoot is null || HasOpenContentDialog())
+        {
+            return;
+        }
+
+        _shortcutSheetOpen = true;
+        try
+        {
+            var rows = new List<(string Keys, string Action)>
+            {
+                ("Alt+G / Ctrl+K", "Go to a screen, account, or action"),
+                ("F1", "This shortcut sheet"),
+                ("F3", "Company library"),
+                ("Alt+1 ... Alt+8", "Home, Flows, Daybook, Ledger, Reports, Opening Balances, Accounts, Settings"),
+                ("F4 / F5 / F6 / F7", "New Contra / Payment / Receipt / Journal (in place on a draft)"),
+                ("Alt+F2", "Focus the date or period on this screen"),
+                ("Esc", "Back; on Home asks before exiting"),
+                ("Ctrl+F", "Find on reports, ledger, daybook, accounts, or flows"),
+                ("Enter", "Open selected row / voucher / report account, or confirm a picker"),
+                ("Tab / Shift+Tab", "Move between fields and controls"),
+            };
+            if (ContentFrame.Content is IShortcutHints page && !string.IsNullOrWhiteSpace(page.ShortcutHints))
+            {
+                rows.Add(("This screen", page.ShortcutHints));
+            }
+
+            var panel = new StackPanel { Spacing = 10, MinWidth = 480 };
+            foreach (var (keys, action) in rows)
+            {
+                var row = new Grid { ColumnSpacing = 16 };
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(170) });
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                var keyText = new TextBlock
+                {
+                    Text = keys,
+                    FontFamily = (FontFamily)Application.Current.Resources["TheBook.MonoFontFamily"],
+                    FontSize = 12,
+                    FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+                    TextWrapping = TextWrapping.Wrap,
+                };
+                var actionText = new TextBlock
+                {
+                    Text = action,
+                    FontSize = 13,
+                    TextWrapping = TextWrapping.Wrap,
+                };
+                Grid.SetColumn(actionText, 1);
+                row.Children.Add(keyText);
+                row.Children.Add(actionText);
+                panel.Children.Add(row);
+            }
+
+            var dialog = new ContentDialog
+            {
+                XamlRoot = XamlRoot,
+                Title = "Keyboard shortcuts",
+                Content = new ScrollViewer
+                {
+                    Content = panel,
+                    MaxHeight = 520,
+                    VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                },
+                CloseButtonText = "Close",
+                DefaultButton = ContentDialogButton.Close,
+            };
+            await dialog.ShowAsync();
+        }
+        finally
+        {
+            _shortcutSheetOpen = false;
+        }
+    }
 
     private void OnThemeChanged(AppTheme theme) => UpdateThemeToggle();
 
@@ -441,7 +806,10 @@ public sealed partial class ShellPage : Page
         };
     }
 
-    private async void OnThemeToggleClick(object sender, RoutedEventArgs args)
+    private async void OnThemeToggleClick(object sender, RoutedEventArgs args) =>
+        await CycleThemeAsync();
+
+    private async Task CycleThemeAsync()
     {
         var next = _theme.Current switch
         {
@@ -460,15 +828,7 @@ public sealed partial class ShellPage : Page
         }
         catch (Exception exception)
         {
-            var dialog = new ContentDialog
-            {
-                XamlRoot = XamlRoot,
-                Title = "Theme not saved",
-                Content = exception.Message,
-                CloseButtonText = "OK",
-                DefaultButton = ContentDialogButton.Close,
-            };
-            await dialog.ShowAsync();
+            await ShowMessageAsync("Theme not saved", exception.Message);
         }
     }
 

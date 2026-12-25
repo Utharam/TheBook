@@ -5,11 +5,26 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using TheBook.Core;
 using TheBook.Data;
+using TheBook.Reports;
 
 namespace TheBook_App.ViewModels;
 
+/// <summary>One account offered by the inline picker, with group and live balance.</summary>
+public sealed record AccountChoice(
+    Account Account,
+    string Label,
+    string GroupName,
+    string BalanceText)
+{
+    public string Code => Account.Code;
+
+    public string Name => Account.Name;
+
+    public override string ToString() => Label;
+}
+
 /// <summary>
-/// One manual journal entry line. The account is set through the account
+/// One manual journal entry line. The account is set through the inline
 /// picker; the side and amount stay in the natural Dr/Cr presentation the
 /// user sees, and <see cref="VoucherDraftFactory"/> produces the signed line.
 /// </summary>
@@ -19,9 +34,15 @@ public sealed partial class JournalLineRow : ObservableObject
 
     public Guid? AccountId => _account?.Id;
 
-    public string AccountLabel => _account is null ? "Search account..." : $"{_account.Code} {_account.Name}";
+    public string AccountLabel => _account is null ? string.Empty : $"{_account.Code} {_account.Name}";
 
-    public override string ToString() => $"{AccountLabel} · {Side} · {AmountInput}";
+    /// <summary>The posting-account choices shared by every row of this draft.</summary>
+    public IReadOnlyList<AccountChoice> Choices { get; init; } = [];
+
+    public override string ToString() =>
+        string.IsNullOrEmpty(AccountLabel)
+            ? $"{(SideIndex == 0 ? "Debit" : "Credit")} · {AmountInput}"
+            : $"{AccountLabel} · {(SideIndex == 0 ? "Debit" : "Credit")} · {AmountInput}";
 
     /// <summary>Sets the picked account and refreshes the row's label.</summary>
     public void SetAccount(Account? account)
@@ -86,6 +107,7 @@ public partial class ManualJournalViewModel : ObservableObject
         VoucherType.Contra,
     ];
 
+    private static readonly Dictionary<string, DateOnly> LastEntryDates = new(StringComparer.OrdinalIgnoreCase);
     private readonly ShellViewModel _shell;
     private readonly HashSet<JournalLineRow> _touchedRows = [];
     private IReadOnlyDictionary<Guid, Account> _accounts = new Dictionary<Guid, Account>();
@@ -93,6 +115,18 @@ public partial class ManualJournalViewModel : ObservableObject
     private bool _loading;
     private bool _showAllLineErrors;
     private bool _isDirty;
+    private IReadOnlyList<AccountChoice> _accountChoices = [];
+
+    /// <summary>Posting accounts (code, name, group, live balance) for the inline picker.</summary>
+    public IReadOnlyList<AccountChoice> AccountChoices
+    {
+        get => _accountChoices;
+        private set
+        {
+            _accountChoices = value;
+            OnPropertyChanged();
+        }
+    }
 
     /// <summary>True once the user changed this draft (or duplicated a voucher into it).</summary>
     public bool IsDirty
@@ -231,6 +265,7 @@ public partial class ManualJournalViewModel : ObservableObject
                 _accounts = new Dictionary<Guid, Account>();
                 _settings = null;
                 PostingAccounts = [];
+                AccountChoices = [];
                 Narration = Reference = string.Empty;
                 Date = DateTimeOffset.Now;
                 StatusText = string.Empty;
@@ -240,10 +275,47 @@ public partial class ManualJournalViewModel : ObservableObject
             }
 
             _settings = session.Settings;
-            PostingAccounts = (await new AccountRepository(session).GetAllAsync())
+            var allAccounts = await new AccountRepository(session).GetAllAsync();
+            var accountsById = allAccounts.ToDictionary(account => account.Id);
+            PostingAccounts = allAccounts
                 .Where(account => !account.IsGroup && account.IsActive)
                 .ToList();
             _accounts = PostingAccounts.ToDictionary(account => account.Id);
+
+            var closingByAccount = new Dictionary<Guid, long>();
+            try
+            {
+                var trial = await new TrialBalanceService().BuildAsync(
+                    session,
+                    DateOnly.MinValue,
+                    DateOnly.MaxValue);
+                foreach (var row in trial.Rows.Where(row => !row.IsGroup))
+                {
+                    closingByAccount[row.AccountId] = row.ClosingMinor;
+                }
+            }
+            catch (Exception exception) when (exception is IOException or InvalidOperationException)
+            {
+                // Live balances are a hint only; the picker still works without them.
+            }
+
+            AccountChoices = PostingAccounts
+                .Select(account =>
+                {
+                    var groupName = account.ParentId is Guid parentId &&
+                        accountsById.TryGetValue(parentId, out var parent)
+                        ? parent.Name
+                        : string.Empty;
+                    var balanceText = closingByAccount.TryGetValue(account.Id, out var closing)
+                        ? ReportFormatting.Balance(closing, session.Settings)
+                        : "\u2014";
+                    return new AccountChoice(
+                        account,
+                        $"{account.Code} {account.Name}",
+                        groupName,
+                        balanceText);
+                })
+                .ToList();
 
             if (request.DuplicateOfId is Guid id)
             {
@@ -260,10 +332,21 @@ public partial class ManualJournalViewModel : ObservableObject
 
             ResetDraftFields();
             ResetRows();
-            Date = DateTimeOffset.Now;
 
             if (source is null)
             {
+                // Sticky date: the next manual entry starts on the last posted date.
+                var initialDate = LastEntryDates.TryGetValue(session.Path, out var lastPosted)
+                    ? lastPosted
+                    : DateOnly.FromDateTime(DateTime.Now);
+                Date = new DateTimeOffset(
+                    initialDate.Year,
+                    initialDate.Month,
+                    initialDate.Day,
+                    0,
+                    0,
+                    0,
+                    DateTimeOffset.Now.Offset);
                 for (var i = 0; i < 3; i++)
                 {
                     AddRow();
@@ -273,12 +356,13 @@ public partial class ManualJournalViewModel : ObservableObject
             }
             else
             {
+                Date = DateTimeOffset.Now;
                 Narration = source.Narration ?? string.Empty;
                 Reference = source.Reference ?? string.Empty;
                 foreach (var line in source.Lines)
                 {
                     _accounts.TryGetValue(line.AccountId, out var account);
-                    var row = new JournalLineRow();
+                    var row = new JournalLineRow { Choices = AccountChoices };
                     row.SetAccount(account);
                     row.SideIndex = line.AmountMinor < 0 ? 0 : 1;
                     row.AmountInput = FormatMinor(Math.Abs(line.AmountMinor));
@@ -374,6 +458,11 @@ public partial class ManualJournalViewModel : ObservableObject
         }
 
         IsDirty = false;
+        if (_shell.Session is { } postedSession)
+        {
+            LastEntryDates[postedSession.Path] = ToDate(Date);
+        }
+
         StatusText = $"Voucher {result.Voucher!.Number} posted.";
         Posted?.Invoke(result.Voucher);
     }
@@ -392,6 +481,17 @@ public partial class ManualJournalViewModel : ObservableObject
         {
             var row = Lines[i];
             var reportError = _showAllLineErrors || _touchedRows.Contains(row);
+
+            // An untouched starter row with no account, amount, or memo is just
+            // spare capacity; it neither blocks posting nor shows an error.
+            if (row.AccountId is null &&
+                string.IsNullOrWhiteSpace(row.AmountInput) &&
+                string.IsNullOrWhiteSpace(row.Memo) &&
+                !_touchedRows.Contains(row))
+            {
+                continue;
+            }
+
             if (row.AccountId is null)
             {
                 invalidLineCount++;
@@ -403,11 +503,11 @@ public partial class ManualJournalViewModel : ObservableObject
                 continue;
             }
 
-            if (!OpeningBalanceAmount.TryParseMinor(
+            if (!AmountExpression.TryEvaluateMinor(
                     row.AmountInput,
                     _settings.DecimalPlaces,
                     CultureInfo.CurrentCulture,
-                    out var minor) || minor == 0)
+                    out var minor) || minor <= 0)
             {
                 invalidLineCount++;
                 if (reportError)
@@ -492,9 +592,104 @@ public partial class ManualJournalViewModel : ObservableObject
 
     private void AddRow()
     {
-        var row = new JournalLineRow();
+        var row = new JournalLineRow
+        {
+            Choices = AccountChoices,
+            SideIndex = Lines.Count % 2 == 0 ? 0 : 1,
+        };
         AttachRow(row);
         Lines.Add(row);
+    }
+
+    /// <summary>Normalises a typed amount or expression (for example 1200+18%) to money.</summary>
+    public void CommitRowAmount(JournalLineRow row)
+    {
+        if (_settings is null)
+        {
+            return;
+        }
+
+        if (AmountExpression.TryEvaluateMinor(
+                row.AmountInput,
+                _settings.DecimalPlaces,
+                CultureInfo.CurrentCulture,
+                out var minor) && minor > 0)
+        {
+            var formatted = FormatMinor(minor);
+            if (!string.Equals(row.AmountInput, formatted, StringComparison.Ordinal))
+            {
+                row.AmountInput = formatted;
+            }
+        }
+    }
+
+    /// <summary>Fills an empty current-row amount with the outstanding difference on the balancing side.</summary>
+    public bool AutoFillRowAmount(JournalLineRow row)
+    {
+        if (!string.IsNullOrWhiteSpace(row.AmountInput))
+        {
+            return false;
+        }
+
+        return AutoBalance(row);
+    }
+
+    /// <summary>Sets this row's side and amount so the voucher balances against the other rows.</summary>
+    public bool AutoBalance(JournalLineRow row)
+    {
+        if (_settings is null)
+        {
+            return false;
+        }
+
+        var (debit, credit) = SumOtherRows(row);
+        var difference = debit - credit;
+        if (difference == 0)
+        {
+            return false;
+        }
+
+        row.SideIndex = difference > 0 ? 1 : 0;
+        row.AmountInput = FormatMinor(Math.Abs(difference));
+        return true;
+    }
+
+    private (long DebitMinor, long CreditMinor) SumOtherRows(JournalLineRow exclude)
+    {
+        long debit = 0;
+        long credit = 0;
+        if (_settings is null)
+        {
+            return (0, 0);
+        }
+
+        foreach (var line in Lines)
+        {
+            if (ReferenceEquals(line, exclude))
+            {
+                continue;
+            }
+
+            if (!AmountExpression.TryEvaluateMinor(
+                    line.AmountInput,
+                    _settings.DecimalPlaces,
+                    CultureInfo.CurrentCulture,
+                    out var minor) || minor <= 0)
+            {
+                continue;
+            }
+
+            if (line.SideIndex == 0)
+            {
+                debit += minor;
+            }
+            else
+            {
+                credit += minor;
+            }
+        }
+
+        return (debit, credit);
     }
 
     private void AttachRow(JournalLineRow row)

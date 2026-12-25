@@ -36,6 +36,9 @@ public partial class LedgerViewModel : ReportViewModelBase
     /// <summary>Raised after the statement was rebuilt so the page can refresh its tree table.</summary>
     public event Action? StatementChanged;
 
+    /// <summary>True only when a posting account (not a group) is selected for a statement.</summary>
+    public bool HasStatementAccount => SelectedAccountItem is { Account.IsGroup: false };
+
     public ObservableCollection<LedgerAccountItem> AccountRoots { get; } = [];
 
     [ObservableProperty]
@@ -78,7 +81,7 @@ public partial class LedgerViewModel : ReportViewModelBase
     /// <summary>The date window changed; reload the statement and remember.</summary>
     protected override void OnFilterChanged() => _ = ApplyWindowAsync();
 
-    public async Task LoadAsync()
+    public async Task LoadAsync(LedgerNavigationRequest? request = null)
     {
         if (_shell.Session is null)
         {
@@ -91,21 +94,51 @@ public partial class LedgerViewModel : ReportViewModelBase
         var preferences = await LoadPreferencesAsync();
         await LoadAccountsAsync();
 
-        // Restore the account the user was looking at in the previous session.
-        if (preferences.LedgerAccountId is Guid savedId)
+        // A drill-down request can carry its own window and account without
+        // overwriting the saved ledger preferences.
+        LedgerAccountItem? target = null;
+        if (request is not null)
         {
-            var saved = FindItem(AccountRoots, savedId);
-            if (saved is not null)
+            if (request.StartDate is DateOnly start && request.EndDate is DateOnly end)
             {
                 _suppressPreferenceWrites = true;
                 try
                 {
-                    SelectedAccountItem = saved;
+                    if (start == DateOnly.MinValue && end == DateOnly.MaxValue)
+                    {
+                        PresetIndex = (int)DatePreset.AllTime;
+                    }
+                    else
+                    {
+                        PresetIndex = (int)DatePreset.Custom;
+                        StartDate = start;
+                        EndDate = end;
+                    }
                 }
                 finally
                 {
                     _suppressPreferenceWrites = false;
                 }
+            }
+
+            target = FindItem(AccountRoots, request.AccountId);
+        }
+        else if (preferences.LedgerAccountId is Guid savedId)
+        {
+            // Restore the account the user was looking at in the previous session.
+            target = FindItem(AccountRoots, savedId);
+        }
+
+        if (target is not null)
+        {
+            _suppressPreferenceWrites = true;
+            try
+            {
+                SelectedAccountItem = target;
+            }
+            finally
+            {
+                _suppressPreferenceWrites = false;
             }
         }
 
@@ -185,6 +218,7 @@ public partial class LedgerViewModel : ReportViewModelBase
 
     partial void OnSelectedAccountItemChanged(LedgerAccountItem? value)
     {
+        OnPropertyChanged(nameof(HasStatementAccount));
         if (value is null || _suppressPreferenceWrites)
         {
             return;
@@ -192,6 +226,48 @@ public partial class LedgerViewModel : ReportViewModelBase
 
         _ = SaveSelectionAsync();
         _ = LoadStatementAsync();
+    }
+
+    /// <summary>
+    /// Selects an account and awaits its statement without racing the setter's
+    /// own fire-and-forget load. Used by keyboard search selection.
+    /// </summary>
+    public async Task<bool> OpenAccountAsync(LedgerAccountItem? item, bool remember = true)
+    {
+        if (item is null)
+        {
+            return false;
+        }
+
+        var previousSuppress = _suppressPreferenceWrites;
+        _suppressPreferenceWrites = true;
+        try
+        {
+            SelectedAccountItem = item;
+        }
+        finally
+        {
+            _suppressPreferenceWrites = previousSuppress;
+        }
+
+        if (remember)
+        {
+            await SaveSelectionAsync();
+        }
+
+        await LoadStatementAsync();
+        return true;
+    }
+
+    /// <summary>Opens the first ranked search result and awaits the statement.</summary>
+    public async Task<bool> OpenFirstSearchResultAsync()
+    {
+        if (SearchResults.Count == 0)
+        {
+            return false;
+        }
+
+        return await OpenAccountAsync(SearchResults[0]);
     }
 
     partial void OnAccountSearchTextChanged(string value)
@@ -213,7 +289,11 @@ public partial class LedgerViewModel : ReportViewModelBase
         var all = Flatten(AccountRoots).ToList();
         var byId = all.ToDictionary(item => item.Account.Id);
         var totalMatches = all.Count(item => AccountSearch.Matches(item.Account, AccountSearchText));
-        var matched = AccountSearch.Filter(all.Select(item => item.Account), AccountSearchText);
+        // Posting accounts rank ahead of groups so Enter on "cash" selects the
+        // posting account instead of an empty group statement.
+        var matched = AccountSearch.Filter(all.Select(item => item.Account), AccountSearchText)
+            .OrderBy(account => account.IsGroup ? 1 : 0)
+            .ToList();
         foreach (var account in matched)
         {
             if (byId.TryGetValue(account.Id, out var item))
@@ -335,9 +415,8 @@ public partial class LedgerViewModel : ReportViewModelBase
         StatusText = _report.Lines.Count == 0
             ? $"No vouchers touch {account.Code} {account.Name} in this window."
             : $"{_report.Lines.Count} entr{(_report.Lines.Count == 1 ? "y" : "ies")} " +
-              $"{start.ToString("yyyy-MM-dd", CultureInfo.CurrentCulture)} to " +
-              $"{end.ToString("yyyy-MM-dd", CultureInfo.CurrentCulture)}. " +
-              "Click a row to open its voucher.";
+              DatePresets.FormatWindow(start, end) + ". " +
+              "Enter a row to open its voucher.";
         StatementChanged?.Invoke();
     }
     private void BuildStatementRows(BookSettings settings)

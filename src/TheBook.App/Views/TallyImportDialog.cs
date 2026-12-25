@@ -4,6 +4,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using TheBook.Core;
 using TheBook.Data.ImportExport.Tally;
+using TheBook_App.Controls;
 using TheBook_App.ViewModels;
 
 namespace TheBook_App.Views;
@@ -22,7 +23,7 @@ public sealed class TallyImportDialog : ContentDialog
     private readonly TextBox _currencyBox;
     private readonly NumberBox _decimalsBox;
     private readonly NumberBox _fiscalYearBox;
-    private readonly DatePicker _startDatePicker;
+    private readonly SmartDateBox _startDateBox;
     private readonly TextBlock _pathText;
     private readonly TextBlock _summaryText;
     private readonly TextBlock _errorText;
@@ -77,7 +78,7 @@ public sealed class TallyImportDialog : ContentDialog
             SmallChange = 1,
             Header = "Fiscal year start month",
         };
-        _startDatePicker = new DatePicker
+        _startDateBox = new SmartDateBox
         {
             Header = "Books start date",
             Date = new DateTimeOffset(initialOptions.BooksStartDate.ToDateTime(TimeOnly.MinValue)),
@@ -113,7 +114,7 @@ public sealed class TallyImportDialog : ContentDialog
                     _currencyBox,
                     _decimalsBox,
                     _fiscalYearBox,
-                    _startDatePicker,
+                    _startDateBox,
                     _pathText,
                     _summaryText,
                     _errorText,
@@ -164,7 +165,7 @@ public sealed class TallyImportDialog : ContentDialog
                 _currencyBox.Text.Trim().ToUpperInvariant(),
                 (int)_decimalsBox.Value,
                 (int)_fiscalYearBox.Value,
-                DateOnly.FromDateTime(_startDatePicker.Date.DateTime));
+                DateOnly.FromDateTime(_startDateBox.Date.Date));
 
             var plan = await Task.Run(() => _buildPlan(options));
             _summaryText.Text = BuildSummary(plan, _mastersPath, _transactionsPath);

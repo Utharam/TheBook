@@ -18,6 +18,7 @@ public sealed partial class VoucherLineRow : ObservableObject
 {
     public VoucherLineRow(
         Guid lineId,
+        Guid accountId,
         string accountCode,
         string accountName,
         string debitText,
@@ -25,6 +26,7 @@ public sealed partial class VoucherLineRow : ObservableObject
         string memo)
     {
         LineId = lineId;
+        AccountId = accountId;
         AccountCode = accountCode;
         AccountName = accountName;
         DebitText = debitText;
@@ -33,6 +35,8 @@ public sealed partial class VoucherLineRow : ObservableObject
     }
 
     public Guid LineId { get; }
+
+    public Guid AccountId { get; }
 
     public string AccountCode { get; }
 
@@ -222,6 +226,21 @@ public partial class VoucherDetailViewModel : ObservableObject
     public VoucherLineRow? SelectedLine =>
         _selectedLineIndex >= 0 && _selectedLineIndex < Lines.Count ? Lines[_selectedLineIndex] : null;
 
+    /// <summary>The selected ledger line's index, or -1 when there are no lines.</summary>
+    public int SelectedLineIndex => _selectedLineIndex;
+
+    /// <summary>Selects a ledger line by index; out-of-range indexes are ignored.</summary>
+    public bool SelectLineAt(int index)
+    {
+        if (index < 0 || index >= Lines.Count)
+        {
+            return false;
+        }
+
+        SetSelectedLine(index);
+        return true;
+    }
+
     /// <summary>Loads one voucher with an all-book navigation context.</summary>
     public Task LoadAsync(Guid voucherId) =>
         LoadAsync(new VoucherNavigationRequest(voucherId));
@@ -302,6 +321,7 @@ public partial class VoucherDetailViewModel : ObservableObject
 
             Lines.Add(new VoucherLineRow(
                 line.Id,
+                line.AccountId,
                 code,
                 name,
                 line.AmountMinor < 0 ? FormatMinor(-line.AmountMinor, session.Settings) : string.Empty,
@@ -508,6 +528,7 @@ public partial class VoucherDetailViewModel : ObservableObject
         _selectedLineIndex = index;
         Lines[index].IsSelected = true;
         OnPropertyChanged(nameof(SelectedLine));
+        OnPropertyChanged(nameof(SelectedLineIndex));
     }
 
     private void ClearVoucher()
@@ -563,6 +584,7 @@ public partial class VoucherDetailViewModel : ObservableObject
         OnPropertyChanged(nameof(NavigationPositionText));
         OnPropertyChanged(nameof(NavigationContextText));
         OnPropertyChanged(nameof(SelectedLine));
+        OnPropertyChanged(nameof(SelectedLineIndex));
     }
 
     private int IndexOf(Guid voucherId)

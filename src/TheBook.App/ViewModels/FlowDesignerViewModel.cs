@@ -338,6 +338,9 @@ public partial class FlowDesignerViewModel : ObservableObject
     private bool _loading;
     private FlowTemplate? _template;
 
+    /// <summary>True when the designer holds changes not yet saved as a template.</summary>
+    public bool IsDirty { get; private set; }
+
     public FlowDesignerViewModel(ShellViewModel shell)
     {
         ArgumentNullException.ThrowIfNull(shell);
@@ -378,13 +381,37 @@ public partial class FlowDesignerViewModel : ObservableObject
     [ObservableProperty]
     public partial bool IsActive { get; set; } = true;
 
-    partial void OnNameChanged(string value) => Rebuild();
+    partial void OnNameChanged(string value)
+    {
+        MarkDirty();
+        Rebuild();
+    }
 
-    partial void OnCategoryChanged(string value) => Rebuild();
+    partial void OnCategoryChanged(string value)
+    {
+        MarkDirty();
+        Rebuild();
+    }
 
-    partial void OnDescriptionChanged(string value) => Rebuild();
+    partial void OnDescriptionChanged(string value)
+    {
+        MarkDirty();
+        Rebuild();
+    }
 
-    partial void OnIsActiveChanged(bool value) => Rebuild();
+    partial void OnIsActiveChanged(bool value)
+    {
+        MarkDirty();
+        Rebuild();
+    }
+
+    private void MarkDirty()
+    {
+        if (!_loading)
+        {
+            IsDirty = true;
+        }
+    }
 
     [ObservableProperty]
     public partial FlowVariableRow? SelectedVariable { get; set; }
@@ -426,6 +453,7 @@ public partial class FlowDesignerViewModel : ObservableObject
             SelectableAccounts = [];
             GroupAccounts = [];
             ErrorText = "Open a book before designing a flow.";
+            IsDirty = false;
             Rebuild();
             return;
         }
@@ -447,6 +475,7 @@ public partial class FlowDesignerViewModel : ObservableObject
             var template = await new FlowTemplateRepository(session).GetAsync(id);
             if (template is null)
             {
+                IsDirty = false;
                 Rebuild();
                 ErrorText = "The flow template was not found in this book.";
                 return;
@@ -460,6 +489,7 @@ public partial class FlowDesignerViewModel : ObservableObject
         }
 
         Rebuild();
+        IsDirty = false;
     }
 
     public void SetFixedAccount(FlowLegRow leg, Account? account)
@@ -594,6 +624,7 @@ public partial class FlowDesignerViewModel : ObservableObject
         await new FlowTemplateRepository(session).SaveAsync(Template!);
         _existing = true;
         OnPropertyChanged(nameof(IsExisting));
+        IsDirty = false;
         StatusText = "Flow saved. Past runs and vouchers are unchanged.";
         Saved?.Invoke();
     }
@@ -629,6 +660,7 @@ public partial class FlowDesignerViewModel : ObservableObject
         _existing = true;
         Rebuild();
         OnPropertyChanged(nameof(IsExisting));
+        IsDirty = false;
         StatusText = "Duplicated as a separate template. Editing the copy never rewrites past runs.";
     }
 
@@ -645,6 +677,7 @@ public partial class FlowDesignerViewModel : ObservableObject
         await new FlowTemplateRepository(session).DeactivateAsync(_templateId);
         IsActive = false;
         Rebuild();
+        IsDirty = false;
         StatusText = "Flow deactivated. It stays visible in the launcher but cannot be posted.";
     }
 
@@ -746,6 +779,11 @@ public partial class FlowDesignerViewModel : ObservableObject
         if (_loading)
         {
             return;
+        }
+
+        if (_settings is not null)
+        {
+            IsDirty = true;
         }
 
         if (_settings is null)
@@ -885,7 +923,11 @@ public partial class FlowDesignerViewModel : ObservableObject
 
     private void Detach(FlowLegRow row) => row.PropertyChanged -= OnRowChanged;
 
-    private void OnRowChanged(object? sender, PropertyChangedEventArgs args) => Rebuild();
+    private void OnRowChanged(object? sender, PropertyChangedEventArgs args)
+    {
+        MarkDirty();
+        Rebuild();
+    }
 
     private void ResetRows()
     {

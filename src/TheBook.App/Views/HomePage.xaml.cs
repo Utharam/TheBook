@@ -11,7 +11,7 @@ namespace TheBook_App.Views;
 /// current fiscal year's summaries, live report contents, and recent entries.
 /// Navigation is routed through the shell so the rail stays in sync.
 /// </summary>
-public sealed partial class HomePage : Page
+public sealed partial class HomePage : Page, IFocusLanding, IShortcutHints
 {
     private readonly HomeViewModel _viewModel;
     private bool? _isNarrowEquation;
@@ -25,6 +25,15 @@ public sealed partial class HomePage : Page
 
         Loaded += (_, _) => UpdateEquationLayout();
         SizeChanged += (_, _) => UpdateEquationLayout();
+    }
+
+    public string ShortcutHints =>
+        "Tab Move    Enter Open    Alt+1 Home    F7 New journal";
+
+    public void FocusOnEntered(NavigationMode mode)
+    {
+        _ = DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+            WriteEntryButton.Focus(FocusState.Keyboard));
     }
 
     /// <summary>

@@ -229,6 +229,10 @@ public partial class FlowLauncherViewModel : ObservableObject
 
     public bool HasInputs => Inputs.Count > 0;
 
+    public bool HasRecentRuns => RecentRuns.Count > 0;
+
+    public bool HasNoTemplates => _settings is not null && Templates.Count == 0;
+
     public string SelectedName => SelectedTemplate?.Name ?? "Choose a flow";
 
     public string SelectedCategory => SelectedTemplate?.Category ?? string.Empty;
@@ -291,6 +295,8 @@ public partial class FlowLauncherViewModel : ObservableObject
             RecentRuns.Clear();
             SelectedTemplate = null;
             ErrorText = "Open a book before launching a flow.";
+            OnPropertyChanged(nameof(HasRecentRuns));
+            OnPropertyChanged(nameof(HasNoTemplates));
             Recalculate();
             return;
         }
@@ -307,6 +313,7 @@ public partial class FlowLauncherViewModel : ObservableObject
             RecentRuns.Add(run);
         }
 
+        OnPropertyChanged(nameof(HasRecentRuns));
         _allTemplates = await new FlowTemplateRepository(session).ListAsync();
 
         CategoryOptions.Clear();
@@ -574,6 +581,8 @@ public partial class FlowLauncherViewModel : ObservableObject
         {
             SelectedTemplate = current;
         }
+
+        OnPropertyChanged(nameof(HasNoTemplates));
     }
 
     private void BuildInputs(FlowTemplate? template, FlowInputs? saved)

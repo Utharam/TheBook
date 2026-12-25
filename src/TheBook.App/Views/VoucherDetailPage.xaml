@@ -8,6 +8,11 @@
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     mc:Ignorable="d">
 
+    <Page.KeyboardAccelerators>
+        <KeyboardAccelerator Key="R" Modifiers="Menu" Invoked="OnReverseAccelerator" />
+        <KeyboardAccelerator Key="D" Modifiers="Control" Invoked="OnDuplicateAccelerator" />
+    </Page.KeyboardAccelerators>
+
     <Page.Resources>
         <local:BoolToVisibilityConverter x:Key="BoolToVisibility" />
 
@@ -395,12 +400,7 @@
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <StackPanel Orientation="Horizontal" Spacing="18" VerticalAlignment="Center">
-                    <TextBlock Text="↑ ↓  Select line" Style="{StaticResource TheBook.HintTextBlockStyle}" />
-                    <TextBlock Text="PgUp / PgDn  Previous / Next" Style="{StaticResource TheBook.HintTextBlockStyle}" />
-                    <TextBlock Text="Esc  Back" Style="{StaticResource TheBook.HintTextBlockStyle}" />
-                </StackPanel>
-                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                <StackPanel Grid.Column="1" HorizontalAlignment="Right" Orientation="Horizontal" Spacing="8">
                     <Button Content="Reverse…" Command="{Binding ReverseCommand}" />
                     <Button Content="Duplicate as Journal" Command="{Binding DuplicateAsJournalCommand}" />
                 </StackPanel>

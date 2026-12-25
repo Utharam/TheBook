@@ -10,6 +10,10 @@
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     mc:Ignorable="d">
 
+    <Page.KeyboardAccelerators>
+        <KeyboardAccelerator Key="S" Modifiers="Control" Invoked="OnSaveAccelerator" />
+    </Page.KeyboardAccelerators>
+
     <Page.Resources>
         <local:BoolToVisibilityConverter x:Key="BoolToVisibility" />
     </Page.Resources>
@@ -18,8 +22,7 @@
         x:Name="RootScroll"
         Background="{ThemeResource TheBook.PaperBrush}"
         VerticalScrollBarVisibility="Auto"
-        VerticalAlignment="Top"
-        MaxHeight="640">
+        VerticalAlignment="Top">
     <Grid Padding="{StaticResource TheBook.PagePadding}">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
@@ -59,7 +62,7 @@
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
-            <TextBox Header="Name" Text="{Binding Name, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+            <TextBox x:Name="NameBox" Header="Name" Text="{Binding Name, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
             <TextBox
                 Grid.Column="1"
                 Header="Category"
@@ -145,6 +148,7 @@
                                             VerticalAlignment="Bottom"
                                             Margin="8,0,0,0"
                                             Click="OnRemoveVariable"
+                                            AutomationProperties.Name="Remove variable"
                                             ToolTipService.ToolTip="Remove variable" />
                                     </Grid>
                                     <Grid>
@@ -250,6 +254,7 @@
                                                     FontFamily="{ThemeResource SymbolThemeFontFamily}"
                                                     VerticalAlignment="Bottom"
                                                     Click="OnRemoveStep"
+                                                    AutomationProperties.Name="Remove step"
                                                     ToolTipService.ToolTip="Remove step" />
                                             </Grid>
 
@@ -339,6 +344,7 @@
                                                                 VerticalAlignment="Bottom"
                                                                 Margin="6,0,0,0"
                                                                 Click="OnRemoveLeg"
+                                                                AutomationProperties.Name="Remove leg"
                                                                 ToolTipService.ToolTip="Remove leg" />
                                                             <controls:TokenEditor
                                                                 Grid.Row="1"

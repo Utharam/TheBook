@@ -3,6 +3,7 @@
     x:Class="TheBook_App.Views.ManualJournalPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:TheBook_App.Controls"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     mc:Ignorable="d">
@@ -20,6 +21,12 @@
 
     <Page.KeyboardAccelerators>
         <KeyboardAccelerator Key="Enter" Modifiers="Control" Invoked="OnPostAccelerator" />
+        <KeyboardAccelerator Key="F2" Invoked="OnDateAccelerator" />
+        <KeyboardAccelerator Key="F4" Invoked="OnTypeAccelerator" />
+        <KeyboardAccelerator Key="F5" Invoked="OnTypeAccelerator" />
+        <KeyboardAccelerator Key="F6" Invoked="OnTypeAccelerator" />
+        <KeyboardAccelerator Key="F7" Invoked="OnTypeAccelerator" />
+        <KeyboardAccelerator Key="A" Modifiers="Menu" Invoked="OnAddLineAccelerator" />
     </Page.KeyboardAccelerators>
 
     <Grid Background="{ThemeResource TheBook.PaperBrush}">
@@ -74,7 +81,8 @@
                                 ItemsSource="{Binding AvailableTypes}"
                                 SelectedItem="{Binding SelectedType, Mode=TwoWay}"
                                 MinWidth="180" />
-                            <DatePicker
+                            <controls:SmartDateBox
+                                x:Name="DraftDateBox"
                                 Header="Date"
                                 AutomationProperties.Name="Date"
                                 Date="{Binding Date, Mode=TwoWay}"
@@ -139,32 +147,12 @@
                                             <ColumnDefinition Width="1.5*" />
                                             <ColumnDefinition Width="44" />
                                         </Grid.ColumnDefinitions>
-                                        <Button
+                                        <controls:AccountComboPicker
                                             Grid.Column="0"
                                             Tag="Account"
-                                            Click="OnPickAccount"
-                                            HorizontalAlignment="Stretch"
-                                            HorizontalContentAlignment="Left"
-                                            Padding="8,6"
-                                            AutomationProperties.Name="{Binding AccountLabel}"
-                                            ToolTipService.ToolTip="Search account...">
-                                            <Grid>
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="Auto" />
-                                                    <ColumnDefinition Width="*" />
-                                                </Grid.ColumnDefinitions>
-                                                <FontIcon
-                                                    Glyph="&#xE721;"
-                                                    FontSize="14"
-                                                    VerticalAlignment="Center"
-                                                    Margin="0,0,6,0" />
-                                                <TextBlock
-                                                    Grid.Column="1"
-                                                    Text="{Binding AccountLabel}"
-                                                    TextTrimming="CharacterEllipsis"
-                                                    VerticalAlignment="Center" />
-                                            </Grid>
-                                        </Button>
+                                            Text="{Binding AccountLabel, Mode=OneWay}"
+                                            Suggestions="{Binding Choices}"
+                                            AccountChosen="OnAccountChosen" />
                                         <ComboBox
                                             Grid.Column="1"
                                             Tag="Side"
@@ -195,8 +183,9 @@
                                             Content="&#xE711;"
                                             FontFamily="{ThemeResource SymbolThemeFontFamily}"
                                             Margin="8,0,0,0"
+                                            IsTabStop="False"
                                             Click="OnRemoveLine"
-                                            ToolTipService.ToolTip="Remove line"
+                                            ToolTipService.ToolTip="Remove line (Ctrl+Delete)"
                                             AutomationProperties.Name="Remove line" />
                                     </Grid>
                                 </DataTemplate>
@@ -256,8 +245,9 @@
                             AcceptsReturn="True"
                             TextWrapping="Wrap"
                             MinHeight="70"
-                            BorderThickness="0"
-                            Background="Transparent" />
+                            BorderThickness="1"
+                            BorderBrush="{ThemeResource TheBook.LineBrush}"
+                            Background="{ThemeResource TheBook.SurfaceAltBrush}" />
                     </StackPanel>
                 </Border>
             </StackPanel>
@@ -275,11 +265,6 @@
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <TextBlock
-                    Text="Tab / ↑ ↓  Move    Enter  Pick / Next    Ctrl+Enter  Post"
-                    Style="{StaticResource TheBook.HintTextBlockStyle}"
-                    VerticalAlignment="Center"
-                    TextTrimming="CharacterEllipsis" />
                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
                     <Button Content="Add line" Click="OnAddLineClick" />
                     <Button Content="Cancel" Click="OnCancelClick" />

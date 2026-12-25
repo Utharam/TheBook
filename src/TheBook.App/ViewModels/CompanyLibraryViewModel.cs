@@ -10,9 +10,12 @@ using TheBook.Data.ImportExport.Tally;
 namespace TheBook_App.ViewModels;
 
 /// <summary>A recent book as shown in the library list.</summary>
-public sealed record RecentBookItem(string Path, string Name, DateTimeOffset LastOpened)
+public sealed record RecentBookItem(string Path, string Name, DateTimeOffset LastOpened, bool IsOpen = false)
 {
     public string LastOpenedText => LastOpened.LocalDateTime.ToString("g", CultureInfo.CurrentCulture);
+
+    public override string ToString() =>
+        IsOpen ? $"{Name} · currently open" : Name;
 }
 
 /// <summary>
@@ -38,10 +41,13 @@ public partial class CompanyLibraryViewModel : ObservableObject
     public async Task LoadAsync()
     {
         var books = await _library.GetRecentAsync();
+        var openPath = _shell.Session?.Path;
         Recent.Clear();
         foreach (var book in books)
         {
-            Recent.Add(new RecentBookItem(book.Path, book.Name, book.LastOpened));
+            var isOpen = openPath is not null &&
+                string.Equals(book.Path, openPath, StringComparison.OrdinalIgnoreCase);
+            Recent.Add(new RecentBookItem(book.Path, book.Name, book.LastOpened, isOpen));
         }
     }
 

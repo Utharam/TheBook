@@ -5,6 +5,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Navigation;
+using TheBook_App.Controls;
 using TheBook_App.Services;
 using TheBook_App.ViewModels;
 using Windows.System;
@@ -17,10 +18,11 @@ namespace TheBook_App.Views;
 /// carries a voucher id or a <see cref="VoucherNavigationRequest"/> with its
 /// source list for previous/next navigation.
 /// </summary>
-public sealed partial class VoucherDetailPage : Page
+public sealed partial class VoucherDetailPage : Page, IFocusLanding, IShortcutHints
 {
     private readonly VoucherDetailViewModel _viewModel;
     private readonly ShellViewModel _shell;
+    private bool _loaded;
 
     public VoucherDetailPage()
     {
@@ -49,9 +51,39 @@ public sealed partial class VoucherDetailPage : Page
         VoucherSheet.Width = Math.Min(1180, Math.Max(320, ActualWidth - 48));
     }
 
+    public string ShortcutHints =>
+        "↑ ↓ Select line    Enter Open ledger    PgUp / PgDn Voucher    Ctrl+D Duplicate    Alt+R Reverse    Esc Back";
+
+    private void OnReverseAccelerator(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        args.Handled = true;
+        if (_viewModel.ReverseCommand.CanExecute(null))
+        {
+            _viewModel.ReverseCommand.Execute(null);
+        }
+    }
+
+    private void OnDuplicateAccelerator(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        args.Handled = true;
+        if (_viewModel.DuplicateAsJournalCommand.CanExecute(null))
+        {
+            _viewModel.DuplicateAsJournalCommand.Execute(null);
+        }
+    }
+
+    public void FocusOnEntered(NavigationMode mode)
+    {
+        if (_loaded)
+        {
+            FocusSelectedLine();
+        }
+    }
+
     protected override void OnNavigatedTo(NavigationEventArgs args)
     {
         base.OnNavigatedTo(args);
+        _loaded = false;
 
         VoucherNavigationRequest? request = args.Parameter switch
         {
@@ -74,6 +106,13 @@ public sealed partial class VoucherDetailPage : Page
     private async Task LoadAndFocusAsync(VoucherNavigationRequest request)
     {
         await _viewModel.LoadAsync(request);
+        if (NavigationFocus.RecallInt($"Voucher.{request.VoucherId}.Line") is int remembered)
+        {
+            NavigationFocus.Remember($"Voucher.{request.VoucherId}.Line", null);
+            _viewModel.SelectLineAt(remembered);
+        }
+
+        _loaded = true;
         FocusSelectedLine();
     }
 
@@ -125,6 +164,13 @@ public sealed partial class VoucherDetailPage : Page
     {
         switch (e.Key)
         {
+            case VirtualKey.Enter when IsFocusInLines():
+                if (_viewModel.SelectedLine is not null)
+                {
+                    e.Handled = true;
+                    OpenSelectedLineLedger();
+                }
+                break;
             case VirtualKey.PageUp:
                 e.Handled = true;
                 if (_viewModel.PreviousCommand.CanExecute(null))
@@ -172,6 +218,52 @@ public sealed partial class VoucherDetailPage : Page
         }
     }
 
+    /// <summary>True when keyboard focus is inside the ledger line list.</summary>
+    private bool IsFocusInLines()
+    {
+        if (XamlRoot is null)
+        {
+            return false;
+        }
+
+        if (FocusManager.GetFocusedElement(XamlRoot) is not DependencyObject focused)
+        {
+            return false;
+        }
+
+        while (focused is not null)
+        {
+            if (ReferenceEquals(focused, LinesItems))
+            {
+                return true;
+            }
+
+            focused = VisualTreeHelper.GetParent(focused);
+        }
+
+        return false;
+    }
+
+    /// <summary>Drills from the selected voucher line into that account's ledger statement.</summary>
+    private void OpenSelectedLineLedger()
+    {
+        if (_viewModel.Voucher is not { } voucher || _viewModel.SelectedLine is not { } line)
+        {
+            return;
+        }
+
+        NavigationFocus.Remember(
+            $"Voucher.{voucher.Id}.Line",
+            _viewModel.SelectedLineIndex.ToString());
+        Frame.Navigate(
+            typeof(LedgerPage),
+            new LedgerNavigationRequest(
+                line.AccountId,
+                DateOnly.MinValue,
+                DateOnly.MaxValue,
+                $"Voucher {voucher.Number}"));
+    }
+
     private void FocusSelectedLine()
     {
         var selected = _viewModel.SelectedLine;
@@ -212,7 +304,7 @@ public sealed partial class VoucherDetailPage : Page
     /// <summary>Asks for the reversal date and narration; null closes without action.</summary>
     private async Task<ReversalRequest?> OnReverseRequested()
     {
-        var dateBox = new DatePicker
+        var dateBox = new SmartDateBox
         {
             Header = "Date",
             Date = DateTimeOffset.Now,

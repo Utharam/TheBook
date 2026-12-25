@@ -72,6 +72,21 @@ public partial class BalanceSheetViewModel : ObservableObject
 
     public bool IsBalanced { get; private set; }
 
+    /// <summary>The ledger window for a balance-sheet drill-down: books start through the as-of date.</summary>
+    public (DateOnly Start, DateOnly End) CurrentWindow
+    {
+        get
+        {
+            var start = _shell.Session?.Settings.BooksStartDate ?? DateOnly.MinValue;
+            if (start == default || start == DateOnly.MinValue)
+            {
+                start = DateOnly.MinValue;
+            }
+
+            return (start, DateOnly.FromDateTime(AsOf.Date));
+        }
+    }
+
     partial void OnAsOfChanged(DateTimeOffset value)
     {
         if (_suppressReload || !_ready)

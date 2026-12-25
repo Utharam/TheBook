@@ -1,15 +1,17 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Dispatching;
+using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Navigation;
 using TheBook.Core;
+using TheBook_App.Controls;
 using TheBook_App.Services;
 using TheBook_App.ViewModels;
-using TheBook_App.Views.Dialogs;
 using Windows.System;
+using Windows.UI.Core;
 
 namespace TheBook_App.Views;
 
@@ -21,11 +23,10 @@ namespace TheBook_App.Views;
 /// <see cref="ManualEntryRequest"/> carries a type and optional duplicate id;
 /// a bare <see cref="Guid"/> duplicates that voucher as a Journal.
 /// </summary>
-public sealed partial class ManualJournalPage : Page, INavigationGuard
+public sealed partial class ManualJournalPage : Page, INavigationGuard, IShortcutHints, IPeriodFocus
 {
     private readonly ManualJournalViewModel _viewModel;
     private readonly ShellViewModel _shell;
-    private AccountPickerDialog? _accountPicker;
     private bool _leavePromptOpen;
     private bool _leaveApproved;
 
@@ -39,6 +40,12 @@ public sealed partial class ManualJournalPage : Page, INavigationGuard
         Loaded += (_, _) => UpdateSheetWidth();
         SizeChanged += (_, _) => UpdateSheetWidth();
     }
+
+    public string ShortcutHints =>
+        "Tab / ↑ ↓ Move    Enter Next    = Balance    D / C Side    Ctrl+Del Remove line    " +
+        "F2 Date    F4–F7 Type    Ctrl+Enter Post    Esc Back";
+
+    public void FocusPeriod() => DraftDateBox.FocusInput();
 
     /// <summary>
     /// A ScrollViewer measures its content freely, so cap the voucher sheet
@@ -119,64 +126,48 @@ public sealed partial class ManualJournalPage : Page, INavigationGuard
     private void OnPosted(Voucher voucher) =>
         Frame.Navigate(typeof(VoucherDetailPage), new VoucherNavigationRequest(voucher.Id));
 
-    private async void OnPickAccount(object sender, RoutedEventArgs args)
+    private void OnAccountChosen(object? sender, AccountChosenEventArgs args)
     {
-        var row = (sender as FrameworkElement)?.DataContext as JournalLineRow;
-        if (row is null)
+        if ((sender as FrameworkElement)?.DataContext is not JournalLineRow row)
         {
             return;
         }
 
-        // One picker at a time: a second ShowAsync while the first dialog is
-        // still open (e.g. cancelled with no selection) crashes the app.
-        if (_accountPicker is not null)
-        {
-            return;
-        }
-
-        if (_viewModel.PostingAccounts.Count == 0)
-        {
-            _viewModel.StatusText = "No active posting accounts are available.";
-            return;
-        }
-
-        var dialog = new AccountPickerDialog(_viewModel.PostingAccounts)
-        {
-            XamlRoot = XamlRoot,
-        };
-        _accountPicker = dialog;
-        try
-        {
-            await dialog.ShowAsync();
-            if (dialog.SelectedAccount is { } account)
-            {
-                row.SetAccount(account);
-                FocusCell(row, "Amount");
-            }
-        }
-        finally
-        {
-            _accountPicker = null;
-        }
+        row.SetAccount(args.Account);
+        _viewModel.AutoFillRowAmount(row);
+        FocusCell(row, "Amount");
     }
 
     private void OnRemoveLine(object sender, RoutedEventArgs args)
     {
         if ((sender as FrameworkElement)?.DataContext is JournalLineRow row)
         {
-            var index = _viewModel.Lines.IndexOf(row);
-            _viewModel.RemoveLineCommand.Execute(row);
-            if (_viewModel.Lines.Count > 0)
-            {
-                FocusCell(_viewModel.Lines[Math.Min(index, _viewModel.Lines.Count - 1)], "Account");
-            }
+            RemoveLineAndFocus(row);
         }
     }
 
-    private void OnAddLineClick(object sender, RoutedEventArgs args)
+    private void RemoveLineAndFocus(JournalLineRow row)
+    {
+        var index = _viewModel.Lines.IndexOf(row);
+        _viewModel.RemoveLineCommand.Execute(row);
+        if (_viewModel.Lines.Count > 0)
+        {
+            FocusCell(_viewModel.Lines[Math.Min(index, _viewModel.Lines.Count - 1)], "Account");
+        }
+    }
+
+    private void OnAddLineClick(object sender, RoutedEventArgs args) => AddLineAndFocus();
+
+    private void AddLineAndFocus()
     {
         _viewModel.AddLineCommand.Execute(null);
         FocusCell(_viewModel.Lines.LastOrDefault(), "Account");
+    }
+
+    private void OnAddLineAccelerator(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        args.Handled = true;
+        AddLineAndFocus();
     }
 
     private async void OnCancelClick(object sender, RoutedEventArgs args)
@@ -209,9 +200,38 @@ public sealed partial class ManualJournalPage : Page, INavigationGuard
         }
     }
 
+    private void OnDateAccelerator(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        args.Handled = true;
+        DraftDateBox.FocusInput();
+    }
+
+    private void OnTypeAccelerator(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        args.Handled = true;
+        var type = sender.Key switch
+        {
+            VirtualKey.F4 => VoucherType.Contra,
+            VirtualKey.F5 => VoucherType.Payment,
+            VirtualKey.F6 => VoucherType.Receipt,
+            _ => VoucherType.Journal,
+        };
+
+        // Switch in place so the entered lines are preserved (Tally-style).
+        if (_viewModel.SelectedType != type)
+        {
+            _viewModel.SelectedType = type;
+        }
+    }
+
     private void OnLinesPreviewKeyDown(object sender, KeyRoutedEventArgs e)
     {
         var cell = FindTaggedCell(e.OriginalSource as DependencyObject);
+        if (cell is AccountComboPicker { IsSuggestionListOpen: true })
+        {
+            return; // AutoSuggestBox owns arrows/Enter while its list is open.
+        }
+
         if (cell?.DataContext is not JournalLineRow row)
         {
             return;
@@ -226,6 +246,33 @@ public sealed partial class ManualJournalPage : Page, INavigationGuard
         var index = _viewModel.Lines.IndexOf(row);
         if (index < 0)
         {
+            return;
+        }
+
+        var controlDown = IsKeyDown(VirtualKey.Control);
+        if (controlDown && e.Key is VirtualKey.Delete or VirtualKey.Back)
+        {
+            e.Handled = true;
+            RemoveLineAndFocus(row);
+            return;
+        }
+
+        if (tag == "Amount" &&
+            cell is TextBox { Text.Length: 0 } &&
+            (e.Key == (VirtualKey)187 || e.Key == VirtualKey.Add))
+        {
+            if (_viewModel.AutoBalance(row))
+            {
+                e.Handled = true;
+            }
+
+            return;
+        }
+
+        if (cell is ComboBox { IsDropDownOpen: false } && (e.Key == VirtualKey.D || e.Key == VirtualKey.C))
+        {
+            row.SideIndex = e.Key == VirtualKey.D ? 0 : 1;
+            e.Handled = true;
             return;
         }
 
@@ -252,6 +299,11 @@ public sealed partial class ManualJournalPage : Page, INavigationGuard
         }
 
         e.Handled = true;
+        if (tag == "Amount")
+        {
+            _viewModel.CommitRowAmount(row);
+        }
+
         if (index < _viewModel.Lines.Count - 1)
         {
             FocusCell(_viewModel.Lines[index + 1], "Account");
@@ -262,6 +314,10 @@ public sealed partial class ManualJournalPage : Page, INavigationGuard
             FocusCell(_viewModel.Lines.LastOrDefault(), "Account");
         }
     }
+
+    private static bool IsKeyDown(VirtualKey key) =>
+        (InputKeyboardSource.GetKeyStateForCurrentThread(key) & CoreVirtualKeyStates.Down) ==
+        CoreVirtualKeyStates.Down;
 
     private void FocusCell(JournalLineRow? row, string tag)
     {
@@ -276,7 +332,11 @@ public sealed partial class ManualJournalPage : Page, INavigationGuard
             LinesList.UpdateLayout();
             var container = LinesList.ContainerFromItem(row) as DependencyObject;
             var cell = FindCellIn(container, row, tag) ?? FindCellIn(LinesList, row, tag);
-            if (cell is Control control)
+            if (cell is AccountComboPicker picker)
+            {
+                picker.FocusInput();
+            }
+            else if (cell is Control control)
             {
                 control.Focus(FocusState.Keyboard);
             }
