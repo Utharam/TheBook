@@ -73,7 +73,7 @@ In TallyPrime, create a **fresh** company whose books start on the book's `Books
 - `Alt+O` > **Masters**, File Format **XML (Data Interchange)**, `Masters.xml`.
 - `Alt+O` > **Transactions**, File Format **XML (Data Interchange)**, `Transactions.xml`.
 
-This export is accounting-only: ledger accounts, opening balances, and accounting voucher lines. Inventory items, quantities, GST/e-way-bill/e-invoice details, payroll, bill-wise references, cost centres, bank reconciliation metadata, and multi-currency detail are not exported; inactive accounts and reversals are included. Tally assigns voucher numbers according to each voucher type's numbering method (default Automatic), so imported vouchers may be renumbered even though the book's number is written to `VOUCHERNUMBER` and its reference to `REFERENCE`. TallyPrime Educational mode accepts vouchers only on the 1st, 2nd, or 31st of a month; licensed TallyPrime accepts any date.
+This export is accounting-only: ledger accounts, opening balances, and accounting voucher lines. Inventory items, quantities, GST/e-way-bill/e-invoice details, payroll, bill-wise references, cost centres, bank reconciliation metadata, and multi-currency detail are not exported; inactive accounts and reversals are included. Tally assigns voucher numbers according to each voucher type's numbering method (default Automatic), so imported vouchers may be renumbered even though the book's number is written to `VOUCHERNUMBER` and its reference to `REFERENCE`. TallyPrime Educational mode accepts vouchers only on the 1st, 2nd, or 31st of a month; licensed-mode date behavior was not tested here.
 
 The manual checklist is `docs/testing/tally-xml-export-checklist.md`.
 
