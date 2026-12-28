@@ -60,6 +60,11 @@ public static class AppHost
         // current fiscal year; it persists no state of its own.
         services.AddTransient<HomeViewModel>();
 
+        // Familiar Gateway and Dashboard are likewise rebuilt per visit: the
+        // gateway starts at its root panel and the dashboard re-reads the book.
+        services.AddTransient<FamiliarGatewayViewModel>();
+        services.AddTransient<DashboardViewModel>();
+
         // The launcher and designer are rebuilt per visit so they always read
         // the current template and account state from the open book.
         services.AddTransient<FlowLauncherViewModel>();

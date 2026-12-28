@@ -55,6 +55,9 @@ public sealed partial class ShellPage : Page
         _shell.OpeningBalancesRequested += OnOpeningBalancesRequested;
         _shell.ManualJournalRequested += OnManualJournalRequested;
         _shell.NavigationRequested += OnNavigationRequested;
+        _shell.DaybookRequested += OnDaybookRequested;
+        _shell.LedgerRequested += OnLedgerRequested;
+        _shell.ExitRequested += OnExitRequested;
         _shell.VoucherRequested += OnVoucherRequested;
         _shell.CommandPaletteRequested += OnCommandPaletteRequested;
         _shell.ShortcutSheetRequested += OnShortcutSheetRequested;
@@ -110,6 +113,19 @@ public sealed partial class ShellPage : Page
     private void OnNavigationRequested(string tag) =>
         _ = DispatcherQueue.TryEnqueue(() => _ = NavigateToAsync(tag));
 
+    private void OnDaybookRequested(VoucherType? type) =>
+        _ = DispatcherQueue.TryEnqueue(() => _ = NavigateToAsync(
+            "Daybook",
+            type is { } voucherType ? new DaybookNavigationRequest(voucherType) : null));
+
+    private void OnLedgerRequested(Guid accountId) =>
+        _ = DispatcherQueue.TryEnqueue(() => _ = NavigateToAsync(
+            "Ledger",
+            new LedgerNavigationRequest(accountId, Source: "Dashboard")));
+
+    private void OnExitRequested() =>
+        _ = DispatcherQueue.TryEnqueue(async () => await ShowExitPromptAsync());
+
     private void OnVoucherRequested(Guid voucherId) =>
         _ = DispatcherQueue.TryEnqueue(() => _ = NavigateToVoucherAsync(voucherId));
 
@@ -119,7 +135,25 @@ public sealed partial class ShellPage : Page
     private void OnShortcutSheetRequested() =>
         _ = DispatcherQueue.TryEnqueue(() => _ = ShowShortcutCheatSheetAsync());
 
-    private void OnLayoutChanged(AppLayout layout) => UpdateFooterHints();
+    private void OnLayoutChanged(AppLayout layout)
+    {
+        UpdateFooterHints();
+
+        // Live layout switch keeps the landing screen in the new layout's
+        // home: Familiar HomePage \u2192 Dashboard; Dashboard/Gateway \u2192 Utharam Home.
+        _ = DispatcherQueue.TryEnqueue(async () =>
+        {
+            if (layout == AppLayout.Familiar && ContentFrame.Content is HomePage)
+            {
+                await NavigateToAsync("Dashboard");
+            }
+            else if (layout == AppLayout.Utharam &&
+                     ContentFrame.Content is DashboardPage or GatewayPage)
+            {
+                await NavigateToAsync("Home");
+            }
+        });
+    }
 
     private void OnManualJournalRequested(ManualEntryRequest? request) =>
         _ = DispatcherQueue.TryEnqueue(() => _ = NavigateToAsync("ManualJournal", request));
@@ -139,10 +173,16 @@ public sealed partial class ShellPage : Page
             return;
         }
 
-        var (pageType, railTag) = ResolveDestination(tag);
+        // Familiar layout lands on the Dashboard wherever "Home" is asked for
+        // (book open, rail Home, Alt+1); Utharam keeps its Home sheet.
+        var effectiveTag = tag == "Home" && _layout.Current == AppLayout.Familiar
+            ? "Dashboard"
+            : tag;
+
+        var (pageType, railTag) = ResolveDestination(effectiveTag);
         SelectRail(railTag);
         ContentFrame.Navigate(pageType, parameter);
-        RememberScreen(tag);
+        RememberScreen(effectiveTag);
     }
 
     private void RememberScreen(string tag)
@@ -189,7 +229,7 @@ public sealed partial class ShellPage : Page
     /// <summary>Maps a page type to the rail item that represents it; null means no rail selection.</summary>
     private static string? RailTagForPage(Type? pageType) => pageType switch
     {
-        Type t when t == typeof(HomePage) => "Home",
+        Type t when t == typeof(HomePage) || t == typeof(DashboardPage) || t == typeof(GatewayPage) => "Home",
         Type t when t == typeof(FlowLauncherPage) || t == typeof(FlowDesignerPage) => "Flows",
         Type t when t == typeof(DaybookPage) => "Daybook",
         Type t when t == typeof(LedgerPage) => "Ledger",
@@ -208,6 +248,11 @@ public sealed partial class ShellPage : Page
     private static (Type PageType, string? RailTag) ResolveDestination(string tag) => tag switch
     {
         "Home" => (typeof(HomePage), "Home"),
+        "Gateway" => (typeof(GatewayPage), "Home"),
+        "Dashboard" => (typeof(DashboardPage), "Home"),
+        // TEMP (Track 1): no RatioAnalysisPage yet; integration replaces this
+        // mapping with the real page once the ratio task merges.
+        "Ratios" => (typeof(ReportsPage), "Reports"),
         "CompanyLibrary" => (typeof(CompanyLibraryPage), null),
         "Reports" => (typeof(ReportsPage), "Reports"),
         "TrialBalance" => (typeof(TrialBalancePage), "Reports"),
@@ -494,6 +539,9 @@ public sealed partial class ShellPage : Page
     private static string DestinationLabel(string tag) => tag switch
     {
         "Home" => "Home",
+        "Gateway" => "Gateway",
+        "Dashboard" => "Dashboard",
+        "Ratios" => "Ratio analysis",
         "Flows" => "Flows",
         "Daybook" => "Daybook",
         "Ledger" => "Ledger",
@@ -614,6 +662,20 @@ public sealed partial class ShellPage : Page
         }
 
         e.Handled = true;
+
+        // The Gateway page owns Esc: it pops its panels and, at the root,
+        // asks for the exit prompt through the shell event. Never double-handle.
+        if (ContentFrame.Content is GatewayPage)
+        {
+            return;
+        }
+
+        // Familiar Dashboard \u2192 Gateway (whether or not there is a back entry).
+        if (ContentFrame.Content is DashboardPage)
+        {
+            await NavigateToAsync("Gateway");
+            return;
+        }
 
         if (ContentFrame.Content is HomePage)
         {

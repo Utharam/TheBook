@@ -51,12 +51,18 @@ public sealed partial class DaybookPage : Page, IFocusLanding, IShortcutHints, I
     protected override void OnNavigatedTo(NavigationEventArgs args)
     {
         base.OnNavigatedTo(args);
-        _ = LoadAndFocusAsync();
+        var request = args.Parameter switch
+        {
+            DaybookNavigationRequest typed => typed,
+            VoucherType type => new DaybookNavigationRequest(type),
+            _ => null,
+        };
+        _ = LoadAndFocusAsync(request);
     }
 
-    private async Task LoadAndFocusAsync()
+    private async Task LoadAndFocusAsync(DaybookNavigationRequest? request = null)
     {
-        await _viewModel.LoadAsync();
+        await _viewModel.LoadAsync(request);
         _loadedOnce = true;
         FocusDaybook();
     }

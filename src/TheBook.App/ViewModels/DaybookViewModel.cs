@@ -10,6 +10,13 @@ using TheBook_App.Services;
 
 namespace TheBook_App.ViewModels;
 
+/// <summary>
+/// A request to open the Daybook with one voucher type preselected (the Familiar
+/// Gateway registers). The filter applies to this visit only; the saved
+/// per-book preference is left untouched until the user changes a filter.
+/// </summary>
+public sealed record DaybookNavigationRequest(VoucherType? Type);
+
 /// <summary>A day header: the date plus the day's debit/credit totals.</summary>
 public sealed record DaybookHeaderRow(string DateText, string TotalDebitText, string TotalCreditText)
 {
@@ -103,7 +110,7 @@ public partial class DaybookViewModel : ReportViewModelBase
     partial void OnSearchTextChanged(string value) => RequestFilterReload();
 
     /// <summary>Loads saved preferences and the entries for their window.</summary>
-    public async Task LoadAsync()
+    public async Task LoadAsync(DaybookNavigationRequest? request = null)
     {
         if (_shell.Session is null)
         {
@@ -116,7 +123,11 @@ public partial class DaybookViewModel : ReportViewModelBase
         _suppressPreferenceWrites = true;
         try
         {
-            TypeIndex = preferences.DaybookType;
+            // A Gateway register request overrides the saved type for this
+            // visit only (index 0 is All types; types follow in enum order).
+            TypeIndex = request?.Type is { } type
+                ? (int)type + 1
+                : preferences.DaybookType;
         }
         finally
         {

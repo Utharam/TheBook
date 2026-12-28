@@ -22,29 +22,11 @@ public sealed record LayoutKeyBinding(
     string? PlannedPhase = null);
 
 /// <summary>
-/// One command row on the Familiar Gateway-style home sheet. Exactly one of
-/// <see cref="NavigationTag"/>, <see cref="EntryType"/> or <see cref="ActionId"/>
-/// describes where the row goes; <see cref="ActionId"/> covers shell-owned
-/// actions such as "palette" and "shortcuts".
-/// </summary>
-public sealed record LayoutGatewayCommand(
-    string Label,
-    string ShortcutHint,
-    string? NavigationTag = null,
-    VoucherType? EntryType = null,
-    string? ActionId = null,
-    bool IsEnabled = true);
-
-/// <summary>A titled group of commands on the Familiar Gateway-style home sheet.</summary>
-public sealed record LayoutGatewayGroup(
-    string Title,
-    IReadOnlyList<LayoutGatewayCommand> Commands);
-
-/// <summary>
-/// The central shortcut profile for one layout: every global shell binding and
-/// the Gateway command groups resolve through here instead of being scattered
-/// as hard-coded logic per page. The two layouts differ only in which extras
-/// are enabled; the accounting keys themselves are shared.
+/// The central shortcut profile for one layout: every global shell binding
+/// resolves through here instead of being scattered as hard-coded logic per
+/// page. The Gateway panels themselves live in <see cref="FamiliarGatewayMenu"/>.
+/// The two layouts differ only in which extras are enabled; the accounting
+/// keys themselves are shared.
 ///
 /// F8/F9 (Sales/Purchase), F11 (Features) and F12 (Configure) are present as
 /// planned/disabled metadata for the Familiar layout only. They belong to the
@@ -54,8 +36,7 @@ public sealed class LayoutProfile
 {
     private static readonly LayoutProfile UtharamProfile = new(
         AppLayout.Utharam,
-        bindings: SharedBindings(),
-        gatewayGroups: []);
+        bindings: SharedBindings());
 
     private static readonly LayoutProfile FamiliarProfile = new(
         AppLayout.Familiar,
@@ -66,17 +47,14 @@ public sealed class LayoutProfile
             new("F9", "New Purchase", "entry.purchase", IsEnabled: false, PlannedPhase: "F2"),
             new("F11", "Features", "features", IsEnabled: false, PlannedPhase: "F2"),
             new("F12", "Configure", "configure", IsEnabled: false, PlannedPhase: "F2"),
-        ],
-        gatewayGroups: FamiliarGatewayGroups());
+        ]);
 
     private LayoutProfile(
         AppLayout layout,
-        IReadOnlyList<LayoutKeyBinding> bindings,
-        IReadOnlyList<LayoutGatewayGroup> gatewayGroups)
+        IReadOnlyList<LayoutKeyBinding> bindings)
     {
         Layout = layout;
         Bindings = bindings;
-        GatewayGroups = gatewayGroups;
     }
 
     public AppLayout Layout { get; }
@@ -85,9 +63,6 @@ public sealed class LayoutProfile
 
     /// <summary>All global bindings for this layout, including planned/disabled ones.</summary>
     public IReadOnlyList<LayoutKeyBinding> Bindings { get; }
-
-    /// <summary>Gateway groups; only the Familiar layout renders a Gateway home.</summary>
-    public IReadOnlyList<LayoutGatewayGroup> GatewayGroups { get; }
 
     /// <summary>The profile for a layout.</summary>
     public static LayoutProfile For(AppLayout layout) =>
@@ -136,6 +111,7 @@ public sealed class LayoutProfile
         [
             ("Alt+G", "Go to"),
             ("Ctrl+K", "Commands"),
+            ("C\u2013Q", "Gateway"),
             ("F4", "Contra"),
             ("F5", "Payment"),
             ("F6", "Receipt"),
@@ -162,13 +138,19 @@ public sealed class LayoutProfile
             ("Alt+G / Ctrl+K", "Go to a screen, account, or action"),
             ("F1", "This shortcut sheet"),
             ("F3", "Company library"),
-            ("Alt+1 ... Alt+8", "Home, Flows, Daybook, Ledger, Reports, Opening Balances, Accounts, Settings"),
+            ("Alt+1 ... Alt+8", "Home (Dashboard in Familiar), Flows, Daybook, Ledger, Reports, Opening Balances, Accounts, Settings"),
+            ("C / A / H", "Gateway: Create, Alter, Chart of Accounts"),
+            ("V / K", "Gateway: Vouchers, Daybook"),
+            ("B / P / R / D / O", "Gateway: Balance Sheet, Profit & Loss, Ratio Analysis, Display More Reports, Dashboard"),
+            ("T / D / A (in Display)", "Trial Balance, Day Book, Account Books"),
+            ("L (in Account Books)", "Ledger; letter registers open that voucher type in the Daybook"),
+            ("Q", "Gateway: Quit \u2014 back one panel, or exit prompt at the root"),
             ("F4", "New Contra"),
             ("F5", "New Payment"),
             ("F6", "New Receipt"),
             ("F7", "New Journal (in place on a draft)"),
             ("Alt+F2", "Focus the date or period on this screen"),
-            ("Esc", "Back; on Home asks before exiting"),
+            ("Esc", "Gateway: back one panel (exit prompt at the root); Dashboard: go to Gateway; elsewhere: back"),
             ("Ctrl+F", "Find on reports, ledger, daybook, accounts, or flows"),
             ("Enter", "Open selected row / voucher / report account, or confirm a picker"),
             ("Tab / Shift+Tab", "Move between fields and controls"),
@@ -207,38 +189,5 @@ public sealed class LayoutProfile
         new("F5", "New Payment", "entry.payment"),
         new("F6", "New Receipt", "entry.receipt"),
         new("F7", "New Journal", "entry.journal"),
-    ];
-
-    private static IReadOnlyList<LayoutGatewayGroup> FamiliarGatewayGroups() =>
-    [
-        new("Transactions",
-        [
-            new("New Contra", "F4", EntryType: VoucherType.Contra),
-            new("New Payment", "F5", EntryType: VoucherType.Payment),
-            new("New Receipt", "F6", EntryType: VoucherType.Receipt),
-            new("New Journal", "F7", EntryType: VoucherType.Journal),
-            new("Daybook", "Alt+3", NavigationTag: "Daybook"),
-            new("Flows", "Alt+2", NavigationTag: "Flows"),
-        ]),
-        new("Masters",
-        [
-            new("Chart of Accounts", "Alt+7", NavigationTag: "Accounts"),
-            new("Opening Balances", "Alt+6", NavigationTag: "OpeningBalances"),
-            new("Ledger", "Alt+4", NavigationTag: "Ledger"),
-            new("Company library", "F3", NavigationTag: "CompanyLibrary"),
-        ]),
-        new("Reports",
-        [
-            new("Balance Sheet", "Alt+5", NavigationTag: "BalanceSheet"),
-            new("Profit & Loss", "Alt+5", NavigationTag: "ProfitAndLoss"),
-            new("Trial Balance", "Alt+5", NavigationTag: "TrialBalance"),
-            new("All reports", "Alt+5", NavigationTag: "Reports"),
-        ]),
-        new("Utilities",
-        [
-            new("Go to…", "Alt+G", ActionId: "palette"),
-            new("Settings", "Alt+8", NavigationTag: "Settings"),
-            new("Keyboard shortcuts", "F1", ActionId: "shortcuts"),
-        ]),
     ];
 }

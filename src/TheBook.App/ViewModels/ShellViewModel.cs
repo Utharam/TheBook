@@ -51,9 +51,33 @@ public partial class ShellViewModel : ObservableObject
     /// <summary>Raised by the Familiar Gateway home to open the shortcut sheet.</summary>
     public event Action? ShortcutSheetRequested;
 
+    /// <summary>Raised when a page asks the shell to show its exit prompt (Gateway Esc/Q at root).</summary>
+    public event Action? ExitRequested;
+
+    /// <summary>Raised when a page asks for the Daybook, optionally filtered to one voucher type.</summary>
+    public event Action<VoucherType?>? DaybookRequested;
+
+    /// <summary>Raised when a page asks for one account's ledger statement.</summary>
+    public event Action<Guid>? LedgerRequested;
+
     public void RequestCommandPalette() => CommandPaletteRequested?.Invoke();
 
     public void RequestShortcutSheet() => ShortcutSheetRequested?.Invoke();
+
+    /// <summary>Asks the shell to show the exit prompt.</summary>
+    public void RequestExit() => ExitRequested?.Invoke();
+
+    /// <summary>Asks the shell to open the Daybook, optionally filtered to one voucher type.</summary>
+    public void RequestDaybook(VoucherType? type = null) => DaybookRequested?.Invoke(type);
+
+    /// <summary>Asks the shell to open one account's ledger statement.</summary>
+    public void RequestLedger(Guid accountId)
+    {
+        if (accountId != Guid.Empty)
+        {
+            LedgerRequested?.Invoke(accountId);
+        }
+    }
 
     [ObservableProperty]
     public partial string BookName { get; set; } = "No book open";
@@ -146,6 +170,9 @@ public partial class ShellViewModel : ObservableObject
         VoucherRequested = null;
         CommandPaletteRequested = null;
         ShortcutSheetRequested = null;
+        ExitRequested = null;
+        DaybookRequested = null;
+        LedgerRequested = null;
         IsNewlyCreated = false;
         if (_session is not null)
         {
