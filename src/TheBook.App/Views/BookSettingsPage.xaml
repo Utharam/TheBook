@@ -1,0 +1,183 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<Page
+    x:Class="TheBook_App.Views.BookSettingsPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="d">
+
+    <Grid
+        Background="{ThemeResource TheBook.PaperBrush}"
+        Padding="{StaticResource TheBook.PagePadding}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <TextBlock
+            Style="{StaticResource TheBook.PageTitleTextBlockStyle}"
+            Text="Book settings" />
+
+        <InfoBar
+            x:Name="Status"
+            Grid.Row="1"
+            Margin="0,12,0,0"
+            IsOpen="False"
+            IsClosable="True" />
+
+        <Grid Grid.Row="2" Margin="0,12,0,0">
+            <!-- Empty state: no book is open, so book-scoped actions are hidden. -->
+            <StackPanel
+                x:Name="EmptyState"
+                Spacing="{StaticResource TheBook.Spacing.M}"
+                MaxWidth="720"
+                HorizontalAlignment="Left"
+                VerticalAlignment="Top"
+                Visibility="Collapsed">
+                <TextBlock
+                    Style="{StaticResource TheBook.SectionTitleTextBlockStyle}"
+                    Text="No book open" />
+                <TextBlock
+                    Style="{StaticResource TheBook.HintTextBlockStyle}"
+                    TextWrapping="Wrap"
+                    Text="Open a book to manage its settings. Book identity, properties, backup, share, import, export, and the book file path belong to the open book." />
+            </StackPanel>
+
+            <ScrollViewer
+                x:Name="BookSettingsContent"
+                Visibility="Collapsed"
+                HorizontalScrollMode="Disabled"
+                HorizontalScrollBarVisibility="Disabled"
+                VerticalScrollMode="Auto"
+                VerticalScrollBarVisibility="Auto">
+                <StackPanel Spacing="{StaticResource TheBook.Spacing.XL}" MaxWidth="720" HorizontalAlignment="Left">
+
+                    <!-- Book identity: always editable -->
+                    <StackPanel Spacing="{StaticResource TheBook.Spacing.M}">
+                        <TextBlock
+                            Style="{StaticResource TheBook.SectionTitleTextBlockStyle}"
+                            Text="Book identity" />
+                        <StackPanel Spacing="{StaticResource TheBook.Spacing.XS}">
+                            <TextBlock
+                                FontSize="12"
+                                FontWeight="SemiBold"
+                                Text="Book file path" />
+                            <TextBlock
+                                x:Name="BookPathText"
+                                Style="{StaticResource TheBook.HintTextBlockStyle}"
+                                TextWrapping="Wrap" />
+                        </StackPanel>
+                        <TextBox
+                            x:Name="BookNameBox"
+                            Header="Name"
+                            PlaceholderText="Company name" />
+                        <TextBox
+                            x:Name="LegalNameBox"
+                            Header="Legal name (optional)"
+                            PlaceholderText="Registered legal name" />
+                        <Button
+                            Content="Save name"
+                            Style="{StaticResource TheBook.AccentButtonStyle}"
+                            Click="OnSaveNameClick" />
+                    </StackPanel>
+
+                    <!-- Core properties: locked after the first voucher -->
+                    <StackPanel Spacing="{StaticResource TheBook.Spacing.M}">
+                        <TextBlock
+                            Style="{StaticResource TheBook.SectionTitleTextBlockStyle}"
+                            Text="Book properties" />
+                        <TextBlock
+                            x:Name="LockHint"
+                            Style="{StaticResource TheBook.HintTextBlockStyle}"
+                            TextWrapping="Wrap" />
+                        <TextBox
+                            x:Name="CurrencyBox"
+                            Header="Currency" />
+                        <TextBox
+                            x:Name="DecimalPlacesBox"
+                            Header="Decimal places (0–4)" />
+                        <TextBox
+                            x:Name="FiscalYearStartBox"
+                            Header="Fiscal year start month (1–12)" />
+                        <TextBox
+                            x:Name="BooksStartDateBox"
+                            Header="Books start date (yyyy-MM-dd)" />
+                        <Button
+                            x:Name="SaveCoreButton"
+                            Content="Save properties"
+                            Click="OnSavePropertiesClick" />
+                    </StackPanel>
+
+                    <!-- Backup -->
+                    <StackPanel Spacing="{StaticResource TheBook.Spacing.M}">
+                        <TextBlock
+                            Style="{StaticResource TheBook.SectionTitleTextBlockStyle}"
+                            Text="Backup" />
+                        <TextBlock
+                            Style="{StaticResource TheBook.HintTextBlockStyle}"
+                            TextWrapping="Wrap"
+                            Text="Saves a verified copy of the whole book while it stays open. The copy opens exactly like the original." />
+                        <Button
+                            Content="Back up to a file…"
+                            Click="OnBackupClick" />
+                    </StackPanel>
+
+                    <!-- Share a copy -->
+                    <StackPanel Spacing="{StaticResource TheBook.Spacing.M}">
+                        <TextBlock
+                            Style="{StaticResource TheBook.SectionTitleTextBlockStyle}"
+                            Text="Share a copy" />
+                        <TextBlock
+                            Style="{StaticResource TheBook.HintTextBlockStyle}"
+                            TextWrapping="Wrap"
+                            Text="Closes the book, saves a copy to a new file, and reopens the original. The copy is independent: there is no merge or sync." />
+                        <Button
+                            Content="Copy book to a new file…"
+                            Click="OnShareClick" />
+                    </StackPanel>
+
+                    <!-- Import -->
+                    <StackPanel Spacing="{StaticResource TheBook.Spacing.M}">
+                        <TextBlock
+                            Style="{StaticResource TheBook.SectionTitleTextBlockStyle}"
+                            Text="Import (CSV)" />
+                        <TextBlock
+                            Style="{StaticResource TheBook.HintTextBlockStyle}"
+                            TextWrapping="Wrap"
+                            Text="Chart of accounts columns: code, name, type, parent, group, active. Opening balances columns: code, debit, credit — balanced rows post one Opening voucher." />
+                        <Button
+                            Content="Import chart of accounts…"
+                            Click="OnImportAccountsClick" />
+                        <Button
+                            Content="Import opening balances…"
+                            Click="OnImportOpeningClick" />
+                    </StackPanel>
+
+                    <!-- Export -->
+                    <StackPanel Spacing="{StaticResource TheBook.Spacing.M}">
+                        <TextBlock
+                            Style="{StaticResource TheBook.SectionTitleTextBlockStyle}"
+                            Text="Export" />
+                        <TextBlock
+                            Style="{StaticResource TheBook.HintTextBlockStyle}"
+                            TextWrapping="Wrap"
+                            Text="Exports the whole book — accounts, vouchers, flows, and numbering — as one JSON file with stable identifiers. JSON import is not offered in this version." />
+                        <Button
+                            Content="Export book as JSON…"
+                            Click="OnExportJsonClick" />
+                        <Button
+                            Content="Export to Tally (XML)…"
+                            Click="OnExportTallyClick" />
+                        <TextBlock
+                            Style="{StaticResource TheBook.HintTextBlockStyle}"
+                            TextWrapping="Wrap"
+                            Text="Writes Masters.xml and Transactions.xml to a folder you choose, for TallyPrime (Alt+O &gt; Masters, then Alt+O &gt; Transactions). Existing files are never overwritten." />
+                    </StackPanel>
+
+                </StackPanel>
+            </ScrollViewer>
+        </Grid>
+    </Grid>
+</Page>
