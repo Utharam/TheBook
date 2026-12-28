@@ -116,6 +116,14 @@ public partial class DashboardViewModel : ObservableObject
     [ObservableProperty]
     public partial bool HasError { get; set; }
 
+    [ObservableProperty]
+    public partial bool IsLoading { get; set; } = true;
+
+    public Visibility LoadingVisibility =>
+        IsLoading ? Visibility.Visible : Visibility.Collapsed;
+
+    partial void OnIsLoadingChanged(bool value) => OnPropertyChanged(nameof(LoadingVisibility));
+
     partial void OnErrorTextChanged(string value) => HasError = value.Length > 0;
 
     /// <summary>Loads the snapshot for the open book as of today.</summary>
@@ -126,11 +134,13 @@ public partial class DashboardViewModel : ObservableObject
             return;
         }
 
+        IsLoading = true;
         ErrorText = string.Empty;
         var session = _shell.Session;
         if (session is null)
         {
             ErrorText = "Open a book to see its dashboard.";
+            IsLoading = false;
             return;
         }
 
@@ -213,6 +223,10 @@ public partial class DashboardViewModel : ObservableObject
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
             ErrorText = "The dashboard could not be loaded: " + exception.Message;
+        }
+        finally
+        {
+            IsLoading = false;
         }
     }
 

@@ -29,7 +29,9 @@
         <KeyboardAccelerator Key="A" Modifiers="Menu" Invoked="OnAddLineAccelerator" />
     </Page.KeyboardAccelerators>
 
-    <Grid Background="{ThemeResource TheBook.PaperBrush}">
+    <Grid
+        Background="{ThemeResource TheBook.PaperBrush}"
+        PreviewKeyDown="OnDraftPreviewKeyDown">
         <Grid.RowDefinitions>
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />

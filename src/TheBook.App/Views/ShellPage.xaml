@@ -27,7 +27,10 @@
         <KeyboardAccelerator Key="Number8" Modifiers="Menu" Invoked="OnRailAccelerator" />
     </Page.KeyboardAccelerators>
 
-    <Grid Background="{ThemeResource TheBook.PaperBrush}" KeyDown="OnShellKeyDown">
+    <Grid
+        Background="{ThemeResource TheBook.PaperBrush}"
+        KeyDown="OnShellKeyDown"
+        PreviewKeyDown="OnShellPreviewKeyDown">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
@@ -195,5 +198,34 @@
                 Foreground="{ThemeResource TheBook.InkSecondaryBrush}"
                 TextTrimming="CharacterEllipsis" />
         </Border>
+
+        <!-- Visible feedback while the interaction layout is being switched. -->
+        <Grid
+            x:Name="LayoutSwitchOverlay"
+            Grid.RowSpan="3"
+            Visibility="Collapsed"
+            Background="{ThemeResource TheBook.PaperBrush}">
+            <StackPanel
+                HorizontalAlignment="Center"
+                VerticalAlignment="Center"
+                Spacing="14">
+                <ProgressRing
+                    Width="38"
+                    Height="38"
+                    IsActive="True"
+                    Foreground="{ThemeResource TheBook.AccentInkBrush}" />
+                <TextBlock
+                    x:Name="LayoutSwitchText"
+                    FontSize="15"
+                    FontWeight="SemiBold"
+                    Foreground="{ThemeResource TheBook.InkBrush}"
+                    HorizontalAlignment="Center" />
+                <TextBlock
+                    Text="Preparing the layout…"
+                    FontSize="12"
+                    Foreground="{ThemeResource TheBook.InkSecondaryBrush}"
+                    HorizontalAlignment="Center" />
+            </StackPanel>
+        </Grid>
     </Grid>
 </Page>

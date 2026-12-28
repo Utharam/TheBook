@@ -48,49 +48,40 @@ public sealed partial class GatewayPage : Page, IFocusLanding, IShortcutHints
         FocusSelectedButton();
     }
 
-    protected override void OnKeyDown(KeyRoutedEventArgs e)
+    /// <summary>
+    /// Handles navigation in the preview (tunnel) phase: focused buttons and the
+    /// surrounding ScrollViewer otherwise consume arrow keys and scroll the page
+    /// instead of moving the Gateway selection.
+    /// </summary>
+    public bool HandlePreviewKey(KeyRoutedEventArgs e)
     {
-        base.OnKeyDown(e);
-        if (e.Handled)
+        if (e.Handled || IsTextInputFocused())
         {
-            return;
+            return false;
         }
+
+        var controlDown = IsModifierHeld(VirtualKey.Control);
+        var altDown = IsModifierHeld(VirtualKey.Menu);
 
         switch (e.Key)
         {
             case VirtualKey.Escape:
-                e.Handled = true;
                 _viewModel.GoBack();
-                break;
-            case VirtualKey.Down:
-                e.Handled = true;
+                return true;
+            case VirtualKey.Down when !controlDown && !altDown:
                 _viewModel.MoveSelection(1);
-                break;
-            case VirtualKey.Up:
-                e.Handled = true;
+                FocusSelectedButton();
+                return true;
+            case VirtualKey.Up when !controlDown && !altDown:
                 _viewModel.MoveSelection(-1);
-                break;
-            case VirtualKey.Enter:
-                // A focused row button activates itself; only step in when
-                // focus sits on the page background.
-                if (!IsGatewayButtonFocused())
-                {
-                    e.Handled = true;
-                    _viewModel.ActivateSelected();
-                }
-                break;
+                FocusSelectedButton();
+                return true;
+            case VirtualKey.Enter when !controlDown && !altDown:
+                _viewModel.ActivateSelected();
+                return true;
             default:
-                if (TryGetLetter(e.Key, out var letter) &&
-                    !IsModifierHeld(VirtualKey.Control) &&
-                    !IsModifierHeld(VirtualKey.Menu) &&
-                    !IsTextInputFocused())
-                {
-                    if (_viewModel.TryActivateMnemonic(letter))
-                    {
-                        e.Handled = true;
-                    }
-                }
-                break;
+                return TryGetLetter(e.Key, out var letter) && !controlDown && !altDown &&
+                    _viewModel.TryActivateMnemonic(letter);
         }
     }
 
@@ -113,10 +104,6 @@ public sealed partial class GatewayPage : Page, IFocusLanding, IShortcutHints
         GroupsPanel.Children.Clear();
         _buttons.Clear();
 
-        var accentInk = Application.Current.Resources["TheBook.AccentInkBrush"] as Brush;
-        var ink = Application.Current.Resources["TheBook.InkBrush"] as Brush;
-        var selectedBrush = Application.Current.Resources["TheBook.AccentSoftBrush"] as Brush;
-
         foreach (var group in _viewModel.CurrentPanel.Groups)
         {
             if (!string.IsNullOrWhiteSpace(group.Title))
@@ -125,13 +112,13 @@ public sealed partial class GatewayPage : Page, IFocusLanding, IShortcutHints
                 {
                     Text = group.Title,
                     Style = (Style)Application.Current.Resources["TheBook.KickerTextBlockStyle"],
-                    Margin = new Thickness(8, 14, 0, 4),
+                    Margin = new Thickness(8, 4, 0, 1),
                 });
             }
 
             foreach (var item in group.Items)
             {
-                var label = new TextBlock { FontSize = 15, VerticalAlignment = VerticalAlignment.Center };
+                var label = new TextBlock { FontSize = 14, VerticalAlignment = VerticalAlignment.Center };
                 foreach (var (text, emphasised) in item.Segments)
                 {
                     label.Inlines.Add(new Run
@@ -140,7 +127,6 @@ public sealed partial class GatewayPage : Page, IFocusLanding, IShortcutHints
                         FontWeight = emphasised
                             ? Microsoft.UI.Text.FontWeights.Bold
                             : Microsoft.UI.Text.FontWeights.Normal,
-                        Foreground = emphasised && accentInk is not null ? accentInk : ink,
                     });
                 }
 
@@ -150,6 +136,12 @@ public sealed partial class GatewayPage : Page, IFocusLanding, IShortcutHints
                     Content = label,
                     IsEnabled = item.IsEnabled,
                     Tag = item.Id,
+                    Height = 31,
+                    MinHeight = 0,
+                    Padding = new Thickness(10, 0, 10, 0),
+                    HorizontalAlignment = HorizontalAlignment.Stretch,
+                    HorizontalContentAlignment = HorizontalAlignment.Left,
+                    Margin = new Thickness(0),
                 };
                 AutomationProperties.SetName(button, item.Label);
                 if (!item.IsEnabled)
@@ -164,19 +156,14 @@ public sealed partial class GatewayPage : Page, IFocusLanding, IShortcutHints
             }
         }
 
-        _ = selectedBrush;
         UpdateSelectionVisual();
     }
 
     private void UpdateSelectionVisual()
     {
-        var selectedBrush = Application.Current.Resources["TheBook.AccentSoftBrush"] as Brush;
-        foreach (var (button, item) in _buttons)
-        {
-            button.Background = ReferenceEquals(item, _viewModel.SelectedItem) && selectedBrush is not null
-                ? selectedBrush
-                : new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-        }
+        // The focused row's native WinUI focus visual marks the selection and
+        // follows Light/Dark themes. Painting a brushed background from code
+        // would resolve the Light theme dictionary even in Dark mode.
     }
 
     private void FocusSelectedButton()

@@ -170,7 +170,25 @@ public sealed partial class ManualJournalPage : Page, INavigationGuard, IShortcu
         AddLineAndFocus();
     }
 
-    private async void OnCancelClick(object sender, RoutedEventArgs args)
+    private async void OnCancelClick(object sender, RoutedEventArgs args) => await LeaveDraftAsync();
+
+    /// <summary>
+    /// Esc leaves the draft from anywhere on the sheet. Handling it during the
+    /// preview (tunnel) phase stops the focused account AutoSuggestBox or date
+    /// box from swallowing Escape before the page can ask about a dirty draft.
+    /// </summary>
+    private async void OnDraftPreviewKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key != VirtualKey.Escape || _leavePromptOpen)
+        {
+            return;
+        }
+
+        e.Handled = true;
+        await LeaveDraftAsync();
+    }
+
+    private async Task LeaveDraftAsync()
     {
         if (!await ConfirmLeaveAsync())
         {

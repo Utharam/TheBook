@@ -64,6 +64,7 @@ public sealed partial class ShellPage : Page
         _shell.CommandPaletteRequested += OnCommandPaletteRequested;
         _shell.ShortcutSheetRequested += OnShortcutSheetRequested;
         UpdateBookName();
+        ApplyLayoutChrome(_layout.Current);
         UpdateFooterHints();
         UpdateThemeToggle();
 
@@ -137,24 +138,85 @@ public sealed partial class ShellPage : Page
     private void OnShortcutSheetRequested() =>
         _ = DispatcherQueue.TryEnqueue(() => _ = ShowShortcutCheatSheetAsync());
 
+    private int _layoutSwitchGeneration;
+
     private void OnLayoutChanged(AppLayout layout)
     {
+        ApplyLayoutChrome(layout);
         UpdateFooterHints();
 
-        // Live layout switch keeps the landing screen in the new layout's
-        // home: Familiar HomePage \u2192 Dashboard; Dashboard/Gateway \u2192 Utharam Home.
-        _ = DispatcherQueue.TryEnqueue(async () =>
+        // Startup applies the saved layout before the shell is on screen.
+        if (!IsLoaded)
         {
-            if (layout == AppLayout.Familiar && ContentFrame.Content is HomePage)
+            return;
+        }
+
+        _ = RunLayoutSwitchAsync(layout);
+    }
+
+    /// <summary>
+    /// Familiar layout is a full-screen Tally-style workspace: the Utharam
+    /// navigation rail is hidden and the content takes the whole width.
+    /// </summary>
+    private void ApplyLayoutChrome(AppLayout layout)
+    {
+        var familiar = layout == AppLayout.Familiar;
+        NavRail.IsPaneVisible = !familiar;
+        if (familiar)
+        {
+            NavRail.PaneDisplayMode = NavigationViewPaneDisplayMode.LeftMinimal;
+            NavRail.IsPaneOpen = false;
+        }
+        else
+        {
+            NavRail.PaneDisplayMode = NavigationViewPaneDisplayMode.Left;
+            NavRail.IsPaneOpen = true;
+        }
+    }
+
+    /// <summary>
+    /// Live layout switch shows a clear busy overlay while the shell re-lands on
+    /// the new layout's home: Familiar \u2192 Dashboard; Utharam \u2192 Home.
+    /// </summary>
+    private async Task RunLayoutSwitchAsync(AppLayout layout)
+    {
+        var generation = ++_layoutSwitchGeneration;
+        LayoutSwitchText.Text = layout == AppLayout.Familiar
+            ? "Switching to Familiar layout…"
+            : "Switching to Utharam layout…";
+        LayoutSwitchOverlay.Visibility = Visibility.Visible;
+
+        try
+        {
+            // Let the overlay paint before navigation and dashboard work begin.
+            await Task.Delay(140);
+            if (generation != _layoutSwitchGeneration)
             {
-                await NavigateToAsync("Dashboard");
+                return;
             }
-            else if (layout == AppLayout.Utharam &&
-                     ContentFrame.Content is DashboardPage or GatewayPage)
+
+            if (layout == AppLayout.Familiar)
+            {
+                if (_shell.HasBook && ContentFrame.Content is HomePage or SettingsPage)
+                {
+                    await NavigateToAsync("Dashboard");
+                }
+            }
+            else if (_shell.HasBook &&
+                     ContentFrame.Content is DashboardPage or GatewayPage or SettingsPage)
             {
                 await NavigateToAsync("Home");
             }
-        });
+
+            await Task.Delay(80);
+        }
+        finally
+        {
+            if (generation == _layoutSwitchGeneration)
+            {
+                LayoutSwitchOverlay.Visibility = Visibility.Collapsed;
+            }
+        }
     }
 
     private void OnManualJournalRequested(ManualEntryRequest? request) =>
@@ -710,6 +772,23 @@ public sealed partial class ShellPage : Page
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// The Gateway owns plain-letter, arrow and Enter keys while it is showing,
+    /// even when focus sits in the shell header after returning from a page.
+    /// </summary>
+    private void OnShellPreviewKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (HasOpenContentDialog())
+        {
+            return;
+        }
+
+        if (ContentFrame.Content is GatewayPage gateway && gateway.HandlePreviewKey(e))
+        {
+            e.Handled = true;
+        }
     }
 
     private async void OnShellKeyDown(object sender, KeyRoutedEventArgs e)
