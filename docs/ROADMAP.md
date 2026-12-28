@@ -78,7 +78,50 @@ Each finding offers **Record attestation** (pre-fills account/date/reason, opens
 - Keep non-financial notes out of the `vouchers` table; they are not zero-value double-entry vouchers.
 - If a future API/MCP integration is added, use FlowBook's snapshot-hash approval pattern only as a design reference (not now).
 
-## 4. Item catalogue
+## 4. Familiar Layout (Tally-compatible interaction mode)
+
+**Decision:** offer an optional, **per-user** layout profile:
+
+- **Utharam** (default) — the current calm voucher-sheet / report design.
+- **Familiar** — Tally-compatible keyboard rhythm and screen skeleton, rendered entirely in Utharam visual language (emerald, paper/surface tokens, Plus Jakarta Sans / JetBrains Mono, native WinUI controls). **Never** copy Tally chrome, colors, density or visual styling.
+
+Settings live under **Settings → Appearance** ("Familiar layout (Tally-style keyboard)") with a command-palette toggle; switching layout never changes accounting data or reports.
+
+### 4.1 What changes in Familiar mode
+
+- **Gateway-style Home:** grouped command sheet (Transactions / Masters / Reports / Utilities) with visible F-key hints.
+- **Voucher entry:** compact single-screen flow with familiar field order and key rhythm, narration at the bottom; existing inline `AccountComboPicker`, `SmartDateBox`, arithmetic amounts and immutable posting stay underneath.
+- **Voucher type keys:** F4 Contra, F5 Payment, F6 Receipt, F7 Journal, F8 Sales, F9 Purchase (accounting-only, no inventory).
+- **Reports:** `F12` Configure, `Ctrl+F` Find, `Alt+F1` Detailed/Condensed (expand/collapse all), `Alt+F2` period/as-of, `Ctrl+E` export, `[` / `]` stepping, PgUp/PgDn.
+- **Shortcut profile:** all bindings resolve through a central layout/shortcut service rather than being hard-coded per page. Non-conflicting extras (`Alt+G`, `Ctrl+K`, `Alt+1–8`, `F1`) remain available and appear in the F1 shortcut sheet.
+- **Visual guardrail:** layout familiarity only — Utharam surfaces and typography always win.
+
+### 4.2 Feature normalization required for credibility
+
+| Feature | Scope | Notes |
+|---|---|---|
+| **F8 Sales / F9 Purchase** | Accounting-only vouchers (party + Sales/Purchase ledger; no inventory, no GST); reuse draft editor & posting invariants | Needed for F-key muscle memory; add to manual entry types and report coverage |
+| **Forex enable** (`F11 Features`) | Base vs foreign currency/rate per line, conversion to book currency, rounding/FX gain-loss policy, base-currency reports; report translation columns later | `voucher_lines.currency_code` / `fx_rate` columns already exist; Tally import currently drops foreign-currency detail |
+| **Cost centres** (`F11 Features`) | Cost centre/category masters, line allocation/splits, cost-centre reports | New tables; optional per-book feature flag |
+| **Bill-by-bill** (`F11 Features`) | Bill references (New Ref / Against Ref / On Account), allocations, outstanding/ageing reports | Larger sub-ledger; later phase |
+| **F11 Features / F12 Configure** | Per-book feature flags hide/show UI; turning a flag off hides, never deletes; inventory shown as out of scope | Report `F12` options reuse roadmap report configuration |
+
+### 4.3 Familiar Layout phases
+
+- **F1 — Interaction shell:** `LayoutMode` service + setting + shortcut routing + Gateway home + familiar voucher-entry skeleton + report key contract.
+- **F2 — Accounting normalization I:** F8/F9 accounting-only Sales/Purchase, Forex enable, Cost Centres, F11/F12 feature/config dialogs.
+- **F3 — Accounting normalization II:** Bill-by-bill details + outstanding/ageing; report shaping/comparisons from the main roadmap.
+- **F4 — Polish:** saved views, shortcut cheat-sheet parity, optional compact density.
+
+### 4.4 Personalized Reports module (provision only)
+
+No custom report builder in this round — **only reserve the provision**:
+
+- Keep report services returning structured datasets/contracts that a future report-definition engine can query; avoid coupling presentation to a single hard-coded table or export format.
+- Reserve a future **"Personalized Reports"** module: user-defined column / filter / group / sort / total definitions over accounts, vouchers, tags, cost centres and audit notes; saved per book; exportable; keyboard-friendly and editable via a future `F12`-style definition sheet.
+- Add navigation/roadmap placeholder only; no schema or UI commitment until that module is scoped.
+
+## 5. Item catalogue (audit-backed, reports & scrutiny)
 
 Sources: **T** = TallyPrime report research; **F** = FlowBook review; **B** = both.
 
@@ -130,7 +173,7 @@ Sources: **T** = TallyPrime report research; **F** = FlowBook review; **B** = bo
 | P3-9 | Working Capital / Gross Profit / simple ratios | T | Only after optional account classification metadata (`Current/NonCurrent`, `Direct/Indirect`); do not guess from names. |
 | P3-10 | Ledger inline voucher peek | F B8 | Quick preview from a statement row without leaving the Ledger; posted vouchers remain immutable (no inline narration edit). |
 
-### Phase 4 — Later / optional
+### Phase 4 — Report backlog (later / optional)
 
 - Horizontal T-format statements for wide screens.
 - Scale factor (Thousands / Lakhs / Millions).
@@ -138,36 +181,45 @@ Sources: **T** = TallyPrime report research; **F** = FlowBook review; **B** = bo
 - JSON exports for P&L/BS (TB already has JSON).
 - Optional approval/token flow if a local MCP/assistant integration is ever added.
 
-## 5. Skip / do not build (now or at all)
+## 6. Skip / do not build (now or at all)
 
 - **Inventory/stock module** (item masters, godowns, batches, FIFO/LIFO/weighted-average valuation, stock summary, COGS automation) — accounting-only option instead.
-- GST/TDS/TCS/PAN/statutory/exchange menus, branches/divisions, cost centres, multi-currency FX translation columns, cross-company Tally-style comparison.
+- GST/TDS/TCS/PAN/statutory/exchange menus, branches/divisions, report FX translation/revaluation columns, cross-company Tally-style comparison. (Base-currency Forex entry and Cost Centres are in Familiar Layout §4.2; bill-by-bill is deferred to F3.)
 - Post-dated / memorandum / optional / scenario vouchers; "Profit or Loss both as Liability"; Tally blue/yellow chrome and print-setup labyrinth.
 - FlowBook's floating-point money, auth/RBAC/web stack, single multi-company SQLite DB, materialized account `path`, governance/cap table, invoicing/tax engine, intercompany mirroring, inline editing of posted narrations, `window.alert/confirm`.
 
-## 6. Keyboard budget (no conflicts)
+## 7. Keyboard budget (no conflicts)
 
 | Key | Action | Scope |
 |---|---|---|
-| `F12` | Open/close Configure popover | TB / P&L / BS |
-| `Alt+L` | Toggle Group-wise / Ledger-wise | Trial Balance |
+| `F4` | New Contra | Global (Utharam + Familiar) |
+| `F5` | New Payment | Global (Utharam + Familiar) |
+| `F6` | New Receipt | Global (Utharam + Familiar) |
+| `F7` | New Journal | Global (Utharam + Familiar) |
+| `F8` / `F9` | New Sales / Purchase (accounting-only) | Familiar layout (F2 phase) |
+| `F11` | Features (per-book feature flags) | Familiar layout |
+| `F12` | Configure (report options / features popover) | TB / P&L / BS; Familiar F11/F12 dialogs |
+| `Alt+L` | Toggle Group-wise / Ledger-wise | Trial Balance (avoid `F5`) |
 | `Ctrl+F` | Toggle/focus Find bar | TB / P&L / BS (matches `F1` sheet) |
-| `Alt+F1` | Toggle Expand All / Collapse All (persisted) | Reports / TreeTable |
+| `Alt+F1` | Detailed / Condensed (Expand All / Collapse All, persisted) | Reports / TreeTable |
+| `Alt+F2` | Period / as-of date | Reports |
 | `[` / `]` | Step period backward / forward | Reports when focus is not in a text input |
 | `Ctrl+E` | Open Export flyout | TB / P&L / BS |
 | `Ctrl+L` | Save View (Phase 3) | Reports |
 | `Enter` | Drill leaf → Ledger; synthetic earnings → P&L; never synthetic GUID ledger | Reports |
 | `Esc` | Clear/close Find before leaving page; otherwise back | Reports |
-| `F4–F7` (global) | New Contra / Payment / Receipt / Journal — never overloaded in reports | Global |
+| `F1` | Shortcut sheet | Global |
+| `Alt+G` / `Ctrl+K` | Go To / command palette | Global |
+| `Alt+1–8` | Jump to left-rail destination | Global |
 
-## 7. Open decisions to confirm while building
+## 8. Open decisions to confirm while building
 
 1. Audit note prefix: `ATT-YYYY-####` (FlowBook) vs `AN-YYYY-####`. Default: `ATT-` for attestation/audit trail.
 2. Should zero-balance hiding default to on for imported/legacy books or remain an opt-in toggle? Default suggestion: visible option, remembered per book.
 3. Review scan thresholds: dormancy 45 days, recurring window 3 months, variance threshold (e.g. ±40% from trailing median) — make constants/configurable later.
 4. Whether audit notes appear on voucher print/PDF exports or only in the app/JSON backup initially. Default: in-app and backup first.
 
-## 8. Verification expectations
+## 9. Verification expectations
 
 - Unit tests for every new pure helper (CSV escaping/BOM, variance copy, sort/filter/column shaping, audit-note numbering, review-scan heuristics, lock-date guard, comparative math).
 - Live WinUI smoke for keyboard paths and focus restoration on TB/P&L/BS, audit-note creation from Ledger/Daybook/palette, `F12` popover, `Ctrl+E`, `Ctrl+F`, and backup round-trip including audit notes/events.
