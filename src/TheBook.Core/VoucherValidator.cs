@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace TheBook.Core;
 
 public sealed record ValidationResult(bool IsValid, IReadOnlyList<string> Errors);
@@ -7,6 +9,10 @@ public sealed record ValidationResult(bool IsValid, IReadOnlyList<string> Errors
 /// </summary>
 public static class VoucherValidator
 {
+    // Same no-symbol convention as Money.Format, pinned to en-IN for Indian
+    // grouping (e.g. 1,00,000.00) regardless of the host culture.
+    private static readonly CultureInfo VarianceCulture = CultureInfo.GetCultureInfo("en-IN");
+
     public static ValidationResult Validate(
         VoucherDraft draft,
         IReadOnlyDictionary<Guid, Account> accounts,
@@ -43,7 +49,7 @@ public static class VoucherValidator
         }
 
         if (sum != 0)
-            errors.Add("Voucher lines must sum to zero.");
+            errors.Add(VarianceMessage(sum, settings.DecimalPlaces));
 
         if (isOpening && draft.Type != VoucherType.Opening)
             errors.Add("Opening validation requires a voucher of type Opening.");
@@ -61,5 +67,44 @@ public static class VoucherValidator
         }
 
         return new ValidationResult(errors.Count == 0, errors);
+    }
+
+    /// <summary>
+    /// Names the variance magnitude and the short side so the user knows what to fix.
+    /// Negative signed minor units are debits; positive are credits.
+    /// </summary>
+    private static string VarianceMessage(Int128 sum, int decimalPlaces)
+    {
+        var magnitude = FormatMagnitude(sum < 0 ? -sum : sum, decimalPlaces);
+        return sum < 0
+            ? $"Credits are short by {magnitude} — add to a Credit line or reduce Debit."
+            : $"Debits are short by {magnitude} — add to a Debit line or reduce Credit.";
+    }
+
+    /// <summary>
+    /// Formats exact Int128 minor units with Indian grouping and the book's decimal
+    /// scale, without a currency symbol (matching <see cref="Money.Format"/>).
+    /// </summary>
+    private static string FormatMagnitude(Int128 magnitude, int decimalPlaces)
+    {
+        var decimals = Math.Clamp(decimalPlaces, 0, 4);
+        var scale = Pow10(decimals);
+        var major = magnitude / scale;
+        var fraction = magnitude % scale;
+        var whole = major.ToString("N0", VarianceCulture);
+        return decimals == 0
+            ? whole
+            : $"{whole}{VarianceCulture.NumberFormat.NumberDecimalSeparator}{fraction.ToString(new string('0', decimals), CultureInfo.InvariantCulture)}";
+    }
+
+    private static Int128 Pow10(int decimals)
+    {
+        var scale = 1;
+        for (var i = 0; i < decimals; i++)
+        {
+            scale *= 10;
+        }
+
+        return scale;
     }
 }

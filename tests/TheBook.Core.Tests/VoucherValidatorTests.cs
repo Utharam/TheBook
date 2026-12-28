@@ -44,7 +44,10 @@ public class VoucherValidatorTests
     {
         var result = VoucherValidator.Validate(Draft(-100, 90), Accounts(), Settings());
 
-        Assert.Contains("zero", string.Join(" ", result.Errors), StringComparison.OrdinalIgnoreCase);
+        Assert.False(result.IsValid);
+        Assert.Equal(
+            ["Credits are short by 0.10 — add to a Credit line or reduce Debit."],
+            result.Errors);
     }
 
     [Fact]
@@ -131,7 +134,9 @@ public class VoucherValidatorTests
         var result = VoucherValidator.Validate(draft, Accounts(), Settings());
 
         Assert.False(result.IsValid);
-        Assert.Contains("zero", string.Join(" ", result.Errors), StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(
+            ["Debits are short by 1,84,46,74,40,73,70,95,516.16 — add to a Debit line or reduce Credit."],
+            result.Errors);
     }
 
     [Fact]
@@ -160,5 +165,90 @@ public class VoucherValidatorTests
 
         Assert.False(result.IsValid);
         Assert.True(result.Errors.Count >= 3, string.Join(" ", result.Errors));
+    }
+
+    [Theory]
+    [InlineData(-200000, 100000, "Credits are short by 1,000.00 — add to a Credit line or reduce Debit.")]
+    [InlineData(-100000, 200000, "Debits are short by 1,000.00 — add to a Debit line or reduce Credit.")]
+    public void Variance_message_names_magnitude_short_side_and_action(long first, long second, string expected)
+    {
+        var result = VoucherValidator.Validate(Draft(first, second), Accounts(), Settings());
+
+        Assert.False(result.IsValid);
+        Assert.Equal([expected], result.Errors);
+    }
+
+    [Theory]
+    [InlineData(-125000000, 10000000, "Credits are short by 11,50,000.00 — add to a Credit line or reduce Debit.")]
+    [InlineData(-10000000, 125000000, "Debits are short by 11,50,000.00 — add to a Debit line or reduce Credit.")]
+    public void Variance_message_uses_indian_grouping_for_large_amounts(long first, long second, string expected)
+    {
+        var result = VoucherValidator.Validate(Draft(first, second), Accounts(), Settings());
+
+        Assert.False(result.IsValid);
+        Assert.Equal([expected], result.Errors);
+    }
+
+    [Theory]
+    [InlineData(-100, 99, "Credits are short by 0.01 — add to a Credit line or reduce Debit.")]
+    [InlineData(-99, 100, "Debits are short by 0.01 — add to a Debit line or reduce Credit.")]
+    public void Variance_message_preserves_minor_unit_precision(long first, long second, string expected)
+    {
+        var result = VoucherValidator.Validate(Draft(first, second), Accounts(), Settings());
+
+        Assert.False(result.IsValid);
+        Assert.Equal([expected], result.Errors);
+    }
+
+    [Theory]
+    [InlineData(0, "Credits are short by 100 — add to a Credit line or reduce Debit.")]
+    [InlineData(3, "Credits are short by 0.100 — add to a Credit line or reduce Debit.")]
+    public void Variance_message_respects_book_decimal_scale(int decimalPlaces, string expected)
+    {
+        var settings = Settings() with { DecimalPlaces = decimalPlaces };
+        var result = VoucherValidator.Validate(Draft(-1000, 900), Accounts(), settings);
+
+        Assert.False(result.IsValid);
+        Assert.Equal([expected], result.Errors);
+    }
+
+    [Fact]
+    public void Variance_message_is_reported_for_single_line_draft()
+    {
+        var draft = new VoucherDraft(VoucherType.Journal, new DateOnly(2026, 4, 1), null, null,
+            new[] { new VoucherLineDraft(CashId, -100000, null) });
+
+        var result = VoucherValidator.Validate(draft, Accounts(), Settings());
+
+        Assert.False(result.IsValid);
+        Assert.Contains("A voucher must have at least two lines.", result.Errors);
+        Assert.Contains("Credits are short by 1,000.00 — add to a Credit line or reduce Debit.", result.Errors);
+    }
+
+    [Fact]
+    public void Single_zero_line_reports_zero_amount_but_no_variance()
+    {
+        var draft = new VoucherDraft(VoucherType.Journal, new DateOnly(2026, 4, 1), null, null,
+            new[] { new VoucherLineDraft(CashId, 0, null) });
+
+        var result = VoucherValidator.Validate(draft, Accounts(), Settings());
+
+        Assert.False(result.IsValid);
+        Assert.Contains("Line 1 has a zero amount.", result.Errors);
+        Assert.DoesNotContain(result.Errors, e => e.Contains("short by", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public void Variance_message_is_reported_alongside_zero_line_error()
+    {
+        var result = VoucherValidator.Validate(Draft(0, 100), Accounts(), Settings());
+
+        Assert.False(result.IsValid);
+        Assert.Equal(
+            [
+                "Line 1 has a zero amount.",
+                "Debits are short by 1.00 — add to a Debit line or reduce Credit."
+            ],
+            result.Errors);
     }
 }

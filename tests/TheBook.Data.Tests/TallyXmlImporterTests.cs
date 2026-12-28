@@ -221,7 +221,7 @@ public class TallyXmlImporterTests : BookTest
         Assert.Contains(
             result.Errors,
             error => error.Contains("Voucher 1:", StringComparison.Ordinal) &&
-                     error.Contains("sum to zero", StringComparison.OrdinalIgnoreCase));
+                     error.Contains("Credits are short by 1.00", StringComparison.Ordinal));
         Assert.Equal(
             0,
             await session.Connection.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM accounts;"));
