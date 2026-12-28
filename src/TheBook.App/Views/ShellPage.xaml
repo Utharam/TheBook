@@ -9,7 +9,7 @@
 
     <Page.KeyboardAccelerators>
         <KeyboardAccelerator Key="G" Modifiers="Menu" Invoked="OnCommandPaletteAccelerator" />
-        <KeyboardAccelerator Key="K" Modifiers="Control" Invoked="OnCommandPaletteAccelerator" />
+        <KeyboardAccelerator Key="K" Modifiers="Control" Invoked="OnAgentConsoleAccelerator" />
         <KeyboardAccelerator Key="F4" Invoked="OnEntryAccelerator" />
         <KeyboardAccelerator Key="F5" Invoked="OnEntryAccelerator" />
         <KeyboardAccelerator Key="F6" Invoked="OnEntryAccelerator" />

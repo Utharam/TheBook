@@ -6,12 +6,14 @@ agents and MCP clients can inspect a `.ledger` book. There are **no mutation,
 posting, or settings tools** in v1; posted vouchers stay immutable.
 
 - `src/TheBook.Agent` (`TheBook.Agent`) — the tool catalog (names, descriptions,
-  JSON Schemas), the `BookToolHost` argument validator/executor, and the
-  read-only `BookSession.OpenReadOnlyAsync` access path.
+  JSON Schemas), the `BookToolHost` argument validator/executor, the read-only
+  `BookSession.OpenReadOnlyAsync` access path, and the OpenAI-compatible chat
+  client (`OpenAiAgentClient`) used by the in-app Agent console.
 - `src/TheBook.Mcp` (`TheBook.Mcp`) — a console app that speaks newline-delimited
   JSON-RPC 2.0 MCP over stdio using `TheBook.Agent`.
 - `tests/TheBook.Agent.Tests` — xUnit tests for the read-only session, every
-  tool, argument errors, recent-books parsing, and the MCP protocol.
+  tool, argument errors, recent-books parsing, the MCP protocol, and the chat
+  client/tool-call loop with a scripted HTTP handler.
 
 Read-only access opens SQLite in `Mode=ReadOnly` with `PRAGMA query_only=ON`. It
 does **not** take or delete `book.ledger.lock` and does not change the journal
@@ -40,6 +42,103 @@ how to select a book.
 Stdout carries **only** compact JSON-RPC message lines (one per line, `\n`
 terminated). Diagnostics and the startup line go to stderr. `--help` prints
 usage and exits without starting the server.
+
+## In-app Agent console (`Ctrl+K`)
+
+The desktop app opens **The Book Agent** with `Ctrl+K` in either layout
+(`Alt+G` still opens the Go to command palette). The console is strictly
+read-only — the header says "Read-only book access — posts nothing" — and it
+never posts, edits, or deletes vouchers or accounts. Its transcript and chat
+history live only for that dialog session and are discarded on close or
+`/clear`. The current book's name and path are shown in the header; the tool
+host is rebuilt from the open book path at send time if the book changes.
+
+### Offline slash commands
+
+These run locally without an API key:
+
+| Command | Tool / action |
+| --- | --- |
+| `/help` | Lists the local commands and configuration hint. |
+| `/settings` | Toggles the in-console settings panel (also the gear button). |
+| `/clear` | Clears the session transcript and conversation history. |
+| `/summary` | `book_summary` |
+| `/accounts` | `list_accounts` |
+| `/tb` | `trial_balance` |
+| `/pl` | `profit_and_loss` |
+| `/bs` | `balance_sheet` |
+| `/daybook` | `daybook` |
+| `/recent` | `list_recent_books` (works without an open book) |
+
+Tool results appear as pretty-printed JSON in a monospace block; tool errors
+(for example no book open) appear as clear error entries. Unknown `/commands`
+show the `/help` hint. The console opens and `/help`, `/settings`, `/clear`,
+and `/recent` work even when no book is open.
+
+### Free-text chat configuration
+
+Any non-slash text is sent to an OpenAI-compatible chat-completions endpoint
+with the same nine read-only tools exposed as function tools (`tool_choice:
+"auto"`). The client:
+
+- POSTs to `{endpoint}/chat/completions`, trimming trailing slashes; an endpoint
+  that already ends in `/chat/completions` is used as-is.
+- Sends `Authorization: Bearer <key>` only when an API key is set, plus
+  `Content-Type: application/json`, `model`, `messages`, `tools`, and
+  `tool_choice: "auto"`.
+- Runs a read-only tool loop: it executes requested tools through
+  `BookToolHost.ExecuteAsync`, sends each result back as a `role: "tool"`
+  message with the matching `tool_call_id`, and marks failures (unknown tool,
+  host errors, malformed JSON arguments, invalid schema arguments) with
+  `isError: true` so the model can recover instead of crashing the console.
+- Stops after at most **6 tool rounds** per user message and returns the final
+  answer together with the list of tool calls made. Cancelling (closing the
+  dialog) cancels the HTTP request.
+- Never includes the API key in messages, transcript entries, status text, or
+  errors. HTTP failures include the status code and a redacted body snippet of
+  at most 500 characters.
+
+Configuration is edited with `/settings` or the gear button:
+
+| Field | Default | Environment fallback | Saved in |
+| --- | --- | --- | --- |
+| Endpoint | `https://api.openai.com/v1` | `THEBOOK_AGENT_ENDPOINT` | `%LOCALAPPDATA%\TheBook\agent-settings.json` |
+| Model | `gpt-4o-mini` | `THEBOOK_AGENT_MODEL` | same file |
+| API key | empty | `THEBOOK_AGENT_API_KEY` | same file (plain JSON, per user) |
+
+Precedence is per field: a saved **non-empty** value wins over the matching
+environment variable, which wins over the default. Blank saved fields fall back
+to the environment and then the default. The settings panel shows the effective
+endpoint and model and only whether a key is set ("saved", "environment", or
+"not set") — never the key itself. Saving writes the file atomically under a
+lock; a missing, corrupt, or unreadable file falls back to unset settings, and
+unknown JSON fields are ignored. The file is never stored in the `.ledger` book.
+
+An API key is **required for remote endpoints** and **optional for local
+endpoints** (`localhost`, `*.localhost`, `127.0.0.0/8`, or `::1`). For example,
+Ollama or LM Studio can run without a key:
+
+```powershell
+$env:THEBOOK_AGENT_ENDPOINT = "http://localhost:11434/v1"
+$env:THEBOOK_AGENT_MODEL = "llama3.2"
+# No THEBOOK_AGENT_API_KEY needed for localhost.
+```
+
+If a remote endpoint has no key (or the endpoint is not a valid http/https
+URL), the console shows an actionable setup message pointing at `/settings`
+and does not crash; offline slash commands keep working.
+
+The chat client can also be used directly:
+
+```csharp
+var store = new AgentSettingsStore(AgentSettingsStore.DefaultFilePath);
+var client = new OpenAiAgentClient(await store.ResolveAsync());
+await using var tools = new BookToolHost(bookPath);
+var result = await client.SendAsync(
+    [new AgentChatMessage("user", "What is my cash balance?")],
+    tools);
+Console.WriteLine(result.Reply);
+```
 
 ## Example MCP client configuration
 

@@ -72,6 +72,7 @@
   <ItemGroup>
     <ProjectReference Include="..\TheBook.Core\TheBook.Core.csproj" />
     <ProjectReference Include="..\TheBook.Data\TheBook.Data.csproj" />
+    <ProjectReference Include="..\TheBook.Agent\TheBook.Agent.csproj" />
     <ProjectReference Include="..\TheBook.Reports\TheBook.Reports.csproj" />
     <ProjectReference Include="..\TheBook.Contracts\TheBook.Contracts.csproj" />
   </ItemGroup>

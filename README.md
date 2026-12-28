@@ -31,7 +31,7 @@ The Book is built for one person to run their own books — and for the pleasure
 - TallyPrime XML import (Masters + Transactions exports) into a new book, with a review dialog and skipped-voucher report
 - TallyPrime XML export (`Masters.xml` + `Transactions.xml`) from Settings, with an automatic mapping preview and existing-file protection
 - PDF and Excel (.xlsx) export for Trial Balance, Profit & Loss, and Balance Sheet
-- Go to command palette (`Alt+G` / `Ctrl+K`); typed-entry keys `F4`–`F7`; Esc back / Home exit prompt, Enter selection, Ctrl+F Ledger search
+- Go to command palette (`Alt+G`); Agent console (`Ctrl+K`) with read-only book tools, offline slash commands, and optional OpenAI-compatible chat; typed-entry keys `F4`–`F7`; Esc back / Home exit prompt, Enter selection, Ctrl+F Ledger search
 - Backup, share-a-copy, per-book report preferences
 - Light / dark / system themes, persisted in local app settings
 - Per-user installer script (Inno Setup)
@@ -95,11 +95,12 @@ dotnet run --project src/TheBook.App/TheBook.App.csproj
 dotnet test TheBook.sln
 ```
 
-Current status: 581 tests passing (358 Core, 140 Data, 83 Reports).
+Current status: 690 tests passing (358 Core, 169 Data, 98 Reports, 65 Agent).
 
 ## Keyboard
 
-- `Alt+G` / `Ctrl+K` — open the Go to command palette.
+- `Alt+G` — open the Go to command palette.
+- `Ctrl+K` — open the Agent console (always read-only; posts nothing). `Esc` closes it, `Enter` sends.
 - `F7` Journal, `F6` Receipt, `F5` Payment, `F4` Contra — open a new entry with that type selected.
 - `Esc` — go back one screen. On the book home, it opens the Exit / Stay prompt.
 - `Enter` — activate the focused or selected row. In account search, it picks the first match.
@@ -107,6 +108,14 @@ Current status: 581 tests passing (358 Core, 140 Data, 83 Reports).
 - Settings → Appearance → Layout — switch between **Utharam** (default) and **Familiar** (Tally-style keyboard rhythm, including a Gateway-style home); per user, never changes book data.
 
 On the New entry page, choose the entry type in the entry type selector, then use the account button: it opens the searchable account picker; type a code or name and press Enter.
+
+### Agent console
+
+`Ctrl+K` opens **The Book Agent**, a session-only transcript with a single-line input. It works with or without an open book and never posts, edits, or deletes anything.
+
+Local slash commands run fully offline and need no API key: `/help`, `/settings`, `/clear`, `/summary`, `/accounts`, `/tb`, `/pl`, `/bs`, `/daybook`, and `/recent` (the same read-only tools as the MCP server). Tool output is pretty-printed JSON in a monospace block; tool errors are shown clearly.
+
+Any other text is sent to an OpenAI-compatible chat-completions endpoint with the read-only book tools bound as function calls. Configure it with `/settings` or the gear button in the console: endpoint (default `https://api.openai.com/v1`), model (default `gpt-4o-mini`), and API key. Settings are saved per user in `%LOCALAPPDATA%\TheBook\agent-settings.json`; saved non-empty values win over the `THEBOOK_AGENT_ENDPOINT`, `THEBOOK_AGENT_MODEL`, and `THEBOOK_AGENT_API_KEY` environment variables, which win over the defaults. A key is optional for localhost / `127.0.0.1` / `::1` endpoints (Ollama, LM Studio) and required for remote endpoints. The key is never echoed into the transcript, status text, or error messages. See [docs/agent-mcp.md](docs/agent-mcp.md#in-app-agent-console-ctrlk) for details.
 
 ## Publish
 
@@ -131,6 +140,7 @@ The per-user installer has been built and the install / launch / uninstall walkt
 - Company books: the `.ledger` file you choose (default `Documents\The Book`)
 - App state: `%LOCALAPPDATA%\TheBook\settings.json`
 - Report preferences: `%LOCALAPPDATA%\TheBook\report-preferences.json`
+- Agent settings (endpoint, model, API key): `%LOCALAPPDATA%\TheBook\agent-settings.json`
 - Crash log: `%LOCALAPPDATA%\TheBook\crash.log`
 - Backups and shared copies are ordinary file copies; there is no cloud or sync
 

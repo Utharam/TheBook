@@ -64,10 +64,13 @@ public class CommandCatalogTests
     }
 
     [Fact]
-    public void Global_shortcuts_cover_both_palette_keys()
+    public void Global_shortcuts_pair_alt_g_with_go_to_and_ctrl_k_with_agent()
     {
-        Assert.Contains(CommandCatalog.GlobalShortcuts, s => s.Keys == "Alt+G");
-        Assert.Contains(CommandCatalog.GlobalShortcuts, s => s.Keys == "Ctrl+K");
+        Assert.Contains(CommandCatalog.GlobalShortcuts, s => s.Keys == "Alt+G" && s.Label == "Go to");
+        Assert.Contains(CommandCatalog.GlobalShortcuts, s => s.Keys == "Ctrl+K" && s.Label == "Agent");
+        Assert.DoesNotContain(
+            CommandCatalog.GlobalShortcuts,
+            s => s.Label.Contains("Commands", StringComparison.OrdinalIgnoreCase));
     }
 
     [Fact]

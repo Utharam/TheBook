@@ -110,7 +110,7 @@ public sealed class LayoutProfile
         AppLayout.Familiar =>
         [
             ("Alt+G", "Go to"),
-            ("Ctrl+K", "Commands"),
+            ("Ctrl+K", "Agent"),
             ("C\u2013Q", "Gateway"),
             ("F4", "Contra"),
             ("F5", "Payment"),
@@ -121,7 +121,7 @@ public sealed class LayoutProfile
         _ =>
         [
             ("Alt+G", "Go to"),
-            ("Ctrl+K", "Commands"),
+            ("Ctrl+K", "Agent"),
             ("F4–F7", "New entry"),
             ("F1", "Keys"),
         ],
@@ -135,7 +135,8 @@ public sealed class LayoutProfile
     {
         AppLayout.Familiar =>
         [
-            ("Alt+G / Ctrl+K", "Go to a screen, account, or action"),
+            ("Alt+G", "Go to a screen, account, or action"),
+            ("Ctrl+K", "Agent console — read-only book questions and local commands"),
             ("F1", "This shortcut sheet"),
             ("F3", "Company library"),
             ("Alt+1 ... Alt+8", "Home (Dashboard in Familiar), Flows, Daybook, Ledger, Reports, Opening Balances, Accounts, Settings"),
@@ -157,7 +158,8 @@ public sealed class LayoutProfile
         ],
         _ =>
         [
-            ("Alt+G / Ctrl+K", "Go to a screen, account, or action"),
+            ("Alt+G", "Go to a screen, account, or action"),
+            ("Ctrl+K", "Agent console — read-only book questions and local commands"),
             ("F1", "This shortcut sheet"),
             ("F3", "Company library"),
             ("Alt+1 ... Alt+8", "Home, Flows, Daybook, Ledger, Reports, Opening Balances, Accounts, Settings"),
@@ -173,7 +175,7 @@ public sealed class LayoutProfile
     private static IReadOnlyList<LayoutKeyBinding> SharedBindings() =>
     [
         new("Alt+G", "Go to", "palette"),
-        new("Ctrl+K", "Commands", "palette"),
+        new("Ctrl+K", "Agent", "agent-console"),
         new("F1", "Shortcut sheet", "shortcuts"),
         new("F3", "Company library", "company-library"),
         new("Alt+F2", "Focus period", "period"),

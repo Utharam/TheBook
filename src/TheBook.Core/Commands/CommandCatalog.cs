@@ -66,7 +66,7 @@ public static class CommandCatalog
     public static IReadOnlyList<GlobalShortcut> GlobalShortcuts { get; } =
     [
         new("Alt+G", "Go to"),
-        new("Ctrl+K", "Commands"),
+        new("Ctrl+K", "Agent"),
         new("F4–F7", "New entry")
     ];
 

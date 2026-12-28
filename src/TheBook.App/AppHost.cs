@@ -36,6 +36,9 @@ public static class AppHost
             "report-preferences.json");
         services.AddSingleton(new ReportPreferencesStore(reportPreferencesPath));
 
+        services.AddSingleton(new AgentSettingsStore(AgentSettingsStore.DefaultFilePath));
+        services.AddSingleton<AgentConsoleService>();
+
         services.AddSingleton<ThemeService>();
         services.AddSingleton<LayoutService>();
         services.AddSingleton<ShellViewModel>();

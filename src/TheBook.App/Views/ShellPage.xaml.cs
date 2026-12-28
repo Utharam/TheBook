@@ -27,6 +27,8 @@ public sealed partial class ShellPage : Page
     private bool _suppressNavSelection;
     private bool _exitDialogOpen;
     private bool _commandPaletteOpen;
+    private bool _agentConsoleOpen;
+    private AgentConsoleDialog? _agentConsoleDialog;
     private bool _shortcutSheetOpen;
 
     public ShellPage()
@@ -358,14 +360,75 @@ public sealed partial class ShellPage : Page
         KeyboardAccelerator sender,
         KeyboardAcceleratorInvokedEventArgs args)
     {
-        if (!_layout.Profile.IsBindingEnabled("Alt+G") &&
-            !_layout.Profile.IsBindingEnabled("Ctrl+K"))
+        if (!_layout.Profile.IsBindingEnabled("Alt+G"))
         {
             return;
         }
 
         args.Handled = true;
         await OpenCommandPaletteAsync();
+    }
+
+    private async void OnAgentConsoleAccelerator(
+        KeyboardAccelerator sender,
+        KeyboardAcceleratorInvokedEventArgs args)
+    {
+        if (!_layout.Profile.IsBindingEnabled("Ctrl+K"))
+        {
+            return;
+        }
+
+        if (_agentConsoleOpen)
+        {
+            // Ctrl+K while the console is open only returns focus to its input;
+            // it must never stack a second dialog.
+            args.Handled = true;
+            _agentConsoleDialog?.FocusInput();
+            return;
+        }
+
+        if (HasOpenContentDialog())
+        {
+            return;
+        }
+
+        args.Handled = true;
+        await OpenAgentConsoleAsync();
+    }
+
+    /// <summary>
+    /// Opens the read-only Agent console. The dialog session owns its own
+    /// conversation and read-only tool host; the shell only guards against
+    /// duplicate dialogs and supplies the current open-book context.
+    /// </summary>
+    private async Task OpenAgentConsoleAsync()
+    {
+        if (XamlRoot is null || _agentConsoleOpen || HasOpenContentDialog())
+        {
+            return;
+        }
+
+        _agentConsoleOpen = true;
+        AgentConsoleViewModel? viewModel = null;
+        try
+        {
+            viewModel = new AgentConsoleViewModel(
+                AppHost.Services.GetRequiredService<AgentConsoleService>(),
+                () => _shell.Session?.Path,
+                () => _shell.BookName);
+            var dialog = new AgentConsoleDialog(viewModel)
+            {
+                XamlRoot = XamlRoot,
+            };
+            _agentConsoleDialog = dialog;
+            await dialog.ShowAsync();
+        }
+        finally
+        {
+            _agentConsoleDialog = null;
+            _agentConsoleOpen = false;
+            viewModel?.Dispose();
+        }
     }
 
     private async void OnEntryAccelerator(
@@ -628,7 +691,7 @@ public sealed partial class ShellPage : Page
 
     private bool HasOpenContentDialog()
     {
-        if (_exitDialogOpen || _commandPaletteOpen || _shortcutSheetOpen)
+        if (_exitDialogOpen || _commandPaletteOpen || _agentConsoleOpen || _shortcutSheetOpen)
         {
             return true;
         }
