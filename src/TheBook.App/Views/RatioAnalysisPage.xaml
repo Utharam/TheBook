@@ -1,0 +1,222 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<Page
+    x:Class="TheBook_App.Views.RatioAnalysisPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:TheBook_App.Controls"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="d">
+
+    <Page.KeyboardAccelerators>
+        <KeyboardAccelerator Key="R" Modifiers="Control" Invoked="OnRefreshAccelerator" />
+    </Page.KeyboardAccelerators>
+
+    <Grid Background="{ThemeResource TheBook.PaperBrush}" Padding="{StaticResource TheBook.PagePadding}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <TextBlock
+            Text="Reports &#8212; Ratio analysis"
+            Style="{StaticResource TheBook.PageTitleTextBlockStyle}" />
+
+        <StackPanel
+            Grid.Row="1"
+            Orientation="Horizontal"
+            Spacing="8"
+            Margin="0,12,0,8">
+            <controls:DateRangeFilter
+                x:Name="PeriodFilter"
+                PresetIndex="{Binding PresetIndex, Mode=TwoWay}"
+                StartDate="{Binding StartDate, Mode=TwoWay}"
+                EndDate="{Binding EndDate, Mode=TwoWay}" />
+            <Button
+                x:Name="RefreshButton"
+                Content="Refresh"
+                Margin="8,0,0,0"
+                VerticalAlignment="Bottom"
+                Command="{Binding RefreshCommand}"
+                IsEnabled="{Binding IsRefreshEnabled}"
+                ToolTipService.ToolTip="Refresh (Ctrl+R)" />
+            <HyperlinkButton
+                Content="All reports"
+                VerticalAlignment="Bottom"
+                Click="OnAllReportsClick" />
+        </StackPanel>
+
+        <StackPanel Grid.Row="2" Margin="0,0,0,8">
+            <TextBlock
+                Text="{Binding ErrorText}"
+                Visibility="{Binding ErrorTextVisibility}"
+                TextWrapping="Wrap"
+                Foreground="{ThemeResource TheBook.DangerBrush}" />
+            <TextBlock
+                Text="{Binding StatusText}"
+                Visibility="{Binding StatusTextVisibility}"
+                TextWrapping="Wrap"
+                Style="{StaticResource TheBook.HintTextBlockStyle}" />
+        </StackPanel>
+
+        <ScrollViewer
+            Grid.Row="3"
+            HorizontalScrollMode="Disabled"
+            HorizontalScrollBarVisibility="Disabled"
+            VerticalScrollMode="Auto"
+            VerticalScrollBarVisibility="Auto">
+            <Grid Padding="0,4,16,24">
+                <StackPanel Spacing="22">
+                    <!-- Empty state: no book open -->
+                    <StackPanel
+                        Visibility="{Binding EmptyVisibility}"
+                        Spacing="6"
+                        Margin="0,12,0,0">
+                        <TextBlock
+                            Text="No book open"
+                            FontSize="16"
+                            FontWeight="SemiBold"
+                            Foreground="{ThemeResource TheBook.InkBrush}" />
+                        <TextBlock
+                            Text="Open a book to see its ratio analysis. Ratios use the profit &amp; loss for the chosen period and the balance sheet as of its end date."
+                            TextWrapping="Wrap"
+                            Style="{StaticResource TheBook.HintTextBlockStyle}" />
+                    </StackPanel>
+
+                    <StackPanel
+                        Visibility="{Binding ContentVisibility}"
+                        Spacing="24">
+                        <!-- Available now: cards with real values -->
+                        <StackPanel Spacing="8">
+                            <TextBlock
+                                Text="AVAILABLE NOW"
+                                Style="{StaticResource TheBook.KickerTextBlockStyle}" />
+                            <TextBlock
+                                Text="Totals-based ratios use the reports' own totals. Detail ratios use the book's chart groups; nothing is guessed from ledger names."
+                                TextWrapping="Wrap"
+                                Style="{StaticResource TheBook.HintTextBlockStyle}" />
+
+                            <TextBlock
+                                Text="No ratios are available for this period yet."
+                                Visibility="{Binding NoAvailableVisibility}"
+                                Margin="0,8,0,0"
+                                Style="{StaticResource TheBook.HintTextBlockStyle}" />
+
+                            <ItemsControl
+                                ItemsSource="{Binding AvailableItems}"
+                                Visibility="{Binding AvailableListVisibility}"
+                                Margin="0,4,0,0">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border
+                                            Background="{ThemeResource TheBook.SurfaceBrush}"
+                                            BorderBrush="{ThemeResource TheBook.LineBrush}"
+                                            BorderThickness="1"
+                                            CornerRadius="6"
+                                            Padding="16,14,16,14"
+                                            Margin="0,0,0,10">
+                                            <Grid ColumnSpacing="20">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <StackPanel Spacing="4">
+                                                    <TextBlock
+                                                        Text="{Binding Title}"
+                                                        FontSize="14"
+                                                        FontWeight="SemiBold"
+                                                        Foreground="{ThemeResource TheBook.InkBrush}" />
+                                                    <TextBlock
+                                                        Text="{Binding Formula}"
+                                                        FontSize="12"
+                                                        TextWrapping="Wrap"
+                                                        Foreground="{ThemeResource TheBook.InkBrush}" />
+                                                    <TextBlock
+                                                        Text="{Binding Explanation}"
+                                                        FontSize="12"
+                                                        TextWrapping="Wrap"
+                                                        Foreground="{ThemeResource TheBook.InkSecondaryBrush}" />
+                                                </StackPanel>
+                                                <TextBlock
+                                                    Grid.Column="1"
+                                                    Text="{Binding ValueText}"
+                                                    Style="{StaticResource TheBook.DisplayAmountTextBlockStyle}"
+                                                    FontSize="26"
+                                                    VerticalAlignment="Center"
+                                                    HorizontalAlignment="Right"
+                                                    TextWrapping="NoWrap" />
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+
+                        <!-- Needs more detail: muted list with plain reasons -->
+                        <StackPanel
+                            Spacing="8"
+                            Visibility="{Binding UnavailableVisibility}">
+                            <TextBlock
+                                Text="NEEDS MORE DETAIL"
+                                Style="{StaticResource TheBook.KickerTextBlockStyle}"
+                                Foreground="{ThemeResource TheBook.InkSecondaryBrush}" />
+                            <TextBlock
+                                Text="These ratios stay blank rather than showing a misleading zero. Each reason says what the period or the chart is missing."
+                                TextWrapping="Wrap"
+                                Style="{StaticResource TheBook.HintTextBlockStyle}" />
+
+                            <ItemsControl
+                                ItemsSource="{Binding UnavailableItems}"
+                                Margin="0,4,0,0">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border
+                                            Background="{ThemeResource TheBook.SurfaceAltBrush}"
+                                            BorderBrush="{ThemeResource TheBook.LineBrush}"
+                                            BorderThickness="1"
+                                            CornerRadius="6"
+                                            Padding="14,10,14,10"
+                                            Margin="0,0,0,8">
+                                            <StackPanel Spacing="3">
+                                                <Grid ColumnSpacing="12">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock
+                                                        Text="{Binding Title}"
+                                                        FontSize="13"
+                                                        FontWeight="SemiBold"
+                                                        Foreground="{ThemeResource TheBook.InkSecondaryBrush}" />
+                                                    <TextBlock
+                                                        Grid.Column="1"
+                                                        Text="{Binding StatusLabel}"
+                                                        FontSize="11"
+                                                        Foreground="{ThemeResource TheBook.InkSecondaryBrush}"
+                                                        VerticalAlignment="Center" />
+                                                </Grid>
+                                                <TextBlock
+                                                    Text="{Binding Reason}"
+                                                    FontSize="12"
+                                                    TextWrapping="Wrap"
+                                                    Foreground="{ThemeResource TheBook.InkSecondaryBrush}" />
+                                                <TextBlock
+                                                    Text="{Binding Formula}"
+                                                    FontSize="12"
+                                                    TextWrapping="Wrap"
+                                                    Opacity="0.85"
+                                                    Foreground="{ThemeResource TheBook.InkSecondaryBrush}" />
+                                            </StackPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </StackPanel>
+                </StackPanel>
+            </Grid>
+        </ScrollViewer>
+    </Grid>
+</Page>

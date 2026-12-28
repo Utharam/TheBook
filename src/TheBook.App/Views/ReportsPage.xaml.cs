@@ -7,9 +7,10 @@ using Windows.System;
 namespace TheBook_App.Views;
 
 /// <summary>
-/// The Reports rail destination: a small hub linking the three financial reports.
+/// The Reports rail destination: a small hub linking the financial reports.
 /// Each report owns its own filters, totals, and export.
-/// Keyboard: T opens Trial Balance, P opens Profit &amp; Loss, B opens Balance Sheet.
+/// Keyboard: T opens Trial Balance, P opens Profit &amp; Loss, B opens Balance Sheet,
+/// R opens Ratio Analysis.
 /// </summary>
 public sealed partial class ReportsPage : Page, IFocusLanding, IShortcutHints
 {
@@ -21,7 +22,8 @@ public sealed partial class ReportsPage : Page, IFocusLanding, IShortcutHints
         Loaded += (_, _) => _loaded = true;
     }
 
-    public string ShortcutHints => "T Trial balance    P Profit & loss    B Balance sheet    Tab Choose report";
+    public string ShortcutHints =>
+        "T Trial balance    P Profit & loss    B Balance sheet    R Ratio analysis    Tab Choose report";
 
     public void FocusOnEntered(NavigationMode mode)
     {
@@ -37,11 +39,15 @@ public sealed partial class ReportsPage : Page, IFocusLanding, IShortcutHints
 
     private void OnBalanceSheetClick(object sender, RoutedEventArgs args) => OpenBalanceSheet();
 
+    private void OnRatioAnalysisClick(object sender, RoutedEventArgs args) => OpenRatioAnalysis();
+
     private void OpenTrialBalance() => Frame?.Navigate(typeof(TrialBalancePage));
 
     private void OpenProfitAndLoss() => Frame?.Navigate(typeof(ProfitAndLossPage));
 
     private void OpenBalanceSheet() => Frame?.Navigate(typeof(BalanceSheetPage));
+
+    private void OpenRatioAnalysis() => Frame?.Navigate(typeof(RatioAnalysisPage));
 
     private void OnTrialBalanceAccelerator(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
     {
@@ -59,5 +65,11 @@ public sealed partial class ReportsPage : Page, IFocusLanding, IShortcutHints
     {
         args.Handled = true;
         OpenBalanceSheet();
+    }
+
+    private void OnRatioAnalysisAccelerator(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        args.Handled = true;
+        OpenRatioAnalysis();
     }
 }

@@ -11,6 +11,7 @@
         <KeyboardAccelerator Key="T" Invoked="OnTrialBalanceAccelerator" />
         <KeyboardAccelerator Key="P" Invoked="OnProfitAndLossAccelerator" />
         <KeyboardAccelerator Key="B" Invoked="OnBalanceSheetAccelerator" />
+        <KeyboardAccelerator Key="R" Invoked="OnRatioAnalysisAccelerator" />
     </Page.KeyboardAccelerators>
 
     <Grid Background="{ThemeResource TheBook.PaperBrush}" Padding="{StaticResource TheBook.PagePadding}">
@@ -69,6 +70,21 @@
                         Click="OnBalanceSheetClick" />
                     <TextBlock
                         Text="Assets, liabilities, and equity as of a date, including retained earnings."
+                        Style="{StaticResource TheBook.HintTextBlockStyle}" />
+                </StackPanel>
+
+                <StackPanel Spacing="2">
+                    <HyperlinkButton
+                        x:Name="RatioAnalysisLink"
+                        Content="Ratio analysis"
+                        HorizontalAlignment="Left"
+                        Padding="0"
+                        FontSize="16"
+                        FontWeight="SemiBold"
+                        Foreground="{ThemeResource TheBook.AccentInkBrush}"
+                        Click="OnRatioAnalysisClick" />
+                    <TextBlock
+                        Text="Profitability, leverage, and liquidity ratios with plain reasons when detail is missing."
                         Style="{StaticResource TheBook.HintTextBlockStyle}" />
                 </StackPanel>
             </StackPanel>
