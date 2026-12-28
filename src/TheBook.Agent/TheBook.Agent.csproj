@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\TheBook.Core\TheBook.Core.csproj" />
+    <ProjectReference Include="..\TheBook.Data\TheBook.Data.csproj" />
+    <ProjectReference Include="..\TheBook.Reports\TheBook.Reports.csproj" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+</Project>

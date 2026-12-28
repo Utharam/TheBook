@@ -1,0 +1,431 @@
+# Agent tools and MCP server (read-only v1)
+
+The Book ships a small read-only tool layer and a stdio
+[Model Context Protocol](https://modelcontextprotocol.io) (MCP) server so local
+agents and MCP clients can inspect a `.ledger` book. There are **no mutation,
+posting, or settings tools** in v1; posted vouchers stay immutable.
+
+- `src/TheBook.Agent` (`TheBook.Agent`) — the tool catalog (names, descriptions,
+  JSON Schemas), the `BookToolHost` argument validator/executor, and the
+  read-only `BookSession.OpenReadOnlyAsync` access path.
+- `src/TheBook.Mcp` (`TheBook.Mcp`) — a console app that speaks newline-delimited
+  JSON-RPC 2.0 MCP over stdio using `TheBook.Agent`.
+- `tests/TheBook.Agent.Tests` — xUnit tests for the read-only session, every
+  tool, argument errors, recent-books parsing, and the MCP protocol.
+
+Read-only access opens SQLite in `Mode=ReadOnly` with `PRAGMA query_only=ON`. It
+does **not** take or delete `book.ledger.lock` and does not change the journal
+mode, so the MCP server can read a book while The Book desktop app has the same
+book open and locked. Each tool call opens and disposes its own read-only
+connection, so it always sees the latest committed data.
+
+## Build, test, and run
+
+```powershell
+dotnet build src/TheBook.Mcp/TheBook.Mcp.csproj
+dotnet test tests/TheBook.Agent.Tests/TheBook.Agent.Tests.csproj --nologo
+```
+
+Run the stdio server with a book path:
+
+```powershell
+dotnet run --project src/TheBook.Mcp/TheBook.Mcp.csproj -- --book "C:\Users\you\Books\My Books.ledger"
+```
+
+`--book=<path>` is also accepted. If `--book` is omitted, the `THEBOOK_BOOK`
+environment variable is used. With neither set, the server still starts:
+`list_recent_books` works, and every other tool returns a tool error explaining
+how to select a book.
+
+Stdout carries **only** compact JSON-RPC message lines (one per line, `\n`
+terminated). Diagnostics and the startup line go to stderr. `--help` prints
+usage and exits without starting the server.
+
+## Example MCP client configuration
+
+A typical stdio MCP client entry (paths adjusted to your checkout and book):
+
+```json
+{
+  "mcpServers": {
+    "the-book": {
+      "command": "dotnet",
+      "args": [
+        "run",
+        "--project",
+        "C:\\Users\\you\\src\\TheBook\\src\\TheBook.Mcp\\TheBook.Mcp.csproj",
+        "--",
+        "--book",
+        "C:\\Users\\you\\Documents\\The Book\\My Books.ledger"
+      ]
+    }
+  }
+}
+```
+
+To avoid a build on every launch, build once and point the client at the built
+assembly instead:
+
+```json
+{
+  "mcpServers": {
+    "the-book": {
+      "command": "dotnet",
+      "args": [
+        "C:\\Users\\you\\src\\TheBook\\src\\TheBook.Mcp\\bin\\Release\\net10.0\\TheBook.Mcp.dll",
+        "--book",
+        "C:\\Users\\you\\Documents\\The Book\\My Books.ledger"
+      ]
+    }
+  }
+}
+```
+
+## Protocol
+
+The server implements JSON-RPC 2.0 over newline-delimited JSON:
+
+| Method | Result |
+| --- | --- |
+| `initialize` | `{ protocolVersion, capabilities: { tools: {} }, serverInfo: { name: "thebook-mcp", version } }`. `protocolVersion` echoes the client's requested version, or `2024-11-05` when absent. |
+| `notifications/initialized` | Notification (no `id`): no reply. |
+| `ping` | `{}` |
+| `tools/list` | `{ tools: [{ name, description, inputSchema }] }` from `ToolCatalog`. |
+| `tools/call` | `{ content: [{ type: "text", text: "<JSON>" }], isError: <bool> }`. |
+
+Errors use standard codes: `-32700` parse error (id `null`), `-32600` invalid
+request, `-32601` unknown method, `-32602` invalid params (including malformed
+`tools/call` params or an unknown tool name), `-32603` internal error.
+Notifications (messages without an `id`) never receive a response.
+
+For `tools/call`, the tool's own failures (unknown argument, wrong type, bad
+date, unknown account, missing book file, schema-version mismatch, etc.) are
+**not** JSON-RPC errors: they return `isError: true` with text
+`{"error":"<clear message>"}`. Structurally invalid `tools/call` params and
+unknown tool names return `-32602`.
+
+## Argument conventions
+
+- `arguments` must be a JSON object (or omitted/null for tools with no required
+  arguments). Unknown argument names are rejected with a clear error, and every
+  tool schema sets `additionalProperties: false`.
+- Dates are ISO `yyyy-MM-dd` strings. Invalid dates or ranges where `from > to`
+  are rejected.
+- Voucher types: `Opening`, `Journal`, `Receipt`, `Payment`, `Contra`, `Sales`,
+  `Purchase`. Account types: `Asset`, `Liability`, `Equity`, `Revenue`,
+  `Expense`. Enum values are accepted case-insensitively and returned in
+  canonical case.
+- Where `from`/`to` are optional, the default period is the current fiscal year
+  start (using the book's `fiscalYearStartMonth`) through today. `asOf` defaults
+  to today. `search_vouchers` defaults to a limit of 50 (range 1–500).
+- Account references in `ledger_statement` are exactly one of `accountId`
+  (GUID) or `account` (account code, exact case-insensitive name, or GUID).
+  `search_vouchers.account` accepts the same forms. Group accounts are rejected
+  for ledger and account filters because only posting (non-group) accounts have
+  ledger lines.
+
+## Response conventions
+
+Every successful tool result is a JSON object. Shapes are stable and simple:
+
+- Dates: `yyyy-MM-dd` strings. Timestamps (`lastOpened`): ISO 8601 UTC with
+  offset, e.g. `2026-02-01T12:30:00.0000000+00:00`.
+- IDs: standard hyphenated GUID strings (`Guid.ToString("D")`). Input GUIDs may
+  use any .NET GUID format accepted by `Guid.TryParse`.
+- Amounts: **integer minor units** (major amount × 10^`decimalPlaces`), never
+  floating point. Financial/report responses include the book's `currency` and
+  `decimalPlaces` so callers can format them (for example `123456` at 2 decimal
+  places is `1234.56`).
+- Balance signs follow the report layer:
+  - Trial balance rows and ledger statement balances: signed, **negative =
+    debit, positive = credit**. Trial balance `openingMinor`/`closingMinor` and
+    ledger `openingMinor`/`closingMinor`/`runningMinor` are signed.
+  - Trial balance period `debitMinor`/`creditMinor` are positive magnitudes.
+  - Voucher lines carry signed `amountMinor` (negative debit, positive credit)
+    plus positive `debitMinor`/`creditMinor`; voucher entries also carry
+    positive `debitMinor`/`creditMinor` totals.
+  - Profit & loss and balance sheet `amountMinor` and totals are natural
+    positive (revenue credit minus debit, expense debit minus credit, assets
+    debit, liabilities/equity credit). A loss makes net profit negative.
+- Optional values that are absent are serialized as `null`.
+
+## Tools (v1)
+
+All tools are read-only. `book_summary`, `list_accounts`, `search_vouchers`,
+`daybook`, `trial_balance`, `profit_and_loss`, `balance_sheet`, and
+`ledger_statement` require a configured book path; `list_recent_books` does not.
+
+### `list_recent_books`
+
+No arguments. Reads the user's `%LOCALAPPDATA%\TheBook\settings.json` safely
+(missing, corrupt, or legacy files fall back to an empty list; a locked or
+unreadable file also yields an empty list) and orders entries by `lastOpened`
+newest first.
+
+```json
+{
+  "settingsPath": "C:\\Users\\you\\AppData\\Local\\TheBook\\settings.json",
+  "count": 1,
+  "books": [
+    {
+      "path": "C:\\Users\\you\\Books\\My Books.ledger",
+      "name": "My Books",
+      "lastOpened": "2026-02-01T12:30:00.0000000+00:00",
+      "exists": true
+    }
+  ]
+}
+```
+
+### `book_summary`
+
+No arguments. Identity and core settings, account/voucher counts, current
+fiscal year, and headline amounts as of today. `counts.accounts` counts all
+accounts (active and inactive); `counts.vouchers` counts all posted vouchers.
+
+```json
+{
+  "name": "My Books",
+  "legalName": null,
+  "currency": "INR",
+  "decimalPlaces": 2,
+  "fiscalYearStartMonth": 4,
+  "booksStartDate": "2026-04-01",
+  "asOf": "2026-04-30",
+  "fiscalYear": { "start": "2026-04-01", "end": "2027-03-31" },
+  "counts": { "accounts": 6, "vouchers": 4 },
+  "totals": {
+    "assetsMinor": 63000,
+    "liabilitiesMinor": 0,
+    "equityMinor": 63000,
+    "revenueMinor": 13000,
+    "expensesMinor": 0,
+    "netProfitMinor": 13000,
+    "balanceSheetBalanced": true
+  }
+}
+```
+
+### `list_accounts`
+
+Optional arguments: `type` (account type filter), `includeInactive` (boolean,
+default `false`). Returns accounts ordered by code, groups included.
+
+```json
+{
+  "count": 2,
+  "accounts": [
+    {
+      "id": "…",
+      "parentId": null,
+      "code": "4000",
+      "name": "Sales",
+      "type": "Revenue",
+      "isGroup": false,
+      "isActive": true,
+      "description": null
+    }
+  ]
+}
+```
+
+### `search_vouchers`
+
+Optional arguments: `from`, `to`, `account` (id/code/exact name), `type`,
+`text` (case-insensitive match over number, narration, reference, line memo,
+account code, and account name), `limit` (1–500, default 50). Results are
+ordered by date, number; `count` is returned rows and `totalMatches` is the
+match count before `limit`.
+
+```json
+{
+  "from": "2026-04-01",
+  "to": "2026-04-30",
+  "currency": "INR",
+  "decimalPlaces": 2,
+  "type": null,
+  "account": null,
+  "text": null,
+  "count": 1,
+  "totalMatches": 1,
+  "vouchers": [
+    {
+      "id": "…",
+      "type": "Journal",
+      "number": "JV-2026-0001",
+      "date": "2026-04-15",
+      "narration": "Cash sale",
+      "reference": "INV-1",
+      "debitMinor": 10000,
+      "creditMinor": 10000,
+      "lines": [
+        {
+          "id": "…",
+          "accountId": "…",
+          "accountCode": "1000",
+          "accountName": "Cash",
+          "amountMinor": -10000,
+          "debitMinor": 10000,
+          "creditMinor": 0,
+          "memo": null
+        }
+      ]
+    }
+  ]
+}
+```
+
+### `daybook`
+
+Optional arguments: `from`, `to`, `type`. Same voucher shape as
+`search_vouchers`, without `totalMatches` or the `account`/`text` filters.
+
+```json
+{
+  "from": "2026-04-01",
+  "to": "2026-04-30",
+  "currency": "INR",
+  "decimalPlaces": 2,
+  "type": null,
+  "count": 2,
+  "vouchers": [ /* voucher objects as above */ ]
+}
+```
+
+### `trial_balance`
+
+Optional arguments: `from`, `to`.
+
+```json
+{
+  "from": "2026-04-01",
+  "to": "2026-04-30",
+  "currency": "INR",
+  "decimalPlaces": 2,
+  "rows": [
+    {
+      "accountId": "…",
+      "parentId": null,
+      "code": "1000",
+      "name": "Cash",
+      "type": "Asset",
+      "isGroup": false,
+      "level": 0,
+      "openingMinor": -50000,
+      "debitMinor": 13000,
+      "creditMinor": 0,
+      "closingMinor": -63000
+    }
+  ],
+  "totals": {
+    "openingDebitMinor": 50000,
+    "openingCreditMinor": 50000,
+    "debitMinor": 13000,
+    "creditMinor": 13000,
+    "closingDebitMinor": 63000,
+    "closingCreditMinor": 63000,
+    "isBalanced": true
+  }
+}
+```
+
+### `profit_and_loss`
+
+Optional arguments: `from`, `to`.
+
+```json
+{
+  "from": "2026-04-01",
+  "to": "2026-04-30",
+  "currency": "INR",
+  "decimalPlaces": 2,
+  "rows": [
+    {
+      "accountId": "…",
+      "parentId": "…",
+      "code": "4000",
+      "name": "Sales",
+      "type": "Revenue",
+      "isGroup": false,
+      "level": 1,
+      "amountMinor": 13000
+    }
+  ],
+  "totals": {
+    "revenueMinor": 13000,
+    "expensesMinor": 0,
+    "netProfitMinor": 13000
+  }
+}
+```
+
+### `balance_sheet`
+
+Optional argument: `asOf`.
+
+```json
+{
+  "asOf": "2026-04-30",
+  "currency": "INR",
+  "decimalPlaces": 2,
+  "rows": [
+    {
+      "section": "Assets",
+      "accountId": "…",
+      "parentId": null,
+      "code": "1000",
+      "name": "Cash",
+      "type": "Asset",
+      "isGroup": false,
+      "level": 1,
+      "amountMinor": 63000,
+      "isSynthetic": false
+    }
+  ],
+  "totals": {
+    "assetsMinor": 63000,
+    "liabilitiesMinor": 0,
+    "equityMinor": 63000,
+    "isBalanced": true
+  }
+}
+```
+
+Synthetic retained-earnings rows are included in the `Equity` section with
+`"isSynthetic": true` and empty `code`.
+
+### `ledger_statement`
+
+Required: exactly one of `accountId` or `account` (code, exact name, or id).
+Optional arguments: `from`, `to`.
+
+```json
+{
+  "account": {
+    "id": "…",
+    "parentId": null,
+    "code": "1000",
+    "name": "Cash",
+    "type": "Asset"
+  },
+  "from": "2026-04-01",
+  "to": "2026-04-30",
+  "currency": "INR",
+  "decimalPlaces": 2,
+  "openingMinor": -50000,
+  "lines": [
+    {
+      "voucherId": "…",
+      "date": "2026-04-15",
+      "type": "Journal",
+      "number": "JV-2026-0001",
+      "narration": "Cash sale",
+      "reference": "INV-1",
+      "debitMinor": 10000,
+      "creditMinor": 0,
+      "runningMinor": -60000
+    }
+  ],
+  "closingMinor": -63000
+}
+```

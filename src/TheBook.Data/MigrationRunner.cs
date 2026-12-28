@@ -6,7 +6,7 @@ namespace TheBook.Data;
 
 public sealed class MigrationRunner
 {
-    internal const int CurrentVersion = 1;
+    public const int CurrentVersion = 1;
 
     private const string InitialMigrationResource = "TheBook.Data.Migrations.001_initial.sql";
 

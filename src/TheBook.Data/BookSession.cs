@@ -8,14 +8,14 @@ namespace TheBook.Data;
 
 public sealed class BookSession : IAsyncDisposable
 {
-    private readonly BookFileLock _fileLock;
+    private readonly BookFileLock? _fileLock;
     private bool _disposed;
 
     private BookSession(
         string path,
         BookSettings settings,
         SqliteConnection connection,
-        BookFileLock fileLock)
+        BookFileLock? fileLock)
     {
         Path = path;
         Settings = settings;
@@ -123,6 +123,59 @@ public sealed class BookSession : IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// Opens an existing book read-only. No <c>.ledger.lock</c> is taken and no write
+    /// pragma is run, so the book can be inspected while the desktop app has it open
+    /// and locked. Disposal only closes this connection; any other session's lock is
+    /// untouched.
+    /// </summary>
+    public static async Task<BookSession> OpenReadOnlyAsync(
+        string path,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+
+        var fullPath = System.IO.Path.GetFullPath(path);
+        if (!File.Exists(fullPath))
+        {
+            throw new FileNotFoundException("The book file does not exist.", fullPath);
+        }
+
+        SqliteConnection? connection = null;
+        try
+        {
+            connection = await SqliteConnectionFactory.OpenReadOnlyAsync(fullPath, cancellationToken);
+
+            var version = await MigrationRunner.ReadSchemaVersionAsync(connection, cancellationToken);
+            if (version > MigrationRunner.CurrentVersion)
+            {
+                throw new BookVersionException(
+                    $"The book file uses schema version {version}, but this version of The Book supports " +
+                    $"up to version {MigrationRunner.CurrentVersion}. Update The Book to open it.");
+            }
+
+            if (version < MigrationRunner.CurrentVersion)
+            {
+                throw new InvalidOperationException(
+                    $"The book file uses schema version {version}, but this version of The Book requires " +
+                    $"schema version {MigrationRunner.CurrentVersion}. Open it in The Book to upgrade it " +
+                    "before using read-only access.");
+            }
+
+            var settings = await LoadSettingsAsync(connection, cancellationToken);
+            return new BookSession(fullPath, settings, connection, fileLock: null);
+        }
+        catch
+        {
+            if (connection is not null)
+            {
+                await connection.DisposeAsync();
+            }
+
+            throw;
+        }
+    }
+
     /// <summary>Reloads the book settings after an in-place update.</summary>
     public async Task RefreshSettingsAsync(CancellationToken cancellationToken = default) =>
         Settings = await LoadSettingsAsync(Connection, cancellationToken);
@@ -141,7 +194,7 @@ public sealed class BookSession : IAsyncDisposable
         }
         finally
         {
-            _fileLock.Dispose();
+            _fileLock?.Dispose();
         }
     }
 
