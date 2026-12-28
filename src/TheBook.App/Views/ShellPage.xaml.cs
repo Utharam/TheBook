@@ -236,10 +236,11 @@ public sealed partial class ShellPage : Page
         Type t when t == typeof(ReportsPage)
             || t == typeof(TrialBalancePage)
             || t == typeof(ProfitAndLossPage)
-            || t == typeof(BalanceSheetPage) => "Reports",
+            || t == typeof(BalanceSheetPage)
+            || t == typeof(RatioAnalysisPage) => "Reports",
         Type t when t == typeof(OpeningBalancesPage) => "OpeningBalances",
         Type t when t == typeof(ChartOfAccountsPage) => "Accounts",
-        Type t when t == typeof(SettingsPage) => "Settings",
+        Type t when t == typeof(SettingsPage) || t == typeof(BookSettingsPage) => "Settings",
         Type t when t == typeof(DebugTreeTablePage) => "DebugTree",
         _ => null,
     };
@@ -250,9 +251,7 @@ public sealed partial class ShellPage : Page
         "Home" => (typeof(HomePage), "Home"),
         "Gateway" => (typeof(GatewayPage), "Home"),
         "Dashboard" => (typeof(DashboardPage), "Home"),
-        // TEMP (Track 1): no RatioAnalysisPage yet; integration replaces this
-        // mapping with the real page once the ratio task merges.
-        "Ratios" => (typeof(ReportsPage), "Reports"),
+        "Ratios" => (typeof(RatioAnalysisPage), "Reports"),
         "CompanyLibrary" => (typeof(CompanyLibraryPage), null),
         "Reports" => (typeof(ReportsPage), "Reports"),
         "TrialBalance" => (typeof(TrialBalancePage), "Reports"),
@@ -263,6 +262,7 @@ public sealed partial class ShellPage : Page
         "Flows" => (typeof(FlowLauncherPage), "Flows"),
         "Accounts" => (typeof(ChartOfAccountsPage), "Accounts"),
         "Settings" => (typeof(SettingsPage), "Settings"),
+        "BookSettings" => (typeof(BookSettingsPage), "Settings"),
         "OpeningBalances" => (typeof(OpeningBalancesPage), "OpeningBalances"),
         "ManualJournal" => (typeof(ManualJournalPage), null),
         "DebugTree" => (typeof(DebugTreeTablePage), "DebugTree"),
@@ -552,6 +552,7 @@ public sealed partial class ShellPage : Page
         "OpeningBalances" => "Opening balances",
         "Accounts" => "Chart of accounts",
         "Settings" => "Settings",
+        "BookSettings" => "Book settings",
         "ManualJournal" => "New entry",
         "CompanyLibrary" => "Company library",
         _ => tag,
