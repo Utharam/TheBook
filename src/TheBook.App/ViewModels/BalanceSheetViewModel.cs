@@ -40,6 +40,10 @@ public partial class BalanceSheetViewModel : ObservableObject
     public IReadOnlyDictionary<TreeTableRow, Guid> RowAccounts { get; private set; } =
         new Dictionary<TreeTableRow, Guid>();
 
+    /// <summary>How each tree row should behave when activated (ledger, P&amp;L, or nothing).</summary>
+    public IReadOnlyDictionary<TreeTableRow, BalanceSheetRowAction> RowActions { get; private set; } =
+        new Dictionary<TreeTableRow, BalanceSheetRowAction>();
+
     [ObservableProperty]
     public partial DateTimeOffset AsOf { get; set; } = DateTimeOffset.Now;
 
@@ -63,6 +67,13 @@ public partial class BalanceSheetViewModel : ObservableObject
 
     [ObservableProperty]
     public partial string ErrorText { get; set; } = string.Empty;
+
+    /// <summary>Hides the error slot entirely when there is nothing to show.</summary>
+    public Visibility ErrorTextVisibility =>
+        string.IsNullOrWhiteSpace(ErrorText) ? Visibility.Collapsed : Visibility.Visible;
+
+    partial void OnErrorTextChanged(string value) =>
+        OnPropertyChanged(nameof(ErrorTextVisibility));
 
     [ObservableProperty]
     public partial bool IsExportEnabled { get; set; }
@@ -181,6 +192,7 @@ public partial class BalanceSheetViewModel : ObservableObject
             CultureInfo.CurrentCulture);
         Roots = tree.Roots;
         RowAccounts = tree.AccountIds;
+        RowActions = BuildRowActions(report.Rows, tree);
 
         UpdateTotals(session.Settings);
         StatusText = $"As of {asOf.ToString("yyyy-MM-dd", CultureInfo.CurrentCulture)} " +
@@ -206,6 +218,32 @@ public partial class BalanceSheetViewModel : ObservableObject
     private static string TotalText(long amount, BookSettings settings) =>
         amount == 0 ? "\u2014" : ReportFormatting.Amount(amount, settings);
 
+    private static Dictionary<TreeTableRow, BalanceSheetRowAction> BuildRowActions(
+        IReadOnlyList<BalanceSheetRow> reportRows,
+        StatementTree tree)
+    {
+        var rowsById = new Dictionary<Guid, BalanceSheetRow>();
+        foreach (var reportRow in reportRows)
+        {
+            rowsById[reportRow.AccountId] = reportRow;
+        }
+
+        var actions = new Dictionary<TreeTableRow, BalanceSheetRowAction>();
+        foreach (var (treeRow, accountId) in tree.AccountIds)
+        {
+            if (rowsById.TryGetValue(accountId, out var reportRow))
+            {
+                actions[treeRow] = BalanceSheetRowClassifier.Classify(reportRow);
+            }
+        }
+
+        return actions;
+    }
+
+    /// <summary>Returns the drill-down action for a tree row, if it is known.</summary>
+    public bool TryGetRowAction(TreeTableRow row, out BalanceSheetRowAction action) =>
+        RowActions.TryGetValue(row, out action);
+
     /// <summary>
     /// The tree table invokes this when the user expands or collapses a section
     /// or group row; the new state is persisted per book.
@@ -223,6 +261,31 @@ public partial class BalanceSheetViewModel : ObservableObject
             _ = _expanded.Add(accountId);
         }
 
+        PersistExpansion();
+    }
+
+    /// <summary>
+    /// Applies a bulk expand/collapse-all gesture to the persisted section and
+    /// group set, so reloading the balance sheet restores the same detail.
+    /// </summary>
+    public void SetAllExpanded(bool expanded)
+    {
+        if (expanded)
+        {
+            _expanded = [.. RowAccounts
+                .Where(pair => pair.Key.IsGroup)
+                .Select(pair => pair.Value)];
+        }
+        else
+        {
+            _expanded.Clear();
+        }
+
+        PersistExpansion();
+    }
+
+    private void PersistExpansion()
+    {
         var session = _shell.Session;
         if (session is not null)
         {

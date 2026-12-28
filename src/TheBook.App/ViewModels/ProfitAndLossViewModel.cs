@@ -173,6 +173,31 @@ public partial class ProfitAndLossViewModel : ReportViewModelBase
             _ = _expanded.Add(accountId);
         }
 
+        PersistExpansion();
+    }
+
+    /// <summary>
+    /// Applies a bulk expand/collapse-all gesture to the persisted group set,
+    /// so reloading the report restores the same level of detail.
+    /// </summary>
+    public void SetAllExpanded(bool expanded)
+    {
+        if (expanded)
+        {
+            _expanded = [.. RowAccounts
+                .Where(pair => pair.Key.IsGroup)
+                .Select(pair => pair.Value)];
+        }
+        else
+        {
+            _expanded.Clear();
+        }
+
+        PersistExpansion();
+    }
+
+    private void PersistExpansion()
+    {
         var session = _shell.Session;
         if (session is not null)
         {

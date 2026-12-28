@@ -58,6 +58,7 @@
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
 
             <!-- Sticky header: sits outside the scrolling rows and follows
@@ -81,6 +82,18 @@
                 ItemTemplate="{StaticResource TreeTableRowTemplate}"
                 AutomationProperties.Name="Rows"
                 PreviewKeyDown="OnRowsPreviewKeyDown" />
+
+            <!-- Optional totals/footer row shares the table's column widths
+                 and sits inside the same border so numeric totals line up. -->
+            <Border
+                x:Name="FooterBorder"
+                Grid.Row="2"
+                Background="{ThemeResource TheBook.SurfaceAltBrush}"
+                BorderBrush="{ThemeResource TheBook.LineBrush}"
+                BorderThickness="0,1,0,0"
+                Visibility="Collapsed">
+                <ContentPresenter x:Name="FooterHost" />
+            </Border>
         </Grid>
     </Border>
 </UserControl>

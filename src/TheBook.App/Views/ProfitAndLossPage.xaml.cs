@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Navigation;
 using TheBook.Core;
 using TheBook_App.Controls;
@@ -36,11 +37,12 @@ public sealed partial class ProfitAndLossPage : Page, IFocusLanding, IShortcutHi
         ProfitTable.ToggleCommand = _viewModel.ToggleGroupCommand;
         ProfitTable.RowClicked += OnReportRowActivated;
         ProfitTable.RowActivated += OnReportRowActivated;
+        ProfitTable.BulkExpandedChanged += _viewModel.SetAllExpanded;
         _viewModel.TreeRowsChanged += OnTreeRowsChanged;
     }
 
     public string ShortcutHints =>
-        "↑ ↓ Select    Enter Open ledger    ← → Collapse / Expand    Ctrl+] / Ctrl+[ All    Alt+F2 Period";
+        "↑ ↓ Select    Enter Open ledger    ← → Collapse / Expand    Alt+F1 Expand / collapse all    Ctrl+E Export    Alt+F2 Period";
 
     public void FocusPeriod() => PeriodFilter.FocusPreset();
 
@@ -98,6 +100,23 @@ public sealed partial class ProfitAndLossPage : Page, IFocusLanding, IShortcutHi
         Frame?.Navigate(
             typeof(LedgerPage),
             new LedgerNavigationRequest(accountId, start, end, "Profit & loss"));
+    }
+
+    private void OnExportAccelerator(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        args.Handled = true;
+        if (!_viewModel.IsExportEnabled || ExportButton.Flyout is null || ExportButton.Flyout.IsOpen)
+        {
+            return;
+        }
+
+        ExportButton.Flyout.ShowAt(ExportButton);
+    }
+
+    private void OnToggleExpandAllAccelerator(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        args.Handled = true;
+        ProfitTable.ToggleExpandAll();
     }
 
     private void OnAllReportsClick(object sender, RoutedEventArgs args)

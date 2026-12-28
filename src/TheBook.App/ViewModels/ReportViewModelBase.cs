@@ -58,6 +58,13 @@ public abstract partial class ReportViewModelBase : ObservableObject
     [ObservableProperty]
     public partial string ErrorText { get; set; } = string.Empty;
 
+    /// <summary>Hides the error slot entirely when there is nothing to show.</summary>
+    public Visibility ErrorTextVisibility =>
+        string.IsNullOrWhiteSpace(ErrorText) ? Visibility.Collapsed : Visibility.Visible;
+
+    partial void OnErrorTextChanged(string value) =>
+        OnPropertyChanged(nameof(ErrorTextVisibility));
+
     [ObservableProperty]
     public partial string StatusText { get; set; } = string.Empty;
 

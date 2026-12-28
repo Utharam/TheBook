@@ -1,8 +1,10 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Navigation;
 using TheBook.Core;
+using TheBook.Reports;
 using TheBook_App.Controls;
 using TheBook_App.Services;
 using TheBook_App.ViewModels;
@@ -37,11 +39,12 @@ public sealed partial class BalanceSheetPage : Page, IFocusLanding, IShortcutHin
         BalanceTable.ToggleCommand = _viewModel.ToggleGroupCommand;
         BalanceTable.RowClicked += OnReportRowActivated;
         BalanceTable.RowActivated += OnReportRowActivated;
+        BalanceTable.BulkExpandedChanged += _viewModel.SetAllExpanded;
         _viewModel.TreeRowsChanged += OnTreeRowsChanged;
     }
 
     public string ShortcutHints =>
-        "↑ ↓ Select    Enter Open ledger    ← → Collapse / Expand    Ctrl+] / Ctrl+[ All    Alt+F2 As of";
+        "↑ ↓ Select    Enter Open ledger    ← → Collapse / Expand    Alt+F1 Expand / collapse all    Ctrl+E Export    Alt+F2 As of";
 
     public void FocusPeriod() => AsOfBox.FocusInput();
 
@@ -89,16 +92,47 @@ public sealed partial class BalanceSheetPage : Page, IFocusLanding, IShortcutHin
 
     private void OnReportRowActivated(TreeTableRow row)
     {
-        if (row.IsGroup || !_viewModel.RowAccounts.TryGetValue(row, out var accountId))
+        if (!_viewModel.TryGetRowAction(row, out var action))
         {
             return;
         }
 
-        NavigationFocus.Remember(MemoryKey, accountId.ToString());
-        var (start, end) = _viewModel.CurrentWindow;
-        Frame?.Navigate(
-            typeof(LedgerPage),
-            new LedgerNavigationRequest(accountId, start, end, "Balance sheet"));
+        switch (action)
+        {
+            case BalanceSheetRowAction.OpenLedger:
+                if (!_viewModel.RowAccounts.TryGetValue(row, out var accountId))
+                {
+                    return;
+                }
+
+                NavigationFocus.Remember(MemoryKey, accountId.ToString());
+                var (start, end) = _viewModel.CurrentWindow;
+                Frame?.Navigate(
+                    typeof(LedgerPage),
+                    new LedgerNavigationRequest(accountId, start, end, "Balance sheet"));
+                break;
+
+            case BalanceSheetRowAction.OpenProfitAndLoss:
+                Frame?.Navigate(typeof(ProfitAndLossPage));
+                break;
+        }
+    }
+
+    private void OnExportAccelerator(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        args.Handled = true;
+        if (!_viewModel.IsExportEnabled || ExportButton.Flyout is null || ExportButton.Flyout.IsOpen)
+        {
+            return;
+        }
+
+        ExportButton.Flyout.ShowAt(ExportButton);
+    }
+
+    private void OnToggleExpandAllAccelerator(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        args.Handled = true;
+        BalanceTable.ToggleExpandAll();
     }
 
     private void OnAllReportsClick(object sender, RoutedEventArgs args)

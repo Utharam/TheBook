@@ -1,3 +1,4 @@
+using System.Text.Json;
 using TheBook.Core;
 using TheBook.Data;
 
@@ -77,7 +78,63 @@ public sealed class ReportPreferencesStoreTests : IDisposable
         Assert.Equal((int)DatePreset.AllTime, beta.TrialBalancePreset);
     }
 
-    private ReportPreferencesStore NewStore()
+    [Fact]
+    public async Task Legacy_preferences_without_newer_fields_load_with_defaults()
+    {
+        var bookPath = @"C:\books\legacy.ledger";
+        var filePath = NewStorePath();
+        var expandedId = Guid.Parse("018f3a2b-7c9d-7000-8000-000000000009");
+        var legacy = new Dictionary<string, object>
+        {
+            [bookPath] = new Dictionary<string, object>
+            {
+                ["DaybookPreset"] = (int)DatePreset.AllTime,
+                ["TrialBalancePreset"] = (int)DatePreset.Custom,
+                ["TrialBalanceExpandedAccounts"] = new[] { expandedId },
+            },
+        };
+        await File.WriteAllTextAsync(filePath, JsonSerializer.Serialize(legacy));
+        var store = new ReportPreferencesStore(filePath);
+
+        var loaded = await store.LoadAsync(bookPath);
+
+        Assert.Equal((int)DatePreset.AllTime, loaded.DaybookPreset);
+        Assert.Equal((int)DatePreset.ThisMonth, loaded.LedgerPreset);
+        Assert.Equal((int)DatePreset.Custom, loaded.TrialBalancePreset);
+        Assert.Equal([expandedId], loaded.TrialBalanceExpandedAccounts);
+        Assert.Equal((int)DatePreset.ThisFiscalYear, loaded.ProfitAndLossPreset);
+        Assert.Empty(loaded.ProfitAndLossExpandedAccounts);
+        Assert.Null(loaded.BalanceSheetAsOf);
+        Assert.Empty(loaded.BalanceSheetExpandedAccounts);
+    }
+
+    [Fact]
+    public async Task Expanded_account_state_round_trips_for_all_reports()
+    {
+        var store = NewStore();
+        var bookPath = @"C:\books\expanded.ledger";
+        var trialBalanceGroup = Guid.Parse("018f3a2b-7c9d-7000-8000-000000000011");
+        var profitAndLossGroup = Guid.Parse("018f3a2b-7c9d-7000-8000-000000000012");
+        var balanceSheetSection = Guid.Parse("018f3a2b-7c9d-7000-8000-000000000013");
+        var balanceSheetGroup = Guid.Parse("018f3a2b-7c9d-7000-8000-000000000014");
+        var saved = ReportPreferences.Default with
+        {
+            TrialBalanceExpandedAccounts = [trialBalanceGroup],
+            ProfitAndLossExpandedAccounts = [profitAndLossGroup],
+            BalanceSheetExpandedAccounts = [balanceSheetSection, balanceSheetGroup],
+            BalanceSheetAsOf = new DateOnly(2026, 12, 31),
+        };
+
+        await store.SaveAsync(bookPath, saved);
+        var loaded = await store.LoadAsync(bookPath);
+
+        Assert.Equal(saved.TrialBalanceExpandedAccounts, loaded.TrialBalanceExpandedAccounts);
+        Assert.Equal(saved.ProfitAndLossExpandedAccounts, loaded.ProfitAndLossExpandedAccounts);
+        Assert.Equal(saved.BalanceSheetExpandedAccounts, loaded.BalanceSheetExpandedAccounts);
+        Assert.Equal(saved.BalanceSheetAsOf, loaded.BalanceSheetAsOf);
+    }
+
+    private string NewStorePath()
     {
         var directory = Path.Combine(
             Path.GetTempPath(),
@@ -85,8 +142,10 @@ public sealed class ReportPreferencesStoreTests : IDisposable
             Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(directory);
         _directories.Add(directory);
-        return new ReportPreferencesStore(Path.Combine(directory, "report-preferences.json"));
+        return Path.Combine(directory, "report-preferences.json");
     }
+
+    private ReportPreferencesStore NewStore() => new(NewStorePath());
 
     public void Dispose()
     {

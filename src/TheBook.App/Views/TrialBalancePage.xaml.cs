@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Navigation;
 using TheBook.Core;
 using TheBook_App.Controls;
@@ -13,7 +14,8 @@ namespace TheBook_App.Views;
 /// The trial balance: opening / period / closing columns over the account tree,
 /// group rollups, totals, and CSV/JSON export. Reached from the Reports hub.
 /// Keyboard: arrows move rows, Space/Enter opens a group or drills a leaf into
-/// its ledger, Right/Left expand/collapse, Ctrl+] / Ctrl+[ expand/collapse all.
+/// its ledger, Right/Left expand/collapse, Ctrl+] / Ctrl+[ and Alt+F1
+/// expand/collapse all, Ctrl+E opens the export menu.
 /// </summary>
 public sealed partial class TrialBalancePage : Page, IFocusLanding, IShortcutHints, IPeriodFocus
 {
@@ -41,11 +43,12 @@ public sealed partial class TrialBalancePage : Page, IFocusLanding, IShortcutHin
         BalanceTable.ToggleCommand = _viewModel.ToggleGroupCommand;
         BalanceTable.RowClicked += OnReportRowActivated;
         BalanceTable.RowActivated += OnReportRowActivated;
+        BalanceTable.BulkExpandedChanged += _viewModel.SetAllExpanded;
         _viewModel.TreeRowsChanged += OnTreeRowsChanged;
     }
 
     public string ShortcutHints =>
-        "↑ ↓ Select    Enter Open ledger    ← → Collapse / Expand    Ctrl+] / Ctrl+[ All    Alt+F2 Period";
+        "↑ ↓ Select    Enter Open ledger    ← → Collapse / Expand    Alt+F1 Expand / collapse all    Ctrl+E Export    Alt+F2 Period";
 
     public void FocusPeriod() => PeriodFilter.FocusPreset();
 
@@ -106,6 +109,23 @@ public sealed partial class TrialBalancePage : Page, IFocusLanding, IShortcutHin
         Frame?.Navigate(
             typeof(LedgerPage),
             new LedgerNavigationRequest(accountId, start, end, "Trial balance"));
+    }
+
+    private void OnExportAccelerator(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        args.Handled = true;
+        if (!_viewModel.IsExportEnabled || ExportButton.Flyout is null || ExportButton.Flyout.IsOpen)
+        {
+            return;
+        }
+
+        ExportButton.Flyout.ShowAt(ExportButton);
+    }
+
+    private void OnToggleExpandAllAccelerator(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        args.Handled = true;
+        BalanceTable.ToggleExpandAll();
     }
 
     private void OnAllReportsClick(object sender, RoutedEventArgs args)

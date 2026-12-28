@@ -39,6 +39,13 @@ public sealed partial class TreeTable : UserControl
             typeof(TreeTable),
             new PropertyMetadata(null, OnColumnsChanged));
 
+    public static readonly DependencyProperty FooterProperty =
+        DependencyProperty.Register(
+            nameof(Footer),
+            typeof(object),
+            typeof(TreeTable),
+            new PropertyMetadata(null, OnFooterChanged));
+
     private const int PageRows = 10;
     private const int LeftBracketKey = 219;
     private const int RightBracketKey = 221;
@@ -70,6 +77,9 @@ public sealed partial class TreeTable : UserControl
     /// <summary>Raised when Enter or Space activates a leaf row from the keyboard.</summary>
     public event Action<TreeTableRow>? RowActivated;
 
+    /// <summary>Raised after Expand All / Collapse All with the new expanded state.</summary>
+    public event Action<bool>? BulkExpandedChanged;
+
     /// <summary>
     /// Optional command invoked with the toggled group row so a view model can
     /// persist expansion state; the control keeps owning the visual state.
@@ -80,6 +90,17 @@ public sealed partial class TreeTable : UserControl
     {
         get => (IList<TreeTableColumn>)GetValue(ColumnsProperty);
         set => SetValue(ColumnsProperty, value);
+    }
+
+    /// <summary>
+    /// Optional totals content rendered below the rows inside the table border.
+    /// The content owns its column grid; its widths should mirror
+    /// <see cref="Columns"/>.
+    /// </summary>
+    public object? Footer
+    {
+        get => GetValue(FooterProperty);
+        set => SetValue(FooterProperty, value);
     }
 
     public TreeTableRow? SelectedRow => RowsList.SelectedItem as TreeTableRow;
@@ -158,6 +179,7 @@ public sealed partial class TreeTable : UserControl
         }
 
         Refresh(preserveScroll: true, focusRow: SelectedRow ?? _visibleRows.FirstOrDefault());
+        BulkExpandedChanged?.Invoke(true);
     }
 
     public void CollapseAll()
@@ -165,6 +187,29 @@ public sealed partial class TreeTable : UserControl
         var selected = SelectedRow;
         _expandedRows.Clear();
         Refresh(preserveScroll: true, focusRow: selected ?? _visibleRows.FirstOrDefault());
+        BulkExpandedChanged?.Invoke(false);
+    }
+
+    /// <summary>
+    /// Alt+F1 behavior: expand every group unless every group is already
+    /// expanded, in which case collapse them all.
+    /// </summary>
+    public void ToggleExpandAll()
+    {
+        var groups = EnumerateGroups(_roots).ToList();
+        if (groups.Count == 0)
+        {
+            return;
+        }
+
+        if (groups.All(_expandedRows.Contains))
+        {
+            CollapseAll();
+        }
+        else
+        {
+            ExpandAll();
+        }
     }
 
     private void SeedExpanded(IReadOnlyList<TreeTableRow> rows)
@@ -549,6 +594,7 @@ public sealed partial class TreeTable : UserControl
 
         var scrollBarWidth = Math.Max(0, RowsList.ActualWidth - _rowsScrollViewer.ViewportWidth);
         HeaderGrid.Margin = new Thickness(0, 0, scrollBarWidth, 0);
+        FooterHost.Margin = new Thickness(0, 0, scrollBarWidth, 0);
     }
 
     private void OnUnloaded(object sender, RoutedEventArgs args)
@@ -626,6 +672,17 @@ public sealed partial class TreeTable : UserControl
         {
             table.BuildHeader();
         }
+    }
+
+    private static void OnFooterChanged(DependencyObject sender, DependencyPropertyChangedEventArgs args)
+    {
+        if (sender is not TreeTable table)
+        {
+            return;
+        }
+
+        table.FooterHost.Content = args.NewValue;
+        table.FooterBorder.Visibility = args.NewValue is null ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private static T? FindDescendant<T>(DependencyObject start)

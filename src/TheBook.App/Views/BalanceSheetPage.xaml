@@ -8,13 +8,17 @@
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     mc:Ignorable="d">
 
+    <Page.KeyboardAccelerators>
+        <KeyboardAccelerator Key="E" Modifiers="Control" Invoked="OnExportAccelerator" />
+        <KeyboardAccelerator Key="F1" Modifiers="Menu" Invoked="OnToggleExpandAllAccelerator" />
+    </Page.KeyboardAccelerators>
+
     <Grid Background="{ThemeResource TheBook.PaperBrush}" Padding="{StaticResource TheBook.PagePadding}">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
-            <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
         <TextBlock
@@ -32,9 +36,11 @@
                 MinWidth="180"
                 Date="{Binding AsOf, Mode=TwoWay}" />
             <Button
+                x:Name="ExportButton"
                 Content="Export..."
                 Margin="8,0,0,0"
                 VerticalAlignment="Bottom"
+                ToolTipService.ToolTip="Export (Ctrl+E)"
                 IsEnabled="{Binding IsExportEnabled}">
                 <Button.Flyout>
                     <MenuFlyout>
@@ -53,6 +59,7 @@
         <StackPanel Grid.Row="2" Margin="0,0,0,8">
             <TextBlock
                 Text="{Binding ErrorText}"
+                Visibility="{Binding ErrorTextVisibility}"
                 TextWrapping="Wrap"
                 Foreground="{ThemeResource TheBook.DangerBrush}" />
             <TextBlock
@@ -63,48 +70,103 @@
 
         <controls:TreeTable
             x:Name="BalanceTable"
-            Grid.Row="3" />
-
-        <!-- Totals and the balance badge sit under the table so sections and
-             account rows keep their tree-table alignment. -->
-        <StackPanel
-            Grid.Row="4"
-            Orientation="Horizontal"
-            Spacing="16"
-            Margin="0,10,0,0">
-            <TextBlock Text="Totals" FontWeight="SemiBold" VerticalAlignment="Center" />
-            <TextBlock VerticalAlignment="Center">
-                <Run Text="Assets: " FontWeight="SemiBold" />
-                <Run Text="{Binding AssetsTotalsText, Mode=OneWay}" />
-            </TextBlock>
-            <TextBlock VerticalAlignment="Center">
-                <Run Text="Liabilities: " FontWeight="SemiBold" />
-                <Run Text="{Binding LiabilitiesTotalsText, Mode=OneWay}" />
-            </TextBlock>
-            <TextBlock VerticalAlignment="Center">
-                <Run Text="Equity: " FontWeight="SemiBold" />
-                <Run Text="{Binding EquityTotalsText, Mode=OneWay}" />
-            </TextBlock>
-            <Border
-                Background="{ThemeResource TheBook.SuccessBrush}"
-                CornerRadius="4"
-                Padding="10,3,10,3"
-                Visibility="{Binding BalancedBadgeVisibility}">
-                <TextBlock
-                    Text="{Binding BalanceBadgeText}"
-                    Foreground="{ThemeResource TheBook.AccentForegroundBrush}"
-                    FontWeight="SemiBold" />
-            </Border>
-            <Border
-                Background="{ThemeResource TheBook.DangerBrush}"
-                CornerRadius="4"
-                Padding="10,3,10,3"
-                Visibility="{Binding UnbalancedBadgeVisibility}">
-                <TextBlock
-                    Text="{Binding BalanceBadgeText}"
-                    Foreground="{ThemeResource TheBook.AccentForegroundBrush}"
-                    FontWeight="SemiBold" />
-            </Border>
-        </StackPanel>
+            Grid.Row="3">
+            <controls:TreeTable.Footer>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="1*" />
+                        <ColumnDefinition Width="180" />
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <TextBlock
+                        Grid.Row="0"
+                        Text="Total assets"
+                        FontSize="13"
+                        FontWeight="SemiBold"
+                        VerticalAlignment="Center"
+                        Margin="12,5,8,5" />
+                    <TextBlock
+                        Grid.Row="0"
+                        Grid.Column="1"
+                        Text="{Binding AssetsTotalsText, Mode=OneWay}"
+                        FontSize="13"
+                        FontWeight="SemiBold"
+                        HorizontalAlignment="Right"
+                        VerticalAlignment="Center"
+                        Margin="0,5,12,5"
+                        TextTrimming="CharacterEllipsis" />
+                    <TextBlock
+                        Grid.Row="1"
+                        Text="Total liabilities"
+                        FontSize="13"
+                        FontWeight="SemiBold"
+                        VerticalAlignment="Center"
+                        Margin="12,5,8,5" />
+                    <TextBlock
+                        Grid.Row="1"
+                        Grid.Column="1"
+                        Text="{Binding LiabilitiesTotalsText, Mode=OneWay}"
+                        FontSize="13"
+                        FontWeight="SemiBold"
+                        HorizontalAlignment="Right"
+                        VerticalAlignment="Center"
+                        Margin="0,5,12,5"
+                        TextTrimming="CharacterEllipsis" />
+                    <TextBlock
+                        Grid.Row="2"
+                        Text="Total equity"
+                        FontSize="13"
+                        FontWeight="SemiBold"
+                        VerticalAlignment="Center"
+                        Margin="12,5,8,5" />
+                    <TextBlock
+                        Grid.Row="2"
+                        Grid.Column="1"
+                        Text="{Binding EquityTotalsText, Mode=OneWay}"
+                        FontSize="13"
+                        FontWeight="SemiBold"
+                        HorizontalAlignment="Right"
+                        VerticalAlignment="Center"
+                        Margin="0,5,12,5"
+                        TextTrimming="CharacterEllipsis" />
+                    <StackPanel
+                        Grid.Row="3"
+                        Grid.ColumnSpan="2"
+                        Orientation="Horizontal"
+                        Spacing="8"
+                        Margin="12,4,12,8">
+                        <Border
+                            Background="{ThemeResource TheBook.AccentSoftBrush}"
+                            BorderBrush="{ThemeResource TheBook.AccentBrush}"
+                            BorderThickness="1"
+                            CornerRadius="4"
+                            Padding="8,2,8,2"
+                            Visibility="{Binding BalancedBadgeVisibility}">
+                            <TextBlock
+                                Text="{Binding BalanceBadgeText}"
+                                Foreground="{ThemeResource TheBook.AccentInkBrush}"
+                                FontWeight="SemiBold" />
+                        </Border>
+                        <Border
+                            Background="{ThemeResource TheBook.SurfaceBrush}"
+                            BorderBrush="{ThemeResource TheBook.DangerBrush}"
+                            BorderThickness="1"
+                            CornerRadius="4"
+                            Padding="8,2,8,2"
+                            Visibility="{Binding UnbalancedBadgeVisibility}">
+                            <TextBlock
+                                Text="{Binding BalanceBadgeText}"
+                                Foreground="{ThemeResource TheBook.DangerBrush}"
+                                FontWeight="SemiBold" />
+                        </Border>
+                    </StackPanel>
+                </Grid>
+            </controls:TreeTable.Footer>
+        </controls:TreeTable>
     </Grid>
 </Page>
