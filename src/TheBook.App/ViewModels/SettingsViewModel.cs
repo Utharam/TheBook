@@ -1,7 +1,6 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using TheBook.Data;
-using TheBook.Data.ImportExport.Tally;
 using TheBook_App.Services;
 
 namespace TheBook_App.ViewModels;
@@ -44,12 +43,6 @@ public partial class SettingsViewModel : ObservableObject
     [ObservableProperty]
     public partial AppLayout SelectedLayout { get; set; } = AppLayout.Utharam;
 
-    [ObservableProperty]
-    public partial string StatusText { get; set; } = string.Empty;
-
-    [ObservableProperty]
-    public partial bool HasError { get; set; }
-
     public async Task LoadAsync()
     {
         IsBookOpen = _shell.Session is not null;
@@ -76,43 +69,5 @@ public partial class SettingsViewModel : ObservableObject
     {
         SelectedLayout = layout;
         await _layout.ApplyAsync(layout);
-    }
-
-    // The command palette opens backup and Tally export directly through this
-    // view model, so the book actions stay available here as thin delegates.
-
-    public async Task BackupAsync(string destinationPath)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(destinationPath);
-
-        var session = RequireSession();
-        await BackupService.CreateBackupAsync(session, destinationPath);
-        Succeed($"A backup was saved to {destinationPath}");
-    }
-
-    public async Task<TallyExportPlan> BuildTallyExportPlanAsync()
-    {
-        var session = RequireSession();
-        return await TallyExportPlanner.BuildAsync(session);
-    }
-
-    public async Task ExportTallyAsync(TallyExportPlan plan, string folder)
-    {
-        ArgumentNullException.ThrowIfNull(plan);
-        ArgumentException.ThrowIfNullOrWhiteSpace(folder);
-
-        await TallyExportXmlWriter.WriteAsync(plan, folder);
-        Succeed(
-            $"Exported Tally XML to {folder}. In TallyPrime, use Alt+O > Masters for Masters.xml, " +
-            "then Alt+O > Transactions for Transactions.xml.");
-    }
-
-    private BookSession RequireSession() =>
-        _shell.Session ?? throw new InvalidOperationException("Open a book first.");
-
-    private void Succeed(string message)
-    {
-        HasError = false;
-        StatusText = message;
     }
 }

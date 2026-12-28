@@ -39,7 +39,8 @@ public readonly record struct Money(long MinorUnits, int Scale, string Currency)
 
     public string Format(CultureInfo culture) => ToMajor().ToString("N" + Scale, culture);
 
-    private static decimal ScaleFactor(int scale)
+    /// <summary>10^<paramref name="scale"/> as an exact decimal for minor/major conversion.</summary>
+    public static decimal ScaleFactor(int scale)
     {
         var factor = 1m;
         for (var i = 0; i < scale; i++)

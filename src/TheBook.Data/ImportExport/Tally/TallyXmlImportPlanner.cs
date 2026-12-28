@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using TheBook.Core;
+using static TheBook.Data.ImportExport.Tally.TallyText;
 
 namespace TheBook.Data.ImportExport.Tally;
 
@@ -921,7 +922,7 @@ public static class TallyXmlImportPlanner
         decimal scaled;
         try
         {
-            scaled = major * Pow10(decimalPlaces);
+            scaled = major * Money.ScaleFactor(decimalPlaces);
         }
         catch (OverflowException)
         {
@@ -950,69 +951,10 @@ public static class TallyXmlImportPlanner
 
     private static string FormatMinor(decimal minorMagnitude, int decimalPlaces)
     {
-        var major = minorMagnitude / Pow10(decimalPlaces);
+        var major = minorMagnitude / Money.ScaleFactor(decimalPlaces);
         return major.ToString(
             "F" + decimalPlaces.ToString(CultureInfo.InvariantCulture),
             CultureInfo.InvariantCulture);
-    }
-
-    private static decimal Pow10(int decimalPlaces)
-    {
-        var factor = 1m;
-        for (var i = 0; i < decimalPlaces; i++)
-        {
-            factor *= 10m;
-        }
-
-        return factor;
-    }
-
-    /// <summary>
-    /// Trims outer whitespace and collapses CR/LF/repeated whitespace to single
-    /// spaces, matching the display names Tally's raw names should become.
-    /// </summary>
-    private static string NormalizeName(string? rawName)
-    {
-        if (string.IsNullOrEmpty(rawName))
-        {
-            return string.Empty;
-        }
-
-        var builder = new StringBuilder(rawName.Length);
-        var pendingSpace = false;
-        foreach (var ch in rawName)
-        {
-            if (char.IsWhiteSpace(ch))
-            {
-                if (builder.Length > 0)
-                {
-                    pendingSpace = true;
-                }
-
-                continue;
-            }
-
-            if (pendingSpace)
-            {
-                builder.Append(' ');
-                pendingSpace = false;
-            }
-
-            builder.Append(ch);
-        }
-
-        return builder.ToString();
-    }
-
-    private static string? TrimToNull(string? value)
-    {
-        if (value is null)
-        {
-            return null;
-        }
-
-        var trimmed = value.Trim();
-        return trimmed.Length == 0 ? null : trimmed;
     }
 
     private static string? ResolveCompanyName(TallyMasterExport masters, TallyVoucherExport transactions)

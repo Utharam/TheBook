@@ -31,13 +31,13 @@ public sealed class DashboardService
 
         var totals = profitAndLoss.Totals;
         var ratios = new DashboardRatios(
-            NetProfitPercent: totals.RevenueMinor == 0
+            NetProfitPercent: totals.RevenueMinor <= 0
                 ? null
                 : (decimal)totals.NetProfitMinor / totals.RevenueMinor * 100m,
-            DebtToEquity: balanceSheet.Totals.EquityMinor == 0
+            DebtToEquity: balanceSheet.Totals.EquityMinor <= 0
                 ? null
                 : (decimal)balanceSheet.Totals.LiabilitiesMinor / balanceSheet.Totals.EquityMinor,
-            ReturnOnEquityPercent: balanceSheet.Totals.EquityMinor == 0
+            ReturnOnEquityPercent: balanceSheet.Totals.EquityMinor <= 0
                 ? null
                 : (decimal)totals.NetProfitMinor / balanceSheet.Totals.EquityMinor * 100m);
 

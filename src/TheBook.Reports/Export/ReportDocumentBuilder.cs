@@ -223,7 +223,7 @@ public static class ReportDocumentBuilder
         minor == 0 ? "\u2014" : new Money(Math.Abs(minor), decimals, currency).Format(culture);
 
     private static decimal MagnitudeNumber(long minor, int decimals, string currency) =>
-        new Money(minor, decimals, currency).ToMajor();
+        new Money(Math.Abs(minor), decimals, currency).ToMajor();
 
     private static string AmountFormat(int decimals) =>
         decimals == 0

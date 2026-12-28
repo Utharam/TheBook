@@ -31,11 +31,7 @@ public static class OpeningBalanceAmount
             return false;
         }
 
-        var factor = 1m;
-        for (var i = 0; i < decimalPlaces; i++)
-        {
-            factor *= 10m;
-        }
+        var factor = Money.ScaleFactor(decimalPlaces);
 
         try
         {

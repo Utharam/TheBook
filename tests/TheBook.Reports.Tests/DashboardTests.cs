@@ -150,4 +150,40 @@ public sealed class DashboardTests : ReportTestBase
         Assert.Equal(0m, snapshot.Ratios.ReturnOnEquityPercent);
         Assert.Single(snapshot.TopLedgers, ledger => ledger.Code == "1000");
     }
+
+    [Fact]
+    public async Task Dashboard_leaves_leverage_and_return_unavailable_when_equity_is_negative()
+    {
+        await using var session = await BookSession.CreateAsync(TempBook(), Settings());
+        var cash = await InsertAsync(session, NewAccount("1000", "Cash", AccountType.Asset));
+        var capital = await InsertAsync(session, NewAccount("3000", "Capital", AccountType.Equity));
+        var expense = await InsertAsync(session, NewAccount("5000", "Loss expense", AccountType.Expense));
+        var payable = await InsertAsync(session, NewAccount("2000", "Payable", AccountType.Liability));
+
+        await PostOpeningAsync(
+            session,
+            Draft(
+                VoucherType.Opening,
+                new DateOnly(2026, 3, 31),
+                "Opening balances",
+                null,
+                (cash, -10000),
+                (capital, 10000)));
+        await PostAsync(
+            session,
+            Draft(
+                VoucherType.Journal,
+                new DateOnly(2026, 5, 10),
+                "Loss on credit",
+                null,
+                (expense, -20000),
+                (payable, 20000)));
+
+        var snapshot = await new DashboardService().BuildAsync(session, new DateOnly(2026, 5, 31));
+
+        Assert.Equal(-10000, snapshot.BalanceSheet.EquityMinor);
+        Assert.Null(snapshot.Ratios.NetProfitPercent);
+        Assert.Null(snapshot.Ratios.DebtToEquity);
+        Assert.Null(snapshot.Ratios.ReturnOnEquityPercent);
+    }
 }

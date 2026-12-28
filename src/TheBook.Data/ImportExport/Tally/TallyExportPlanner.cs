@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using Dapper;
 using TheBook.Core;
+using static TheBook.Data.ImportExport.Tally.TallyText;
 
 namespace TheBook.Data.ImportExport.Tally;
 
@@ -893,39 +894,6 @@ public static class TallyExportPlanner
         return false;
     }
 
-    private static string NormalizeName(string? rawName)
-    {
-        if (string.IsNullOrEmpty(rawName))
-        {
-            return string.Empty;
-        }
-
-        var builder = new StringBuilder(rawName.Length);
-        var pendingSpace = false;
-        foreach (var ch in rawName)
-        {
-            if (char.IsWhiteSpace(ch))
-            {
-                if (builder.Length > 0)
-                {
-                    pendingSpace = true;
-                }
-
-                continue;
-            }
-
-            if (pendingSpace)
-            {
-                builder.Append(' ');
-                pendingSpace = false;
-            }
-
-            builder.Append(ch);
-        }
-
-        return builder.ToString();
-    }
-
     private static bool ContainsControlCharacter(string? value)
     {
         if (string.IsNullOrEmpty(value))
@@ -950,17 +918,6 @@ public static class TallyExportPlanner
         return trimmed.Length == 0 || ContainsControlCharacter(trimmed) ? account.Code : trimmed;
     }
 
-    private static string? TrimToNull(string? value)
-    {
-        if (value is null)
-        {
-            return null;
-        }
-
-        var trimmed = value.Trim();
-        return trimmed.Length == 0 ? null : trimmed;
-    }
-
     private static bool TryParseGuid(string? text, out Guid id) =>
         Guid.TryParseExact(text, "N", out id);
 
@@ -976,13 +933,7 @@ public static class TallyExportPlanner
                 .Format(CultureInfo.InvariantCulture);
         }
 
-        var factor = 1m;
-        for (var i = 0; i < settings.DecimalPlaces; i++)
-        {
-            factor *= 10m;
-        }
-
-        return (minorUnits / factor).ToString(
+        return (minorUnits / Money.ScaleFactor(settings.DecimalPlaces)).ToString(
             "F" + settings.DecimalPlaces.ToString(CultureInfo.InvariantCulture),
             CultureInfo.InvariantCulture);
     }

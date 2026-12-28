@@ -35,16 +35,6 @@ public sealed partial class ShellPage : Page
     {
         InitializeComponent();
 
-#if DEBUG
-        // Developer-only scaffold; Release builds must never show it.
-        NavRail.FooterMenuItems.Add(new NavigationViewItem
-        {
-            Content = "Debug: Tree table",
-            Tag = "DebugTree",
-            Icon = new FontIcon { Glyph = "\uE943" },
-        });
-#endif
-
         _shell = AppHost.Services.GetRequiredService<ShellViewModel>();
         _dispatcher = AppHost.Services.GetRequiredService<CommandDispatcher>();
         _theme = AppHost.Services.GetRequiredService<ThemeService>();
@@ -305,7 +295,6 @@ public sealed partial class ShellPage : Page
         Type t when t == typeof(OpeningBalancesPage) => "OpeningBalances",
         Type t when t == typeof(ChartOfAccountsPage) => "Accounts",
         Type t when t == typeof(SettingsPage) || t == typeof(BookSettingsPage) => "Settings",
-        Type t when t == typeof(DebugTreeTablePage) => "DebugTree",
         _ => null,
     };
 
@@ -329,8 +318,7 @@ public sealed partial class ShellPage : Page
         "BookSettings" => (typeof(BookSettingsPage), "Settings"),
         "OpeningBalances" => (typeof(OpeningBalancesPage), "OpeningBalances"),
         "ManualJournal" => (typeof(ManualJournalPage), null),
-        "DebugTree" => (typeof(DebugTreeTablePage), "DebugTree"),
-        _ => (typeof(PlaceholderPage), tag),
+        _ => (typeof(HomePage), "Home"),
     };
 
     private void SelectRail(string? tag)
@@ -698,7 +686,7 @@ public sealed partial class ShellPage : Page
 
         try
         {
-            var viewModel = AppHost.Services.GetRequiredService<SettingsViewModel>();
+            var viewModel = new BookSettingsViewModel(_shell);
             await viewModel.BackupAsync(destination);
             await ShowMessageAsync("Backup saved", $"A backup was saved to {destination}");
         }
@@ -717,7 +705,7 @@ public sealed partial class ShellPage : Page
 
         try
         {
-            var viewModel = AppHost.Services.GetRequiredService<SettingsViewModel>();
+            var viewModel = new BookSettingsViewModel(_shell);
             var plan = await viewModel.BuildTallyExportPlanAsync();
             var dialog = new TallyExportDialog(plan)
             {

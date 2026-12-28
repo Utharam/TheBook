@@ -592,16 +592,8 @@ public sealed class RatioAnalysisService
     private static string FormatDays(decimal value) =>
         Round(value, 1).ToString("0.0", CultureInfo.InvariantCulture) + " days";
 
-    private static decimal ToMajor(long minorUnits, int decimalPlaces)
-    {
-        var factor = 1m;
-        for (var i = 0; i < decimalPlaces; i++)
-        {
-            factor *= 10m;
-        }
-
-        return minorUnits / factor;
-    }
+    private static decimal ToMajor(long minorUnits, int decimalPlaces) =>
+        minorUnits / Money.ScaleFactor(decimalPlaces);
 
     private static string FormatAmount(long minorUnits, int decimalPlaces, string currency) =>
         new Money(minorUnits, decimalPlaces, currency).Format(CultureInfo.InvariantCulture);

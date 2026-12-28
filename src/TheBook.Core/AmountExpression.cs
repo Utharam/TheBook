@@ -48,7 +48,7 @@ public static class AmountExpression
 
             var value = result.IsPercent ? result.Value / 100d : result.Value;
             var scaled = decimal.Round(
-                (decimal)value * Pow10(decimalPlaces),
+                (decimal)value * Money.ScaleFactor(decimalPlaces),
                 0,
                 MidpointRounding.AwayFromZero);
             if (scaled is > long.MaxValue or < long.MinValue)
@@ -63,17 +63,6 @@ public static class AmountExpression
         {
             return false;
         }
-    }
-
-    private static decimal Pow10(int places)
-    {
-        var value = 1m;
-        for (var i = 0; i < places; i++)
-        {
-            value *= 10m;
-        }
-
-        return value;
     }
 
     private static string Normalize(string input, CultureInfo culture)

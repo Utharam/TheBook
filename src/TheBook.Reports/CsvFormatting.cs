@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using TheBook.Core;
 
 namespace TheBook.Reports;
 
@@ -21,9 +22,7 @@ public static class CsvFormatting
 
     public static string Amount(long minorUnits, int decimalPlaces)
     {
-        var factor = 1m;
-        for (var i = 0; i < decimalPlaces; i++)
-            factor *= 10m;
+        var factor = Money.ScaleFactor(decimalPlaces);
 
         return (minorUnits / factor).ToString(
             "F" + decimalPlaces.ToString(CultureInfo.InvariantCulture),
