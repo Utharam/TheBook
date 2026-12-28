@@ -34,10 +34,22 @@ inline `AccountComboPicker`, keyboard-operable `TreeTable`, TB/P&L/BS drill-down
 Tally XML import/export, SQLite backup API, JSON export, CSV export, Light/Dark/System
 themes persisted in `%LOCALAPPDATA%\TheBook\settings.json`, one `.ledger` file per book.
 
+Also implemented in `src/` (verify live): CSV formula-injection neutralization and
+UTF-8 BOM on `.csv` exports (P1-7); actionable short-side voucher variance message
+(P1-8); report correctness bundle (synthetic Balance Sheet rows route to P&L or
+ignore, `Ctrl+E` export, empty error collapse, totals footer alignment, persisted
+`Alt+F1` expand/collapse) (P1-6); pure `TheBook.Core.Audit` helpers for
+`ATT-YYYY-####` numbering, audit-note validation and Review-scan heuristics;
+Familiar Layout F1 (per-user layout toggle in Settings → Appearance, `LayoutService`
+/ `LayoutProfile`, familiar Gateway home, layout-aware shortcut sheet/footer in
+Utharam styling).
+
 Roadmap-planned, **not yet in `src/`** (verify spec/inspection only until shipped):
-audit notes/attestations (`ATT-YYYY-####`, `audit_notes`, no ledger impact),
-audit event log (`audit_events`), on-demand Review scan, closed-period
-`lock_date`, Familiar Layout toggle. Items drawn from these are marked **‡**.
+audit notes/attestations persistence and UI (`audit_notes`, no ledger impact),
+audit event log (`audit_events`), on-demand Review scan UI, closed-period
+`lock_date`, Familiar feature normalization (F8/F9 Sales/Purchase entry, `F11`
+Features, `F12` Configure, Forex, cost centres, bill-by-bill). Items drawn from
+these are marked **‡**.
 
 ---
 
@@ -179,7 +191,7 @@ Blocking unless noted.
   balances, flow, Tally/CSV import): account exists and is posting-active,
   dates valid and within bounds, amounts finite/in range, every voucher sums to
   zero. CSV formula-injection neutralization (`= + - @ \t \r` cell starts) and
-  UTF-8 BOM on `.csv` exports (roadmap P1-7 ‡).
+  UTF-8 BOM on `.csv` exports (P1-7, implemented).
   - Pass: `CsvFormatting` escapes formula triggers; BOM written so `₹` and
     non-ASCII open correctly in Excel.
   - Verify: unit tests (`CsvFormatting` escaping/BOM); live smoke export a
@@ -301,9 +313,10 @@ Blocking unless noted.
   / `App.xaml` accent overrides.
   - Evidence: theme results + palette refs.
 
-- [ ] **Familiar Layout visual guardrail ‡.** The Familiar toggle changes
-  interaction only (keyboard rhythm, gateway home sheet, F-key voucher types
-  F4–F9, `F12` Configure / `Ctrl+E` export), rendered entirely in Utharam visual
+- [ ] **Familiar Layout visual guardrail.** The Familiar toggle (Settings →
+  Appearance) changes interaction only (keyboard rhythm, gateway home sheet,
+  layout-aware footer/shortcut sheet; F4–F7 live — F8/F9/F11/F12 are planned F2
+  and must not appear as dead keys), rendered entirely in Utharam visual
   language — no Tally blue/yellow chrome, colors, or density; switching layout
   changes no accounting data or reports.
   - Pass: Utharam emerald/paper surfaces and typography win in both layouts;

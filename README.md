@@ -95,7 +95,7 @@ dotnet run --project src/TheBook.App/TheBook.App.csproj
 dotnet test TheBook.sln
 ```
 
-Current status: 374 tests passing (188 Core, 133 Data, 53 Reports).
+Current status: 581 tests passing (358 Core, 140 Data, 83 Reports).
 
 ## Keyboard
 
@@ -104,6 +104,7 @@ Current status: 374 tests passing (188 Core, 133 Data, 53 Reports).
 - `Esc` — go back one screen. On the book home, it opens the Exit / Stay prompt.
 - `Enter` — activate the focused or selected row. In account search, it picks the first match.
 - `Ctrl+F` — focus the Ledger account search. `Esc` clears the search first.
+- Settings → Appearance → Layout — switch between **Utharam** (default) and **Familiar** (Tally-style keyboard rhythm, including a Gateway-style home); per user, never changes book data.
 
 On the New entry page, choose the entry type in the entry type selector, then use the account button: it opens the searchable account picker; type a code or name and press Enter.
 
