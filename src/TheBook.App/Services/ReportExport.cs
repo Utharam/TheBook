@@ -1,3 +1,4 @@
+using TheBook.Reports;
 using Windows.Storage.Pickers;
 
 namespace TheBook_App.Services;
@@ -50,7 +51,17 @@ public static class ReportExport
         var chosen = formats.FirstOrDefault(
             format => file.FileType.Equals(format.Extension, StringComparison.OrdinalIgnoreCase),
             formats[0]);
-        await Windows.Storage.FileIO.WriteTextAsync(file, chosen.Content);
+        if (chosen.Extension.Equals(".csv", StringComparison.OrdinalIgnoreCase))
+        {
+            await Windows.Storage.FileIO.WriteBytesAsync(
+                file,
+                CsvFormatting.EncodeCsvFile(chosen.Content));
+        }
+        else
+        {
+            await Windows.Storage.FileIO.WriteTextAsync(file, chosen.Content);
+        }
+
         return true;
     }
 
