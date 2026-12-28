@@ -124,37 +124,37 @@
                         <Button Style="{StaticResource TheBook.IndexRowButtonStyle}" Command="{Binding OpenBalanceSheetCommand}" AutomationProperties.Name="Assets, open balance sheet">
                             <StackPanel Spacing="2">
                                 <TextBlock Text="ASSETS" Style="{StaticResource TheBook.KickerTextBlockStyle}" />
-                                <TextBlock Text="{Binding AssetsText}" Style="{StaticResource TheBook.DisplayAmountTextBlockStyle}" TextWrapping="NoWrap" />
+                                <TextBlock Text="{Binding AssetsText}" FontSize="22" FontWeight="SemiBold" Foreground="{ThemeResource TheBook.InkBrush}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
                             </StackPanel>
                         </Button>
                         <Button Grid.Column="1" Style="{StaticResource TheBook.IndexRowButtonStyle}" Command="{Binding OpenBalanceSheetCommand}" AutomationProperties.Name="Liabilities, open balance sheet">
                             <StackPanel Spacing="2">
                                 <TextBlock Text="LIABILITIES" Style="{StaticResource TheBook.KickerTextBlockStyle}" />
-                                <TextBlock Text="{Binding LiabilitiesText}" Style="{StaticResource TheBook.DisplayAmountTextBlockStyle}" TextWrapping="NoWrap" />
+                                <TextBlock Text="{Binding LiabilitiesText}" FontSize="22" FontWeight="SemiBold" Foreground="{ThemeResource TheBook.InkBrush}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
                             </StackPanel>
                         </Button>
                         <Button Grid.Column="2" Style="{StaticResource TheBook.IndexRowButtonStyle}" Command="{Binding OpenBalanceSheetCommand}" AutomationProperties.Name="Equity, open balance sheet">
                             <StackPanel Spacing="2">
                                 <TextBlock Text="EQUITY" Style="{StaticResource TheBook.KickerTextBlockStyle}" />
-                                <TextBlock Text="{Binding EquityText}" Style="{StaticResource TheBook.DisplayAmountTextBlockStyle}" TextWrapping="NoWrap" />
+                                <TextBlock Text="{Binding EquityText}" FontSize="22" FontWeight="SemiBold" Foreground="{ThemeResource TheBook.InkBrush}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
                             </StackPanel>
                         </Button>
                         <Button Grid.Row="1" Margin="0,12,0,0" Style="{StaticResource TheBook.IndexRowButtonStyle}" Command="{Binding OpenProfitAndLossCommand}" AutomationProperties.Name="Revenue, open profit and loss">
                             <StackPanel Spacing="2">
                                 <TextBlock Text="REVENUE (FYTD)" Style="{StaticResource TheBook.KickerTextBlockStyle}" />
-                                <TextBlock Text="{Binding RevenueText}" Style="{StaticResource TheBook.DisplayAmountTextBlockStyle}" TextWrapping="NoWrap" />
+                                <TextBlock Text="{Binding RevenueText}" FontSize="22" FontWeight="SemiBold" Foreground="{ThemeResource TheBook.InkBrush}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
                             </StackPanel>
                         </Button>
                         <Button Grid.Row="1" Grid.Column="1" Margin="0,12,0,0" Style="{StaticResource TheBook.IndexRowButtonStyle}" Command="{Binding OpenProfitAndLossCommand}" AutomationProperties.Name="Expenses, open profit and loss">
                             <StackPanel Spacing="2">
                                 <TextBlock Text="EXPENSES (FYTD)" Style="{StaticResource TheBook.KickerTextBlockStyle}" />
-                                <TextBlock Text="{Binding ExpensesText}" Style="{StaticResource TheBook.DisplayAmountTextBlockStyle}" TextWrapping="NoWrap" />
+                                <TextBlock Text="{Binding ExpensesText}" FontSize="22" FontWeight="SemiBold" Foreground="{ThemeResource TheBook.InkBrush}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
                             </StackPanel>
                         </Button>
                         <Button Grid.Row="1" Grid.Column="2" Margin="0,12,0,0" Style="{StaticResource TheBook.IndexRowButtonStyle}" Command="{Binding OpenProfitAndLossCommand}" AutomationProperties.Name="Net profit, open profit and loss">
                             <StackPanel Spacing="2">
                                 <TextBlock Text="NET PROFIT (FYTD)" Style="{StaticResource TheBook.KickerTextBlockStyle}" />
-                                <TextBlock Text="{Binding NetProfitText}" Style="{StaticResource TheBook.DisplayAmountTextBlockStyle}" TextWrapping="NoWrap" />
+                                <TextBlock Text="{Binding NetProfitText}" FontSize="22" FontWeight="SemiBold" Foreground="{ThemeResource TheBook.InkBrush}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
                             </StackPanel>
                         </Button>
                     </Grid>
