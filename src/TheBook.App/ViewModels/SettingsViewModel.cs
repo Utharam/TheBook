@@ -22,18 +22,22 @@ public partial class SettingsViewModel : ObservableObject
     private readonly ShellViewModel _shell;
     private readonly AppSettingsStore _settingsStore;
     private readonly ThemeService _theme;
+    private readonly LayoutService _layout;
 
     public SettingsViewModel(
         ShellViewModel shell,
         AppSettingsStore settingsStore,
-        ThemeService theme)
+        ThemeService theme,
+        LayoutService layout)
     {
         ArgumentNullException.ThrowIfNull(shell);
         ArgumentNullException.ThrowIfNull(settingsStore);
         ArgumentNullException.ThrowIfNull(theme);
+        ArgumentNullException.ThrowIfNull(layout);
         _shell = shell;
         _settingsStore = settingsStore;
         _theme = theme;
+        _layout = layout;
     }
 
     [ObservableProperty]
@@ -65,6 +69,9 @@ public partial class SettingsViewModel : ObservableObject
 
     [ObservableProperty]
     public partial AppTheme SelectedTheme { get; set; } = AppTheme.System;
+
+    [ObservableProperty]
+    public partial AppLayout SelectedLayout { get; set; } = AppLayout.Utharam;
 
     [ObservableProperty]
     public partial string StatusText { get; set; } = string.Empty;
@@ -118,6 +125,7 @@ public partial class SettingsViewModel : ObservableObject
 
         var appSettings = await _settingsStore.LoadAsync();
         SelectedTheme = ThemeService.FromName(appSettings.Theme);
+        SelectedLayout = LayoutService.FromName(appSettings.Layout);
     }
 
     [RelayCommand]
@@ -232,6 +240,13 @@ public partial class SettingsViewModel : ObservableObject
         SelectedTheme = theme;
         await _settingsStore.MutateAsync(
             current => current with { Theme = ThemeService.ToName(theme) });
+    }
+
+    [RelayCommand]
+    public async Task SetLayoutAsync(AppLayout layout)
+    {
+        SelectedLayout = layout;
+        await _layout.ApplyAsync(layout);
     }
 
     public async Task BackupAsync(string destinationPath)

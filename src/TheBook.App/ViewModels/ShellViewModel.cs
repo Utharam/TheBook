@@ -45,6 +45,16 @@ public partial class ShellViewModel : ObservableObject
     /// <summary>Raised when a page wants one voucher's detail page.</summary>
     public event Action<Guid>? VoucherRequested;
 
+    /// <summary>Raised by the Familiar Gateway home to open the Go To palette.</summary>
+    public event Action? CommandPaletteRequested;
+
+    /// <summary>Raised by the Familiar Gateway home to open the shortcut sheet.</summary>
+    public event Action? ShortcutSheetRequested;
+
+    public void RequestCommandPalette() => CommandPaletteRequested?.Invoke();
+
+    public void RequestShortcutSheet() => ShortcutSheetRequested?.Invoke();
+
     [ObservableProperty]
     public partial string BookName { get; set; } = "No book open";
 
@@ -134,6 +144,8 @@ public partial class ShellViewModel : ObservableObject
         ManualJournalRequested = null;
         NavigationRequested = null;
         VoucherRequested = null;
+        CommandPaletteRequested = null;
+        ShortcutSheetRequested = null;
         IsNewlyCreated = false;
         if (_session is not null)
         {

@@ -3,13 +3,15 @@ using System.Text.Json;
 namespace TheBook.Data;
 
 /// <summary>
-/// User-level app state: the chosen theme and the recent-books list.
+/// User-level app state: the chosen theme, the recent-books list, and the
+/// interaction layout (null or unknown means the default Utharam layout).
 /// It is stored as one JSON file in %LOCALAPPDATA%\TheBook\settings.json —
 /// UI state never reaches the .ledger file.
 /// </summary>
 public sealed record AppSettings(
     string? Theme,
-    IReadOnlyList<RecentBook> RecentBooks);
+    IReadOnlyList<RecentBook> RecentBooks,
+    string? Layout = null);
 
 /// <summary>
 /// Loads and saves <see cref="AppSettings"/>. Every write is a read-modify-write

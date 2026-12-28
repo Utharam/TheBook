@@ -93,6 +93,17 @@
                         <RadioButton Content="Dark" />
                         <RadioButton Content="System" />
                     </RadioButtons>
+                    <RadioButtons
+                        x:Name="LayoutPicker"
+                        Header="Layout (saved for this user, not in the book)"
+                        SelectionChanged="OnLayoutSelectionChanged">
+                        <RadioButton Content="Utharam (default)" />
+                        <RadioButton Content="Familiar (Tally-style keyboard)" />
+                    </RadioButtons>
+                    <TextBlock
+                        Style="{StaticResource TheBook.HintTextBlockStyle}"
+                        TextWrapping="Wrap"
+                        Text="Per user, not per book. The layout changes keyboard and interaction only — it never changes accounting data, vouchers, or reports. Familiar adds a grouped Gateway home with visible key hints; the Utharam home and keys stay as they are." />
                 </StackPanel>
 
                 <!-- Backup -->

@@ -31,7 +31,7 @@ public sealed partial class MainWindow : Window
         var shell = AppHost.Services.GetRequiredService<ShellViewModel>();
         RootFrame.Navigate(typeof(Views.ShellPage));
 
-        ApplySavedTheme(themeService);
+        ApplySavedThemeAndLayout(themeService);
         Closed += async (_, _) => await shell.ShutdownAsync();
     }
 
@@ -62,21 +62,25 @@ public sealed partial class MainWindow : Window
     }
 
     /// <summary>
-    /// Applies the theme saved in settings.json once it loads; the app starts
-    /// on System until then, so the window never waits for file I/O.
+    /// Applies the theme and layout saved in settings.json once they load; the
+    /// app starts on System theme and the Utharam layout until then, so the
+    /// window never waits for file I/O.
     /// </summary>
-    private async void ApplySavedTheme(ThemeService themeService)
+    private async void ApplySavedThemeAndLayout(ThemeService themeService)
     {
         try
         {
             var store = AppHost.Services.GetRequiredService<AppSettingsStore>();
             var settings = await store.LoadAsync();
             themeService.Apply(ThemeService.FromName(settings.Theme));
+
+            var layoutService = AppHost.Services.GetRequiredService<LayoutService>();
+            layoutService.Apply(LayoutService.FromName(settings.Layout));
         }
         catch
         {
-            // A missing or corrupt settings file keeps the System theme;
-            // Settings can always set a new one.
+            // A missing or corrupt settings file keeps the defaults;
+            // Settings can always set new ones.
         }
     }
 }

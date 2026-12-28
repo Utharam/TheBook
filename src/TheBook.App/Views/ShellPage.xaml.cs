@@ -22,6 +22,7 @@ public sealed partial class ShellPage : Page
     private readonly ShellViewModel _shell;
     private readonly CommandDispatcher _dispatcher;
     private readonly ThemeService _theme;
+    private readonly LayoutService _layout;
     private readonly List<string> _recentScreens = [];
     private bool _suppressNavSelection;
     private bool _exitDialogOpen;
@@ -46,6 +47,8 @@ public sealed partial class ShellPage : Page
         _dispatcher = AppHost.Services.GetRequiredService<CommandDispatcher>();
         _theme = AppHost.Services.GetRequiredService<ThemeService>();
         _theme.ThemeChanged += OnThemeChanged;
+        _layout = AppHost.Services.GetRequiredService<LayoutService>();
+        _layout.LayoutChanged += OnLayoutChanged;
 
         _shell.PropertyChanged += (_, _) => UpdateBookName();
         _shell.BookOpened += OnBookOpened;
@@ -53,6 +56,8 @@ public sealed partial class ShellPage : Page
         _shell.ManualJournalRequested += OnManualJournalRequested;
         _shell.NavigationRequested += OnNavigationRequested;
         _shell.VoucherRequested += OnVoucherRequested;
+        _shell.CommandPaletteRequested += OnCommandPaletteRequested;
+        _shell.ShortcutSheetRequested += OnShortcutSheetRequested;
         UpdateBookName();
         UpdateFooterHints();
         UpdateThemeToggle();
@@ -107,6 +112,14 @@ public sealed partial class ShellPage : Page
 
     private void OnVoucherRequested(Guid voucherId) =>
         _ = DispatcherQueue.TryEnqueue(() => _ = NavigateToVoucherAsync(voucherId));
+
+    private void OnCommandPaletteRequested() =>
+        _ = DispatcherQueue.TryEnqueue(() => _ = OpenCommandPaletteAsync());
+
+    private void OnShortcutSheetRequested() =>
+        _ = DispatcherQueue.TryEnqueue(() => _ = ShowShortcutCheatSheetAsync());
+
+    private void OnLayoutChanged(AppLayout layout) => UpdateFooterHints();
 
     private void OnManualJournalRequested(ManualEntryRequest? request) =>
         _ = DispatcherQueue.TryEnqueue(() => _ = NavigateToAsync("ManualJournal", request));
@@ -276,11 +289,12 @@ public sealed partial class ShellPage : Page
 
     private void UpdateFooterHints()
     {
-        var parts = CommandCatalog.GlobalShortcuts
-            .Where(shortcut => _shell.HasBook || shortcut.Keys is "Alt+G" or "Ctrl+K")
-            .Select(shortcut => $"{shortcut.Keys}  {shortcut.Label}")
+        // Footer hints resolve through the active layout profile, so Familiar
+        // mode lists the individual F4-F7 voucher keys it adds.
+        var parts = _layout.Profile.FooterHints
+            .Where(hint => _shell.HasBook || hint.Keys is "Alt+G" or "Ctrl+K" or "F1")
+            .Select(hint => $"{hint.Keys}  {hint.Label}")
             .ToList();
-        parts.Add("F1  Keys");
         if (ContentFrame.Content is IShortcutHints page && !string.IsNullOrWhiteSpace(page.ShortcutHints))
         {
             parts.Add(page.ShortcutHints);
@@ -299,6 +313,12 @@ public sealed partial class ShellPage : Page
         KeyboardAccelerator sender,
         KeyboardAcceleratorInvokedEventArgs args)
     {
+        if (!_layout.Profile.IsBindingEnabled("Alt+G") &&
+            !_layout.Profile.IsBindingEnabled("Ctrl+K"))
+        {
+            return;
+        }
+
         args.Handled = true;
         await OpenCommandPaletteAsync();
     }
@@ -318,15 +338,15 @@ public sealed partial class ShellPage : Page
             return;
         }
 
-        args.Handled = true;
-        var type = sender.Key switch
+        // The voucher type for an F-key resolves through the layout profile;
+        // planned keys (F8/F9 in Familiar) resolve to null and do nothing.
+        var type = _layout.Profile.TryResolveEntryType(sender.Key.ToString());
+        if (type is null)
         {
-            VirtualKey.F4 => VoucherType.Contra,
-            VirtualKey.F5 => VoucherType.Payment,
-            VirtualKey.F6 => VoucherType.Receipt,
-            VirtualKey.F7 => VoucherType.Journal,
-            _ => VoucherType.Journal,
-        };
+            return;
+        }
+
+        args.Handled = true;
 
         if (!await ConfirmLeaveCurrentPageAsync())
         {
@@ -334,7 +354,7 @@ public sealed partial class ShellPage : Page
             return;
         }
 
-        await NavigateToAsync("ManualJournal", new ManualEntryRequest(type));
+        await NavigateToAsync("ManualJournal", new ManualEntryRequest(type.Value));
     }
 
     private async Task OpenCommandPaletteAsync()
@@ -662,13 +682,18 @@ public sealed partial class ShellPage : Page
 
     private async void OnShortcutsAccelerator(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
     {
+        if (!_layout.Profile.IsBindingEnabled("F1"))
+        {
+            return;
+        }
+
         args.Handled = true;
         await ShowShortcutCheatSheetAsync();
     }
 
     private async void OnCompanyLibraryAccelerator(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
     {
-        if (HasOpenContentDialog())
+        if (HasOpenContentDialog() || !_layout.Profile.IsBindingEnabled("F3"))
         {
             return;
         }
@@ -679,7 +704,7 @@ public sealed partial class ShellPage : Page
 
     private void OnPeriodAccelerator(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
     {
-        if (HasOpenContentDialog())
+        if (HasOpenContentDialog() || !_layout.Profile.IsBindingEnabled("Alt+F2"))
         {
             return;
         }
@@ -698,18 +723,19 @@ public sealed partial class ShellPage : Page
             return;
         }
 
-        var tag = sender.Key switch
+        var digit = sender.Key switch
         {
-            VirtualKey.Number1 => "Home",
-            VirtualKey.Number2 => "Flows",
-            VirtualKey.Number3 => "Daybook",
-            VirtualKey.Number4 => "Ledger",
-            VirtualKey.Number5 => "Reports",
-            VirtualKey.Number6 => "OpeningBalances",
-            VirtualKey.Number7 => "Accounts",
-            VirtualKey.Number8 => "Settings",
-            _ => null,
+            VirtualKey.Number1 => 1,
+            VirtualKey.Number2 => 2,
+            VirtualKey.Number3 => 3,
+            VirtualKey.Number4 => 4,
+            VirtualKey.Number5 => 5,
+            VirtualKey.Number6 => 6,
+            VirtualKey.Number7 => 7,
+            VirtualKey.Number8 => 8,
+            _ => 0,
         };
+        var tag = _layout.Profile.TryResolveRailTag(digit);
         if (tag is null || (!_shell.HasBook && tag is not ("Home" or "Settings")))
         {
             return;
@@ -729,19 +755,7 @@ public sealed partial class ShellPage : Page
         _shortcutSheetOpen = true;
         try
         {
-            var rows = new List<(string Keys, string Action)>
-            {
-                ("Alt+G / Ctrl+K", "Go to a screen, account, or action"),
-                ("F1", "This shortcut sheet"),
-                ("F3", "Company library"),
-                ("Alt+1 ... Alt+8", "Home, Flows, Daybook, Ledger, Reports, Opening Balances, Accounts, Settings"),
-                ("F4 / F5 / F6 / F7", "New Contra / Payment / Receipt / Journal (in place on a draft)"),
-                ("Alt+F2", "Focus the date or period on this screen"),
-                ("Esc", "Back; on Home asks before exiting"),
-                ("Ctrl+F", "Find on reports, ledger, daybook, accounts, or flows"),
-                ("Enter", "Open selected row / voucher / report account, or confirm a picker"),
-                ("Tab / Shift+Tab", "Move between fields and controls"),
-            };
+            var rows = _layout.Profile.ShortcutSheetRows.ToList();
             if (ContentFrame.Content is IShortcutHints page && !string.IsNullOrWhiteSpace(page.ShortcutHints))
             {
                 rows.Add(("This screen", page.ShortcutHints));

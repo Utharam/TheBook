@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Navigation;
+using TheBook_App.Services;
 using TheBook_App.ViewModels;
 
 namespace TheBook_App.Views;
@@ -14,6 +15,7 @@ namespace TheBook_App.Views;
 public sealed partial class HomePage : Page, IFocusLanding, IShortcutHints
 {
     private readonly HomeViewModel _viewModel;
+    private readonly LayoutService _layout;
     private bool? _isNarrowEquation;
 
     public HomePage()
@@ -21,6 +23,7 @@ public sealed partial class HomePage : Page, IFocusLanding, IShortcutHints
         InitializeComponent();
 
         _viewModel = AppHost.Services.GetRequiredService<HomeViewModel>();
+        _layout = AppHost.Services.GetRequiredService<LayoutService>();
         DataContext = _viewModel;
 
         Loaded += (_, _) => UpdateEquationLayout();
@@ -28,12 +31,19 @@ public sealed partial class HomePage : Page, IFocusLanding, IShortcutHints
     }
 
     public string ShortcutHints =>
-        "Tab Move    Enter Open    Alt+1 Home    F7 New journal";
+        _layout.Current == AppLayout.Familiar
+            ? "F4 Contra    F5 Payment    F6 Receipt    F7 Journal    Alt+G Go to    F1 Keys"
+            : "Tab Move    Enter Open    Alt+1 Home    F7 New journal";
 
     public void FocusOnEntered(NavigationMode mode)
     {
         _ = DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
-            WriteEntryButton.Focus(FocusState.Keyboard));
+        {
+            var target = _layout.Current == AppLayout.Familiar
+                ? FamiliarEntryButton
+                : WriteEntryButton;
+            target.Focus(FocusState.Keyboard);
+        });
     }
 
     /// <summary>
@@ -99,6 +109,20 @@ public sealed partial class HomePage : Page, IFocusLanding, IShortcutHints
     {
         base.OnNavigatedTo(args);
         _ = _viewModel.LoadAsync();
+    }
+
+    protected override void OnNavigatedFrom(NavigationEventArgs args)
+    {
+        base.OnNavigatedFrom(args);
+        _viewModel.Dispose();
+    }
+
+    private void OnGatewayCommandClick(object sender, RoutedEventArgs args)
+    {
+        if ((sender as FrameworkElement)?.DataContext is LayoutGatewayCommand command)
+        {
+            _viewModel.OpenGatewayCommand(command);
+        }
     }
 
     private void OnRecentEntryClick(object sender, RoutedEventArgs args)

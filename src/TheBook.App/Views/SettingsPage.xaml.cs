@@ -57,6 +57,12 @@ public sealed partial class SettingsPage : Page
         {
             ThemePicker.SelectedIndex = index;
         }
+
+        var layoutIndex = _viewModel.SelectedLayout == AppLayout.Familiar ? 1 : 0;
+        if (LayoutPicker.SelectedIndex != layoutIndex)
+        {
+            LayoutPicker.SelectedIndex = layoutIndex;
+        }
     }
 
     private async void OnSaveNameClick(object sender, RoutedEventArgs args)
@@ -95,6 +101,21 @@ public sealed partial class SettingsPage : Page
         if (theme != _viewModel.SelectedTheme)
         {
             await _viewModel.SetThemeAsync(theme);
+        }
+    }
+
+    private async void OnLayoutSelectionChanged(object sender, SelectionChangedEventArgs args)
+    {
+        if (LayoutPicker.SelectedIndex is not (0 or 1))
+        {
+            return;
+        }
+
+        var layout = LayoutPicker.SelectedIndex == 1 ? AppLayout.Familiar : AppLayout.Utharam;
+
+        if (layout != _viewModel.SelectedLayout)
+        {
+            await _viewModel.SetLayoutAsync(layout);
         }
     }
 

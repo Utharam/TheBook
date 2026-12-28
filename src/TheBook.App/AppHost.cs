@@ -37,6 +37,7 @@ public static class AppHost
         services.AddSingleton(new ReportPreferencesStore(reportPreferencesPath));
 
         services.AddSingleton<ThemeService>();
+        services.AddSingleton<LayoutService>();
         services.AddSingleton<ShellViewModel>();
         services.AddSingleton<CommandDispatcher>();
         services.AddSingleton<CompanyLibraryViewModel>();

@@ -5,6 +5,7 @@ using Microsoft.UI.Xaml;
 using TheBook.Core;
 using TheBook.Data;
 using TheBook.Reports;
+using TheBook_App.Services;
 
 namespace TheBook_App.ViewModels;
 
@@ -21,15 +22,66 @@ public sealed record HomeRecentEntry(
 /// year's profit and loss, live contents summaries, and the latest vouchers.
 /// Reads only; navigation is requested through the shell.
 /// </summary>
-public partial class HomeViewModel : ObservableObject
+public partial class HomeViewModel : ObservableObject, IDisposable
 {
     private readonly ShellViewModel _shell;
+    private readonly LayoutService _layout;
     private bool _loaded;
+    private bool _disposed;
 
-    public HomeViewModel(ShellViewModel shell)
+    public HomeViewModel(ShellViewModel shell, LayoutService layout)
     {
         ArgumentNullException.ThrowIfNull(shell);
+        ArgumentNullException.ThrowIfNull(layout);
         _shell = shell;
+        _layout = layout;
+        IsFamiliarLayout = layout.Current == AppLayout.Familiar;
+        _layout.LayoutChanged += OnLayoutChanged;
+    }
+
+    /// <summary>
+    /// True in Familiar layout: the home shows the grouped Gateway command
+    /// sheet instead of the Utharam sheet. Switches live on LayoutChanged.
+    /// </summary>
+    [ObservableProperty]
+    public partial bool IsFamiliarLayout { get; set; }
+
+    public Visibility UtharamHomeVisibility =>
+        IsFamiliarLayout ? Visibility.Collapsed : Visibility.Visible;
+
+    public Visibility FamiliarHomeVisibility =>
+        IsFamiliarLayout ? Visibility.Visible : Visibility.Collapsed;
+
+    partial void OnIsFamiliarLayoutChanged(bool value)
+    {
+        OnPropertyChanged(nameof(UtharamHomeVisibility));
+        OnPropertyChanged(nameof(FamiliarHomeVisibility));
+        OnPropertyChanged(nameof(GatewayGroups));
+        OnPropertyChanged(nameof(ShortcutHintsLine));
+    }
+
+    /// <summary>Gateway command groups from the active profile (Familiar only).</summary>
+    public IReadOnlyList<LayoutGatewayGroup> GatewayGroups =>
+        LayoutProfile.For(_layout.Current).GatewayGroups;
+
+    /// <summary>Footer hint line under the Familiar Gateway sheet.</summary>
+    public string ShortcutHintsLine =>
+        "F4 Contra   F5 Payment   F6 Receipt   F7 Journal   Alt+G Go to   F1 Keys";
+
+    private void OnLayoutChanged(AppLayout layout)
+    {
+        IsFamiliarLayout = layout == AppLayout.Familiar;
+    }
+
+    public void Dispose()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+        _layout.LayoutChanged -= OnLayoutChanged;
     }
 
     [ObservableProperty]
@@ -294,6 +346,41 @@ public partial class HomeViewModel : ObservableObject
 
     [RelayCommand]
     private void SetOpeningBalances() => _shell.RequestOpeningBalances();
+
+    /// <summary>
+    /// Runs one Familiar Gateway command through the same shell entry points
+    /// the Utharam home uses: typed entries, navigation tags, palette, sheet.
+    /// </summary>
+    public void OpenGatewayCommand(LayoutGatewayCommand command)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        if (!command.IsEnabled)
+        {
+            return;
+        }
+
+        if (command.EntryType is { } entryType)
+        {
+            _shell.RequestManualJournal(new ManualEntryRequest(entryType));
+            return;
+        }
+
+        if (command.NavigationTag is { } tag)
+        {
+            _shell.RequestNavigation(tag);
+            return;
+        }
+
+        switch (command.ActionId)
+        {
+            case "palette":
+                _shell.RequestCommandPalette();
+                break;
+            case "shortcuts":
+                _shell.RequestShortcutSheet();
+                break;
+        }
+    }
 
     /// <summary>Opens the detail page for one recent voucher through the shell.</summary>
     public void OpenVoucher(HomeRecentEntry entry)

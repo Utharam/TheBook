@@ -29,7 +29,9 @@
                     </TransitionCollection>
                 </Grid.ChildrenTransitions>
 
-                <StackPanel>
+                <StackPanel
+                    x:Name="UtharamSheet"
+                    Visibility="{Binding UtharamHomeVisibility}">
                     <!-- Masthead -->
                     <Grid>
                         <Grid.ColumnDefinitions>
@@ -524,6 +526,237 @@
                         </Grid.ColumnDefinitions>
                         <TextBlock
                             Text="{Binding FiscalYearEndText}"
+                            FontSize="11"
+                            Foreground="{ThemeResource TheBook.InkSecondaryBrush}"
+                            TextTrimming="CharacterEllipsis" />
+                        <TextBlock
+                            Grid.Column="1"
+                            Text="{Binding LedgerFileName}"
+                            FontSize="11"
+                            Foreground="{ThemeResource TheBook.InkSecondaryBrush}"
+                            TextTrimming="CharacterEllipsis"
+                            Margin="16,0,0,0" />
+                    </Grid>
+                </StackPanel>
+
+                <!-- Familiar layout: Gateway-style grouped command sheet,
+                     rendered entirely in Utharam surfaces and typography. -->
+                <StackPanel
+                    x:Name="FamiliarSheet"
+                    Visibility="{Binding FamiliarHomeVisibility}">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+
+                        <StackPanel Spacing="6">
+                            <TextBlock
+                                Text="UTHARAM &#183; BOOK HOME"
+                                Style="{StaticResource TheBook.KickerTextBlockStyle}" />
+                            <TextBlock
+                                Text="{Binding BookName}"
+                                Style="{StaticResource TheBook.DisplayTitleTextBlockStyle}" />
+                            <TextBlock
+                                Text="{Binding FiscalYearText}"
+                                FontSize="12"
+                                Foreground="{ThemeResource TheBook.InkSecondaryBrush}"
+                                Margin="0,2,0,0" />
+                            <TextBlock
+                                Text="{Binding BalanceSheetSummary}"
+                                FontSize="12"
+                                Foreground="{ThemeResource TheBook.InkSecondaryBrush}" />
+                        </StackPanel>
+
+                        <StackPanel
+                            Grid.Column="1"
+                            Margin="24,0,0,0"
+                            HorizontalAlignment="Right"
+                            Spacing="4">
+                            <TextBlock
+                                Text="{Binding AsOfText}"
+                                FontSize="12"
+                                Foreground="{ThemeResource TheBook.InkSecondaryBrush}"
+                                HorizontalAlignment="Right" />
+                            <TextBlock
+                                Text="{Binding CurrencyText}"
+                                FontSize="12"
+                                Foreground="{ThemeResource TheBook.InkSecondaryBrush}"
+                                HorizontalAlignment="Right" />
+                            <Button
+                                x:Name="FamiliarEntryButton"
+                                Content="New journal (F7)"
+                                Style="{StaticResource TheBook.AccentButtonStyle}"
+                                Command="{Binding WriteEntryCommand}"
+                                Padding="20,8,20,8"
+                                Margin="0,10,0,0"
+                                HorizontalAlignment="Right" />
+                        </StackPanel>
+                    </Grid>
+
+                    <Border
+                        Height="1"
+                        Margin="0,22,0,0"
+                        Background="{ThemeResource TheBook.LineBrush}" />
+
+                    <TextBlock
+                        Text="{Binding ErrorText}"
+                        Visibility="{Binding HasError, Converter={StaticResource BoolToVisibility}}"
+                        TextWrapping="Wrap"
+                        Foreground="{ThemeResource TheBook.DangerBrush}"
+                        Margin="0,12,0,0" />
+
+                    <ItemsControl
+                        ItemsSource="{Binding GatewayGroups}"
+                        Margin="0,24,0,0">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <StackPanel Margin="0,0,0,22">
+                                    <TextBlock
+                                        Text="{Binding Title}"
+                                        Style="{StaticResource TheBook.KickerTextBlockStyle}"
+                                        Margin="8,0,0,6" />
+                                    <ItemsControl ItemsSource="{Binding Commands}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Button
+                                                    Style="{StaticResource TheBook.IndexRowButtonStyle}"
+                                                    Click="OnGatewayCommandClick"
+                                                    AutomationProperties.Name="{Binding Label}"
+                                                    ToolTipService.ToolTip="{Binding ShortcutHint}">
+                                                    <Grid>
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="*" />
+                                                            <ColumnDefinition Width="Auto" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <TextBlock
+                                                            Text="{Binding Label}"
+                                                            FontSize="14"
+                                                            Foreground="{ThemeResource TheBook.InkBrush}"
+                                                            VerticalAlignment="Center" />
+                                                        <TextBlock
+                                                            Grid.Column="1"
+                                                            Text="{Binding ShortcutHint}"
+                                                            FontFamily="{StaticResource TheBook.MonoFontFamily}"
+                                                            FontSize="11"
+                                                            Foreground="{ThemeResource TheBook.InkSecondaryBrush}"
+                                                            VerticalAlignment="Center" />
+                                                    </Grid>
+                                                </Button>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+
+                    <StackPanel Margin="0,6,0,0">
+                        <Grid>
+                            <TextBlock
+                                Text="RECENT ENTRIES"
+                                Style="{StaticResource TheBook.KickerTextBlockStyle}"
+                                VerticalAlignment="Center" />
+                            <HyperlinkButton
+                                Content="Open daybook &#x2192;"
+                                Command="{Binding OpenDaybookCommand}"
+                                HorizontalAlignment="Right"
+                                Padding="0"
+                                FontSize="12"
+                                Foreground="{ThemeResource TheBook.AccentInkBrush}" />
+                        </Grid>
+
+                        <ItemsControl
+                            ItemsSource="{Binding RecentEntries}"
+                            Visibility="{Binding HasRecentEntries, Converter={StaticResource BoolToVisibility}}"
+                            Margin="0,6,0,0">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Button
+                                        Style="{StaticResource TheBook.IndexRowButtonStyle}"
+                                        Padding="8,10,8,10"
+                                        MinHeight="0"
+                                        Click="OnRecentEntryClick"
+                                        AutomationProperties.Name="{Binding NarrationText}"
+                                        ToolTipService.ToolTip="Open voucher detail">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="72" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="130" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock
+                                                Text="{Binding DateText}"
+                                                FontSize="13"
+                                                Foreground="{ThemeResource TheBook.InkSecondaryBrush}"
+                                                VerticalAlignment="Center" />
+                                            <TextBlock
+                                                Grid.Column="1"
+                                                Text="{Binding NarrationText}"
+                                                FontSize="14"
+                                                Foreground="{ThemeResource TheBook.InkBrush}"
+                                                TextTrimming="CharacterEllipsis"
+                                                Margin="0,0,16,0"
+                                                VerticalAlignment="Center" />
+                                            <TextBlock
+                                                Grid.Column="2"
+                                                Text="{Binding NumberText}"
+                                                FontSize="11"
+                                                Foreground="{ThemeResource TheBook.InkSecondaryBrush}"
+                                                Margin="0,0,16,0"
+                                                VerticalAlignment="Center" />
+                                            <TextBlock
+                                                Grid.Column="3"
+                                                Text="{Binding AmountText}"
+                                                FontFamily="{StaticResource TheBook.DisplayFontFamily}"
+                                                FontSize="15"
+                                                Foreground="{ThemeResource TheBook.InkBrush}"
+                                                HorizontalAlignment="Right"
+                                                VerticalAlignment="Center" />
+                                        </Grid>
+                                    </Button>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <StackPanel
+                            Visibility="{Binding HasNoEntries, Converter={StaticResource BoolToVisibility}}"
+                            Margin="8,14,0,0"
+                            Spacing="6">
+                            <TextBlock
+                                Text="No entries yet."
+                                FontSize="13"
+                                Foreground="{ThemeResource TheBook.InkSecondaryBrush}" />
+                            <StackPanel Orientation="Horizontal" Spacing="16">
+                                <HyperlinkButton
+                                    Content="Set opening balances"
+                                    Command="{Binding SetOpeningBalancesCommand}"
+                                    Padding="0"
+                                    FontSize="12"
+                                    Foreground="{ThemeResource TheBook.AccentInkBrush}" />
+                                <HyperlinkButton
+                                    Content="Write the first entry"
+                                    Command="{Binding WriteEntryCommand}"
+                                    Padding="0"
+                                    FontSize="12"
+                                    Foreground="{ThemeResource TheBook.AccentInkBrush}" />
+                            </StackPanel>
+                        </StackPanel>
+                    </StackPanel>
+
+                    <Border
+                        Height="1"
+                        Margin="0,28,0,0"
+                        Background="{ThemeResource TheBook.LineBrush}" />
+                    <Grid Margin="0,10,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock
+                            Text="{Binding ShortcutHintsLine}"
+                            FontFamily="{StaticResource TheBook.MonoFontFamily}"
                             FontSize="11"
                             Foreground="{ThemeResource TheBook.InkSecondaryBrush}"
                             TextTrimming="CharacterEllipsis" />
