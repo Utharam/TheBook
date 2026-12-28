@@ -104,7 +104,7 @@
     <Grid
         x:Name="Root"
         Width="840"
-        Height="520"
+        Height="400"
         RowSpacing="10">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
