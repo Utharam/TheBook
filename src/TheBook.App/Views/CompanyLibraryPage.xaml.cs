@@ -8,6 +8,7 @@ using TheBook.Core;
 using TheBook.Data.ImportExport.Tally;
 using TheBook_App.Services;
 using TheBook_App.ViewModels;
+using TheBook_App.Views.Dialogs;
 using Windows.System;
 
 namespace TheBook_App.Views;
@@ -194,41 +195,71 @@ public sealed partial class CompanyLibraryPage : Page, IFocusLanding, IShortcutH
                 return;
             }
 
-            TallyMasterExport masters;
-            await using (var stream = File.OpenRead(mastersPath))
+            TallyMasterExport? masters = null;
+            var preview = await RunWithProgressAsync(
+                "Import Tally XML",
+                async (progress, cancellationToken) =>
+                {
+                    progress.Report(new TallyImportProgress(
+                        TallyImportPhase.ReadingMasters, 0, 0, 0, 0));
+                    await using (var stream = File.OpenRead(mastersPath))
+                    {
+                        masters = await TallyXmlReader.ReadMastersAsync(stream, cancellationToken);
+                    }
+
+                    return await TallyXmlStreamingImporter.PreviewSuggestedAsync(
+                        masters,
+                        transactionsPath,
+                        progress: progress,
+                        cancellationToken: cancellationToken);
+                });
+            if (preview is null || masters is null)
             {
-                masters = await TallyXmlReader.ReadMastersAsync(stream);
+                return;
             }
 
-            TallyVoucherExport transactions;
-            await using (var stream = File.OpenRead(transactionsPath))
-            {
-                transactions = await TallyXmlReader.ReadTransactionsAsync(stream);
-            }
-
-            // Planning walks every voucher, so keep it off the UI thread for
-            // large exports; the dialog rebuilds plans the same way on confirm.
-            var initialOptions = await Task.Run(
-                () => TallyXmlImportPlanner.SuggestOptions(masters, transactions));
-            var initialPlan = await Task.Run(
-                () => TallyXmlImportPlanner.Plan(masters, transactions, initialOptions));
-            var dialog = new TallyImportDialog(
-                initialOptions,
-                initialPlan,
-                options => TallyXmlImportPlanner.Plan(masters, transactions, options),
-                mastersPath,
-                transactionsPath)
+            var dialog = new TallyImportDialog(preview, mastersPath, transactionsPath)
             {
                 XamlRoot = XamlRoot,
             };
             await dialog.ShowAsync();
-
-            if (dialog.Plan is { } plan)
+            if (dialog.Options is not { } options)
             {
-                // The library write keeps the ShellViewModel session swap on
-                // the UI thread; only file reading and plan building are offloaded.
-                await _viewModel.ImportTallyAsync(plan);
+                return;
             }
+
+            // The summary is for the suggested options; if the user edited them,
+            // stream the file once more to validate before touching a book file.
+            if (!Equals(options, preview.Options))
+            {
+                var validated = await RunWithProgressAsync(
+                    "Checking Tally import options",
+                    (progress, cancellationToken) => TallyXmlStreamingImporter.PreviewAsync(
+                        masters, transactionsPath, options, progress, cancellationToken));
+                if (validated is null)
+                {
+                    return;
+                }
+
+                if (validated.HasErrors)
+                {
+                    await ShowErrorAsync("Could not import Tally XML", string.Join("\n", validated.Errors));
+                    return;
+                }
+            }
+
+            await RunWithProgressAsync(
+                "Importing Tally XML",
+                async (progress, cancellationToken) =>
+                {
+                    await _viewModel.ImportTallyAsync(
+                        masters, transactionsPath, options, progress, cancellationToken);
+                    return "imported";
+                });
+        }
+        catch (OperationCanceledException)
+        {
+            // The user cancelled from the progress dialog; the partial book was removed.
         }
         catch (Exception error)
         {
@@ -238,6 +269,48 @@ public sealed partial class CompanyLibraryPage : Page, IFocusLanding, IShortcutH
         {
             _importing = false;
             ImportTallyButton.IsEnabled = true;
+        }
+    }
+
+    private async Task<T?> RunWithProgressAsync<T>(
+        string title,
+        Func<IProgress<TallyImportProgress>, CancellationToken, Task<T>> operation)
+        where T : class
+    {
+        using var dialog = new TallyImportProgressDialog(title) { XamlRoot = XamlRoot };
+        var progress = new Progress<TallyImportProgress>(dialog.Update);
+        var showOperation = dialog.ShowAsync();
+        try
+        {
+            var result = await operation(progress, dialog.Token);
+            dialog.Complete();
+            await WaitForDialogAsync(showOperation);
+            return result;
+        }
+        catch (OperationCanceledException) when (dialog.Token.IsCancellationRequested)
+        {
+            dialog.Complete();
+            await WaitForDialogAsync(showOperation);
+            return null;
+        }
+        catch
+        {
+            dialog.Complete();
+            await WaitForDialogAsync(showOperation);
+            throw;
+        }
+    }
+
+    private static async Task WaitForDialogAsync(Windows.Foundation.IAsyncOperation<ContentDialogResult> operation)
+    {
+        try
+        {
+            await operation;
+        }
+        catch (Exception)
+        {
+            // The dialog was dismissed by cancellation/close; the operation result
+            // is reported separately through the streaming task.
         }
     }
 

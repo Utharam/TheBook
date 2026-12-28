@@ -55,9 +55,25 @@ public static class TallyXmlReader
 
     private static TallyVoucherExport ReadTransactions(Stream xml, CancellationToken cancellationToken)
     {
-        string? companyName = null;
         var vouchers = new List<TallyVoucherRecord>();
+        var companyName = StreamTransactions(xml, cancellationToken, vouchers.Add);
+        return new TallyVoucherExport(companyName, vouchers);
+    }
 
+    /// <summary>
+    /// Streams vouchers from a Tally transactions export without retaining them.
+    /// The callback owns each voucher; the reader yields only one TALLYMESSAGE
+    /// subtree at a time. Returns the first SVCURRENTCOMPANY value seen.
+    /// </summary>
+    internal static string? StreamTransactions(
+        Stream xml,
+        CancellationToken cancellationToken,
+        Action<TallyVoucherRecord> onVoucher)
+    {
+        ArgumentNullException.ThrowIfNull(xml);
+        ArgumentNullException.ThrowIfNull(onVoucher);
+
+        string? companyName = null;
         ReadEnvelope(
             xml,
             cancellationToken,
@@ -69,9 +85,19 @@ public static class TallyXmlReader
                     companyName = name;
                 }
             },
-            reader => ReadVoucherMessage(reader, vouchers));
+            reader => ForEachDirectChild(reader, child =>
+            {
+                if (child.LocalName == "VOUCHER")
+                {
+                    onVoucher(ReadVoucher(child));
+                }
+                else
+                {
+                    child.Skip();
+                }
+            }));
 
-        return new TallyVoucherExport(companyName, vouchers);
+        return companyName;
     }
 
     private static void ReadEnvelope(
@@ -297,21 +323,6 @@ public static class TallyXmlReader
 
         state.BaseCurrencyCode = mailingName ?? expandedSymbol;
         state.BaseCurrencyDecimals = decimalPlaces;
-    }
-
-    private static void ReadVoucherMessage(XmlReader reader, List<TallyVoucherRecord> vouchers)
-    {
-        ForEachDirectChild(reader, child =>
-        {
-            if (child.LocalName == "VOUCHER")
-            {
-                vouchers.Add(ReadVoucher(child));
-            }
-            else
-            {
-                child.Skip();
-            }
-        });
     }
 
     private static TallyVoucherRecord ReadVoucher(XmlReader reader)

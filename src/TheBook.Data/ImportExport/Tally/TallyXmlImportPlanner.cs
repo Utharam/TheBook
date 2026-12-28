@@ -10,7 +10,7 @@ namespace TheBook.Data.ImportExport.Tally;
 /// to a book import plan. Nothing is written here, so the same source data and
 /// options always produce the same plan, errors, and summary.
 /// </summary>
-public static class TallyXmlImportPlanner
+public static partial class TallyXmlImportPlanner
 {
     private const string FallbackCompanyName = "Imported Tally Company";
     private const string FallbackCurrency = "INR";
@@ -81,306 +81,19 @@ public static class TallyXmlImportPlanner
         ArgumentNullException.ThrowIfNull(transactions);
         ArgumentNullException.ThrowIfNull(options);
 
-        var errors = new List<string>();
-        ValidateOptions(options, errors);
-        var notes = new List<string>();
-        var mastersCompanyName = TrimToNull(masters.CompanyName);
-        var transactionsCompanyName = TrimToNull(transactions.CompanyName);
-        var tallyCompanyName = mastersCompanyName ?? transactionsCompanyName;
-        if (mastersCompanyName is not null &&
-            transactionsCompanyName is not null &&
-            !string.Equals(mastersCompanyName, transactionsCompanyName, StringComparison.OrdinalIgnoreCase))
-        {
-            notes.Add(
-                $"Company name mismatch: the masters file is for '{mastersCompanyName}' but the transactions " +
-                $"file is for '{transactionsCompanyName}'; using '{tallyCompanyName}'.");
-        }
-
-        var decimalPlaces = options.DecimalPlaces is >= 0 and <= 4 ? options.DecimalPlaces : 2;
-        var names = new DisplayNameRegistry();
-
-        var orderedGroups = OrderAndTypeGroups(masters.Groups, errors, names);
-        var plannedGroups = new List<TallyPlannedAccount>(orderedGroups.Count + 1);
-        foreach (var group in orderedGroups)
-        {
-            plannedGroups.Add(new TallyPlannedAccount(
-                group.Code!, group.DisplayName, group.Type!.Value, true, group.Parent?.Code));
-        }
-
-        var groupByRawName = new Dictionary<string, GroupInfo>(StringComparer.Ordinal);
-        var groupByNormalizedName = new Dictionary<string, GroupInfo>(StringComparer.Ordinal);
-        foreach (var group in orderedGroups)
-        {
-            groupByRawName.TryAdd(group.RawName, group);
-            groupByNormalizedName.TryAdd(group.NormalizedName, group);
-        }
-
         var (referencedRawNames, referencedNormalizedNames) = CollectReferencedLedgerNames(transactions);
-
-        var plannedLedgers = new List<TallyPlannedAccount>();
-        var openingLines = new List<TallyPlannedOpeningLine>();
-        var ledgerByRawName = new Dictionary<string, TallyPlannedAccount>(StringComparer.Ordinal);
-        var ledgerByNormalizedName = new Dictionary<string, TallyPlannedAccount>(StringComparer.Ordinal);
-        var signedOpeningSum = 0m;
-        var ledgerNumber = 0;
-
-        foreach (var ledger in masters.Ledgers)
-        {
-            if (ledger.IsDeleted)
-            {
-                continue;
-            }
-
-            var rawName = ledger.RawName ?? string.Empty;
-            var normalizedName = NormalizeName(rawName);
-            var parentName = ledger.ParentName?.Trim() ?? string.Empty;
-
-            if (parentName.Length == 0 &&
-                string.Equals(normalizedName, PlaceholderLedgerName, StringComparison.OrdinalIgnoreCase) &&
-                !HasOpeningBalance(ledger.OpeningBalanceText, decimalPlaces) &&
-                !referencedRawNames.Contains(rawName) &&
-                !referencedNormalizedNames.Contains(normalizedName))
-            {
-                // Reserved, parentless and unused: Tally's own P&L placeholder.
-                continue;
-            }
-
-            if (parentName.Length == 0)
-            {
-                errors.Add($"Ledger '{rawName}': the parent group is missing.");
-                continue;
-            }
-
-            if (!TryResolveGroup(groupByRawName, groupByNormalizedName, parentName, out var parentGroup))
-            {
-                errors.Add($"Ledger '{rawName}': parent group '{parentName}' was not found.");
-                continue;
-            }
-
-            var code = $"L{++ledgerNumber:D3}";
-            var account = new TallyPlannedAccount(
-                code, names.Assign(normalizedName), parentGroup.Type!.Value, false, parentGroup.Code!);
-            plannedLedgers.Add(account);
-            ledgerByRawName.TryAdd(rawName, account);
-            ledgerByNormalizedName.TryAdd(normalizedName, account);
-
-            if (string.IsNullOrWhiteSpace(ledger.OpeningBalanceText))
-            {
-                continue;
-            }
-
-            if (!TryParseAmountMinor(ledger.OpeningBalanceText, decimalPlaces, out var openingMinor))
-            {
-                errors.Add(
-                    $"Ledger '{rawName}': opening balance '{ledger.OpeningBalanceText}' is not a valid " +
-                    $"amount at {decimalPlaces} decimal places.");
-                continue;
-            }
-
-            if (openingMinor == 0)
-            {
-                continue;
-            }
-
-            openingLines.Add(new TallyPlannedOpeningLine(
-                code,
-                openingMinor < 0 ? DebitCredit.Debit : DebitCredit.Credit,
-                openingMinor < 0 ? -openingMinor : openingMinor));
-            signedOpeningSum += openingMinor;
-        }
-
-        if (plannedLedgers.Count == 0)
-        {
-            errors.Add(
-                "The masters file contains no Tally ledgers to import. Choose the Tally Masters XML export.");
-        }
-
-        long openingDifferenceMinor = 0;
-        DebitCredit? openingDifferenceSide = null;
-
-        if (signedOpeningSum != 0m)
-        {
-            var magnitude = Math.Abs(signedOpeningSum);
-            if (magnitude > long.MaxValue)
-            {
-                errors.Add("The Tally opening balances are too large to import.");
-            }
-            else
-            {
-                openingDifferenceMinor = (long)magnitude;
-                var creditExcess = signedOpeningSum > 0m;
-                var differenceType = creditExcess ? AccountType.Asset : AccountType.Liability;
-                openingDifferenceSide = creditExcess ? DebitCredit.Debit : DebitCredit.Credit;
-
-                var differenceGroupCode = $"G{orderedGroups.Count + 1:D3}";
-                var differenceGroupName = names.Assign(NormalizeName(DifferenceGroupName));
-                var differenceLedgerCode = $"L{plannedLedgers.Count + 1:D3}";
-                var differenceLedgerName = names.Assign(NormalizeName(DifferenceLedgerName));
-
-                plannedGroups.Add(new TallyPlannedAccount(
-                    differenceGroupCode, differenceGroupName, differenceType, true, null));
-                plannedLedgers.Add(new TallyPlannedAccount(
-                    differenceLedgerCode, differenceLedgerName, differenceType, false, differenceGroupCode));
-                openingLines.Add(new TallyPlannedOpeningLine(
-                    differenceLedgerCode, openingDifferenceSide.Value, openingDifferenceMinor));
-
-                notes.Add(
-                    $"Opening balances did not balance; added a '{differenceLedgerName}' ledger of " +
-                    $"{FormatMinor(openingDifferenceMinor, decimalPlaces)} under '{differenceGroupName}' " +
-                    $"as a {openingDifferenceSide.Value.ToString().ToLowerInvariant()} adjustment.");
-            }
-        }
-
-        notes.Add(
-            "Only accounting ledger entries were imported; inventory details, bill allocations, " +
-            "bank instructions, cost centres, GST/e-way-bill data and foreign-currency detail were not stored.");
-        if (transactions.Vouchers.Count == 0)
-        {
-            notes.Add(
-                "The transactions file contains no vouchers; only groups, ledgers and opening balances " +
-                "will be imported.");
-        }
-
-        var plannedVouchers = new List<TallyPlannedVoucher>();
-        var importedCounts = new Dictionary<VoucherType, int>();
-        var skippedCounts = new Dictionary<(string TallyType, string Reason), int>();
-
+        var state = new ImportState(
+            masters,
+            options,
+            referencedRawNames,
+            referencedNormalizedNames,
+            collectVouchers: true);
         foreach (var voucher in transactions.Vouchers)
         {
-            var typeName = NormalizeName(voucher.TypeName);
-            var flagReason = SkipReasonForFlags(voucher);
-            if (flagReason is not null)
-            {
-                Increment(skippedCounts, (typeName, flagReason));
-                continue;
-            }
-
-            if (NonAccountingTypes.Contains(typeName))
-            {
-                Increment(skippedCounts, (typeName, "Non-accounting"));
-                continue;
-            }
-
-            if (!TryMapVoucherType(typeName, out var mappedType))
-            {
-                Increment(skippedCounts, (typeName, "Unsupported"));
-                continue;
-            }
-
-            var dateText = voucher.DateText?.Trim();
-            var hasValidDate = TryParseVoucherDate(dateText, out var date);
-            var label = VoucherLabel(
-                typeName,
-                voucher.VoucherNumber,
-                hasValidDate ? date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : dateText);
-            if (!hasValidDate)
-            {
-                errors.Add($"{label}: invalid date '{dateText ?? string.Empty}'.");
-                continue;
-            }
-
-            if (date < options.BooksStartDate)
-            {
-                errors.Add(
-                    $"{label}: date {date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)} is before " +
-                    $"the books start date " +
-                    $"{options.BooksStartDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}.");
-                continue;
-            }
-
-            var lines = new List<TallyPlannedVoucherLine>();
-            var lineSum = 0m;
-            var hasLineError = false;
-            foreach (var line in voucher.LedgerLines)
-            {
-                var ledgerName = line.LedgerName ?? string.Empty;
-                if (!TryParseAmountMinor(line.AmountText, decimalPlaces, out var amountMinor))
-                {
-                    errors.Add(
-                        $"{label}: amount '{line.AmountText ?? string.Empty}' for ledger '{ledgerName}' " +
-                        $"is not valid at {decimalPlaces} decimal places.");
-                    hasLineError = true;
-                    continue;
-                }
-
-                if (amountMinor == 0)
-                {
-                    continue;
-                }
-
-                if (!TryResolveLedger(ledgerByRawName, ledgerByNormalizedName, ledgerName, out var account))
-                {
-                    errors.Add(string.IsNullOrWhiteSpace(ledgerName)
-                        ? $"{label}: a ledger line has no ledger name."
-                        : $"{label}: ledger '{ledgerName}' was not found in the masters.");
-                    hasLineError = true;
-                    continue;
-                }
-
-                lines.Add(new TallyPlannedVoucherLine(account.Code, amountMinor));
-                lineSum += amountMinor;
-            }
-
-            if (hasLineError)
-            {
-                continue;
-            }
-
-            if (lines.Count < 2)
-            {
-                errors.Add($"{label}: a voucher needs at least two non-zero ledger lines.");
-                continue;
-            }
-
-            if (lineSum != 0m)
-            {
-                errors.Add(
-                    $"{label}: voucher lines do not balance " +
-                    $"(off by {FormatMinor(Math.Abs(lineSum), decimalPlaces)}).");
-                continue;
-            }
-
-            plannedVouchers.Add(new TallyPlannedVoucher(
-                mappedType,
-                date,
-                TrimToNull(voucher.Narration),
-                ComposeReference(voucher.VoucherNumber, voucher.Reference),
-                lines));
-            importedCounts[mappedType] = importedCounts.GetValueOrDefault(mappedType) + 1;
+            state.AddVoucher(voucher);
         }
 
-        var accounts = new List<TallyPlannedAccount>(plannedGroups.Count + plannedLedgers.Count);
-        accounts.AddRange(plannedGroups);
-        accounts.AddRange(plannedLedgers);
-
-        var importedVouchers = importedCounts
-            .OrderBy(pair => (int)pair.Key)
-            .Select(pair => new TallyVoucherCount(pair.Key, pair.Value))
-            .ToList();
-        var skippedVouchers = skippedCounts
-            .OrderBy(pair => ReasonRank(pair.Key.Reason))
-            .ThenBy(pair => pair.Key.TallyType, StringComparer.Ordinal)
-            .Select(pair => new TallySkippedVoucherCount(pair.Key.TallyType, pair.Key.Reason, pair.Value))
-            .ToList();
-
-        var summary = new TallyImportSummary(
-            plannedGroups.Count,
-            plannedLedgers.Count,
-            openingLines.Count,
-            openingDifferenceMinor,
-            openingDifferenceSide,
-            importedVouchers,
-            skippedVouchers,
-            notes);
-
-        return new TallyImportPlan(
-            options,
-            tallyCompanyName,
-            accounts,
-            openingLines,
-            plannedVouchers,
-            summary,
-            errors);
+        return state.BuildPlan(transactions.CompanyName);
     }
 
     private static List<GroupInfo> OrderAndTypeGroups(
@@ -594,7 +307,8 @@ public static class TallyXmlImportPlanner
         return false;
     }
 
-    private static void ValidateOptions(TallyImportOptions options, List<string> errors)
+    private static void ValidateOptions(
+        TallyImportOptions options, List<string> errors, bool includeBooksStartDate = true)
     {
         if (string.IsNullOrWhiteSpace(options.BookName))
         {
@@ -616,13 +330,18 @@ public static class TallyXmlImportPlanner
             errors.Add($"Fiscal year start month must be between 1 and 12 (got {options.FiscalYearStartMonth}).");
         }
 
-        if (options.BooksStartDate < MinimumBooksStartDate)
+        if (includeBooksStartDate && options.BooksStartDate < MinimumBooksStartDate)
         {
-            errors.Add(
-                $"Books start date must be on or after " +
-                $"{MinimumBooksStartDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)} (got " +
-                $"{options.BooksStartDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}).");
+            AddBooksStartDateError(options.BooksStartDate, errors);
         }
+    }
+
+    private static void AddBooksStartDateError(DateOnly date, List<string> errors)
+    {
+        errors.Add(
+            $"Books start date must be on or after " +
+            $"{MinimumBooksStartDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)} (got " +
+            $"{date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}).");
     }
 
     private static string NormalizeCurrency(string? code)
@@ -679,6 +398,12 @@ public static class TallyXmlImportPlanner
             }
         }
 
+        return SuggestStartDate(earliestImported, earliestAny, today, fiscalMonth);
+    }
+
+    private static DateOnly SuggestStartDate(
+        DateOnly? earliestImported, DateOnly? earliestAny, DateOnly today, int fiscalMonth)
+    {
         if (earliestImported is not null)
         {
             return earliestImported.Value;

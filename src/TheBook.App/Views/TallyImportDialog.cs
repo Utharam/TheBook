@@ -16,9 +16,6 @@ namespace TheBook_App.Views;
 /// </summary>
 public sealed class TallyImportDialog : ContentDialog
 {
-    private readonly Func<TallyImportOptions, TallyImportPlan> _buildPlan;
-    private readonly string _mastersPath;
-    private readonly string _transactionsPath;
     private readonly TextBox _nameBox;
     private readonly TextBox _currencyBox;
     private readonly NumberBox _decimalsBox;
@@ -27,44 +24,40 @@ public sealed class TallyImportDialog : ContentDialog
     private readonly TextBlock _pathText;
     private readonly TextBlock _summaryText;
     private readonly TextBlock _errorText;
-    private bool _buildingPlan;
+    private readonly bool _hasErrors;
 
     public TallyImportDialog(
-        TallyImportOptions initialOptions,
-        TallyImportPlan initialPlan,
-        Func<TallyImportOptions, TallyImportPlan> buildPlan,
+        TallyImportPreview preview,
         string mastersPath,
         string transactionsPath)
     {
-        ArgumentNullException.ThrowIfNull(initialOptions);
-        ArgumentNullException.ThrowIfNull(initialPlan);
-        ArgumentNullException.ThrowIfNull(buildPlan);
+        ArgumentNullException.ThrowIfNull(preview);
         ArgumentException.ThrowIfNullOrWhiteSpace(mastersPath);
         ArgumentException.ThrowIfNullOrWhiteSpace(transactionsPath);
 
-        _buildPlan = buildPlan;
-        _mastersPath = mastersPath;
-        _transactionsPath = transactionsPath;
+        _hasErrors = preview.HasErrors;
+        var suggested = preview.Options;
         Title = "Import Tally XML";
         PrimaryButtonText = "Import";
         CloseButtonText = "Cancel";
         DefaultButton = ContentDialogButton.Primary;
         PrimaryButtonClick += OnPrimaryButtonClick;
+        IsPrimaryButtonEnabled = !_hasErrors;
 
         _nameBox = new TextBox
         {
             Header = "Book name",
-            Text = initialOptions.BookName,
+            Text = suggested.BookName,
         };
         _nameBox.TextChanged += OnNameChanged;
         _currencyBox = new TextBox
         {
             Header = "Currency",
-            Text = initialOptions.Currency,
+            Text = suggested.Currency,
         };
         _decimalsBox = new NumberBox
         {
-            Value = initialOptions.DecimalPlaces,
+            Value = suggested.DecimalPlaces,
             Minimum = 0,
             Maximum = 4,
             SmallChange = 1,
@@ -72,7 +65,7 @@ public sealed class TallyImportDialog : ContentDialog
         };
         _fiscalYearBox = new NumberBox
         {
-            Value = initialOptions.FiscalYearStartMonth,
+            Value = suggested.FiscalYearStartMonth,
             Minimum = 1,
             Maximum = 12,
             SmallChange = 1,
@@ -81,7 +74,7 @@ public sealed class TallyImportDialog : ContentDialog
         _startDateBox = new SmartDateBox
         {
             Header = "Books start date",
-            Date = new DateTimeOffset(initialOptions.BooksStartDate.ToDateTime(TimeOnly.MinValue)),
+            Date = new DateTimeOffset(suggested.BooksStartDate.ToDateTime(TimeOnly.MinValue)),
         };
         _pathText = new TextBlock
         {
@@ -89,12 +82,12 @@ public sealed class TallyImportDialog : ContentDialog
         };
         _summaryText = new TextBlock
         {
-            Text = BuildSummary(initialPlan, mastersPath, transactionsPath),
+            Text = BuildSummary(preview, mastersPath, transactionsPath),
             TextWrapping = TextWrapping.Wrap,
         };
         _errorText = new TextBlock
         {
-            Text = string.Join("\n", initialPlan.Errors),
+            Text = string.Join("\n", preview.Errors),
             Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["TheBook.DangerBrush"],
             TextWrapping = TextWrapping.Wrap,
         };
@@ -123,71 +116,69 @@ public sealed class TallyImportDialog : ContentDialog
         };
     }
 
-    /// <summary>The validated plan, set only when Import was confirmed.</summary>
-    public TallyImportPlan? Plan { get; private set; }
+    /// <summary>The edited options, set only when Import was confirmed.</summary>
+    public TallyImportOptions? Options { get; private set; }
 
-    private async void OnPrimaryButtonClick(ContentDialog sender, ContentDialogButtonClickEventArgs args)
+    private void OnPrimaryButtonClick(ContentDialog sender, ContentDialogButtonClickEventArgs args)
     {
-        if (_buildingPlan)
+        Options = null;
+        if (_hasErrors)
         {
             args.Cancel = true;
             return;
         }
 
-        var deferral = args.GetDeferral();
-        _buildingPlan = true;
-        try
-        {
-            Plan = null;
-            _errorText.Text = string.Empty;
+        _errorText.Text = string.Empty;
 
-            if (_decimalsBox.Value is < 0 or > 4 ||
-                double.IsNaN(_decimalsBox.Value) ||
-                _decimalsBox.Value != Math.Truncate(_decimalsBox.Value))
-            {
-                args.Cancel = true;
-                _errorText.Text = "Decimal places must be a whole number between 0 and 4.";
-                return;
-            }
-
-            if (_fiscalYearBox.Value is < 1 or > 12 ||
-                double.IsNaN(_fiscalYearBox.Value) ||
-                _fiscalYearBox.Value != Math.Truncate(_fiscalYearBox.Value))
-            {
-                args.Cancel = true;
-                _errorText.Text = "Fiscal year start month must be a whole number between 1 and 12.";
-                return;
-            }
-
-            UpdatePathText();
-            var options = new TallyImportOptions(
-                _nameBox.Text.Trim(),
-                _currencyBox.Text.Trim().ToUpperInvariant(),
-                (int)_decimalsBox.Value,
-                (int)_fiscalYearBox.Value,
-                DateOnly.FromDateTime(_startDateBox.Date.Date));
-
-            var plan = await Task.Run(() => _buildPlan(options));
-            _summaryText.Text = BuildSummary(plan, _mastersPath, _transactionsPath);
-            if (plan.HasErrors)
-            {
-                args.Cancel = true;
-                _errorText.Text = string.Join("\n", plan.Errors);
-                return;
-            }
-
-            Plan = plan;
-        }
-        catch (Exception error)
+        if (_decimalsBox.Value is < 0 or > 4 ||
+            double.IsNaN(_decimalsBox.Value) ||
+            _decimalsBox.Value != Math.Truncate(_decimalsBox.Value))
         {
             args.Cancel = true;
-            _errorText.Text = $"Could not build the import plan: {error.Message}";
+            _errorText.Text = "Decimal places must be a whole number between 0 and 4.";
+            return;
         }
-        finally
+
+        if (_fiscalYearBox.Value is < 1 or > 12 ||
+            double.IsNaN(_fiscalYearBox.Value) ||
+            _fiscalYearBox.Value != Math.Truncate(_fiscalYearBox.Value))
         {
-            _buildingPlan = false;
-            deferral.Complete();
+            args.Cancel = true;
+            _errorText.Text = "Fiscal year start month must be a whole number between 1 and 12.";
+            return;
         }
+
+        var bookName = _nameBox.Text.Trim();
+        if (bookName.Length == 0)
+        {
+            args.Cancel = true;
+            _errorText.Text = "The book name is required.";
+            return;
+        }
+
+        var currency = _currencyBox.Text.Trim().ToUpperInvariant();
+        if (currency.Length == 0)
+        {
+            args.Cancel = true;
+            _errorText.Text = "The currency is required.";
+            return;
+        }
+
+        var startDate = DateOnly.FromDateTime(_startDateBox.Date.Date);
+        if (startDate < new DateOnly(1900, 1, 1))
+        {
+            args.Cancel = true;
+            _errorText.Text = "Books start date must be on or after 1900-01-01.";
+            return;
+        }
+
+        UpdatePathText();
+        Options = new TallyImportOptions(
+            bookName,
+            currency,
+            (int)_decimalsBox.Value,
+            (int)_fiscalYearBox.Value,
+            startDate);
     }
 
     private void OnNameChanged(object sender, TextChangedEventArgs args) => UpdatePathText();
@@ -201,18 +192,18 @@ public sealed class TallyImportDialog : ContentDialog
     }
 
     private static string BuildSummary(
-        TallyImportPlan plan,
+        TallyImportPreview preview,
         string mastersPath,
         string transactionsPath)
     {
-        var options = plan.Options;
-        var summary = plan.Summary;
+        var options = preview.Options;
+        var summary = preview.Summary;
         var builder = new StringBuilder();
 
         builder.Append("Masters file: ").AppendLine(Path.GetFileName(mastersPath));
         builder.Append("Transactions file: ").AppendLine(Path.GetFileName(transactionsPath));
         builder.Append("Tally company: ")
-            .AppendLine(plan.TallyCompanyName ?? "(not named in the files)");
+            .AppendLine(preview.TallyCompanyName ?? "(not named in the files)");
         builder.AppendLine();
         builder.Append("Groups: ").AppendLine(summary.GroupCount.ToString(CultureInfo.CurrentCulture));
         builder.Append("Ledgers: ").AppendLine(summary.LedgerCount.ToString(CultureInfo.CurrentCulture));

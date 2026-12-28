@@ -122,13 +122,90 @@ public sealed class CompanyLibraryService
             }
             finally
             {
-                if (File.Exists(session.Path))
-                {
-                    File.Delete(session.Path);
-                }
+                DeleteNewBookFiles(session.Path);
             }
 
             throw;
+        }
+    }
+
+    /// <summary>
+    /// Creates a new book file and imports Tally masters/transactions through
+    /// the streaming pipeline. Existing books are never overwritten, and any
+    /// failure or cancellation removes the new file and its SQLite sidecars.
+    /// </summary>
+    public async Task<BookSession> CreateFromTallyAsync(
+        string path,
+        BookSettings settings,
+        TallyMasterExport masters,
+        string transactionsPath,
+        TallyImportOptions options,
+        IProgress<TallyImportProgress>? progress = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        ArgumentNullException.ThrowIfNull(settings);
+        ArgumentNullException.ThrowIfNull(masters);
+        ArgumentException.ThrowIfNullOrWhiteSpace(transactionsPath);
+        ArgumentNullException.ThrowIfNull(options);
+
+        var fullPath = Path.GetFullPath(path);
+        if (File.Exists(fullPath))
+        {
+            throw new IOException($"The book file already exists: {fullPath}");
+        }
+
+        var session = await BookSession.CreateAsync(fullPath, settings, cancellationToken);
+        try
+        {
+            var result = await TallyXmlStreamingImporter.ImportIntoNewBookAsync(
+                session,
+                masters,
+                transactionsPath,
+                options,
+                progress,
+                cancellationToken);
+            if (!result.Success)
+            {
+                throw new InvalidOperationException(
+                    "The Tally XML import failed: " + string.Join(" ", result.Errors));
+            }
+
+            await TrackAsync(session.Path, settings.Name, cancellationToken);
+            return session;
+        }
+        catch
+        {
+            try
+            {
+                await session.DisposeAsync();
+            }
+            finally
+            {
+                DeleteNewBookFiles(session.Path);
+            }
+
+            throw;
+        }
+    }
+
+    private static void DeleteNewBookFiles(string bookPath)
+    {
+        foreach (var candidate in new[] { bookPath, bookPath + "-wal", bookPath + "-shm", bookPath + ".lock" })
+        {
+            try
+            {
+                if (File.Exists(candidate))
+                {
+                    File.Delete(candidate);
+                }
+            }
+            catch (IOException)
+            {
+            }
+            catch (UnauthorizedAccessException)
+            {
+            }
         }
     }
 

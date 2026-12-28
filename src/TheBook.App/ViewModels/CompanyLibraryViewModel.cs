@@ -90,6 +90,34 @@ public partial class CompanyLibraryViewModel : ObservableObject
         await _shell.ImportTallyBookAsync(path, settings, plan);
     }
 
+    public async Task ImportTallyAsync(
+        TallyMasterExport masters,
+        string transactionsPath,
+        TallyImportOptions options,
+        IProgress<TallyImportProgress>? progress = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(masters);
+        ArgumentException.ThrowIfNullOrWhiteSpace(transactionsPath);
+        ArgumentNullException.ThrowIfNull(options);
+
+        var path = ComputeBookPath(options.BookName);
+        var directory = Path.GetDirectoryName(path);
+        if (!string.IsNullOrEmpty(directory))
+        {
+            Directory.CreateDirectory(directory);
+        }
+
+        var settings = new BookSettings(
+            options.BookName,
+            options.Currency,
+            options.DecimalPlaces,
+            options.FiscalYearStartMonth,
+            options.BooksStartDate);
+        await _shell.ImportTallyBookAsync(
+            path, settings, masters, transactionsPath, options, progress, cancellationToken);
+    }
+
     public async Task OpenBookAsync(string path)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);

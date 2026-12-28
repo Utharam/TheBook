@@ -142,6 +142,28 @@ public partial class ShellViewModel : ObservableObject
         await SwapSessionAsync(session);
     }
 
+    /// <summary>Streams a Tally XML import into a new book and opens it.</summary>
+    public async Task ImportTallyBookAsync(
+        string path,
+        BookSettings settings,
+        TallyMasterExport masters,
+        string transactionsPath,
+        TallyImportOptions options,
+        IProgress<TallyImportProgress>? progress = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        ArgumentNullException.ThrowIfNull(settings);
+        ArgumentNullException.ThrowIfNull(masters);
+        ArgumentException.ThrowIfNullOrWhiteSpace(transactionsPath);
+        ArgumentNullException.ThrowIfNull(options);
+
+        var session = await _library.CreateFromTallyAsync(
+            path, settings, masters, transactionsPath, options, progress, cancellationToken);
+        IsNewlyCreated = false;
+        await SwapSessionAsync(session);
+    }
+
     public async Task OpenBookAsync(string path)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
