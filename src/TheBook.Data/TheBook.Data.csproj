@@ -13,6 +13,8 @@
   <ItemGroup>
     <EmbeddedResource Include="Migrations\001_initial.sql"
                       LogicalName="TheBook.Data.Migrations.001_initial.sql" />
+    <EmbeddedResource Include="Migrations\002_audit.sql"
+                      LogicalName="TheBook.Data.Migrations.002_audit.sql" />
   </ItemGroup>
 
   <PropertyGroup>

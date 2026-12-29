@@ -95,12 +95,15 @@ public sealed class BookSession : IAsyncDisposable
                     $"up to version {MigrationRunner.CurrentVersion}. Update The Book to open it.");
             }
 
-            if (version < MigrationRunner.CurrentVersion)
+            if (version < 1)
             {
                 throw new InvalidOperationException(
                     $"The book file uses unsupported schema version {version}.");
             }
 
+            // An older supported book is upgraded in place, one transaction per
+            // pending migration, before any book settings or data are read.
+            await MigrationRunner.ApplyAsync(connection, cancellationToken);
             var settings = await LoadSettingsAsync(connection, cancellationToken);
 
             return new BookSession(fullPath, settings, connection, fileLock);

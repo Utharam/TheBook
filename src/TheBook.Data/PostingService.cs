@@ -1,9 +1,11 @@
 using System.Data;
 using System.Globalization;
+using System.Text.Json;
 using Dapper;
 using Microsoft.Data.Sqlite;
 using TheBook.Core;
 using TheBook.Core.Flow;
+using TheBook.Data.Audit;
 
 namespace TheBook.Data;
 
@@ -119,6 +121,23 @@ public sealed class PostingService(BookSession session)
                     ct,
                     flowRunId: run.Id));
             }
+
+            await new AuditEventRepository(session).AppendAsync(
+                AuditEventTypes.FlowPosted,
+                AuditEntityTypes.FlowRun,
+                Key(run.Id),
+                $"Posted flow '{template.Name}' with {vouchers.Count} voucher(s)",
+                JsonSerializer.Serialize(new
+                {
+                    flowRunId = Key(run.Id),
+                    templateId = Key(template.Id),
+                    templateName = template.Name,
+                    voucherCount = vouchers.Count,
+                    voucherIds = vouchers.Select(voucher => Key(voucher.Id)).ToList(),
+                    voucherNumbers = vouchers.Select(voucher => voucher.Number).ToList(),
+                }),
+                tx,
+                ct);
 
             await tx.CommitAsync(ct);
             return new FlowPostResult(true, vouchers, []);
@@ -361,6 +380,23 @@ public sealed class PostingService(BookSession session)
             // roll back together.
             await repository.SetReversedAsync(voucherId, tx);
             await repository.InsertAsync(reversal, tx);
+            await new AuditEventRepository(session).AppendAsync(
+                AuditEventTypes.VoucherReversed,
+                AuditEntityTypes.Voucher,
+                Key(voucherId),
+                $"Reversed {original.Number} with {reversal.Number}",
+                JsonSerializer.Serialize(new
+                {
+                    originalId = Key(voucherId),
+                    originalNumber = original.Number,
+                    originalType = original.Type.ToString(),
+                    reversalId = Key(reversalId),
+                    reversalNumber = reversal.Number,
+                    date = reversalDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                    narration,
+                }),
+                tx,
+                ct);
             await tx.CommitAsync(ct);
             return new PostResult(true, reversal, []);
         }
@@ -440,8 +476,29 @@ public sealed class PostingService(BookSession session)
             lines);
 
         await new VoucherRepository(session).InsertAsync(voucher, tx);
+        await new AuditEventRepository(session).AppendAsync(
+            isOpening ? AuditEventTypes.OpeningPosted : AuditEventTypes.VoucherPosted,
+            AuditEntityTypes.Voucher,
+            Key(voucher.Id),
+            isOpening
+                ? $"Posted opening voucher {voucher.Number}"
+                : $"Posted {voucher.Type} voucher {voucher.Number}",
+            JsonSerializer.Serialize(new
+            {
+                voucherId = Key(voucher.Id),
+                voucherNumber = voucher.Number,
+                voucherType = voucher.Type.ToString(),
+                date = voucher.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                flowRunId = voucher.FlowRunId?.ToString("N", CultureInfo.InvariantCulture),
+                reversalOfId = voucher.ReversalOfId?.ToString("N", CultureInfo.InvariantCulture),
+                lineCount = voucher.Lines.Count,
+            }),
+            tx,
+            ct);
         return voucher;
     }
+
+    private static string Key(Guid id) => id.ToString("N", CultureInfo.InvariantCulture);
 
     private sealed record FlowCheck(IReadOnlyList<VoucherDraft> Drafts, IReadOnlyList<string> Errors);
 
