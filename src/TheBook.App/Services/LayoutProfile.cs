@@ -30,9 +30,10 @@ public sealed record LayoutKeyBinding(
 ///
 /// F8/F9 (Sales/Purchase) are live in the Familiar layout only; the global
 /// shell keys resolve through <see cref="TryResolveEntryType"/> so Utharam
-/// never activates them. F11 (Features) and F12 (Configure) stay present as
-/// planned/disabled metadata for the Familiar layout only — no accelerator is
-/// wired for them here (F12 lives on the report pages themselves).
+/// never activates them, and the per-book Sales &amp; Purchase feature flag
+/// gates them further in the shell. F11 (Features) is live in both layouts
+/// when a book is open. F12 (Configure) stays present as planned/disabled
+/// metadata here — it lives on the report pages themselves.
 /// </summary>
 public sealed class LayoutProfile
 {
@@ -47,7 +48,6 @@ public sealed class LayoutProfile
             .. SharedBindings(),
             new("F8", "New Sales", "entry.sales"),
             new("F9", "New Purchase", "entry.purchase"),
-            new("F11", "Features", "features", IsEnabled: false, PlannedPhase: "F2"),
             new("F12", "Configure", "configure", IsEnabled: false, PlannedPhase: "F2"),
         ]);
 
@@ -123,6 +123,7 @@ public sealed class LayoutProfile
             ("F7", "Journal"),
             ("F8", "Sales"),
             ("F9", "Purchase"),
+            ("F11", "Features"),
             ("F1", "Keys"),
         ],
         _ =>
@@ -130,6 +131,7 @@ public sealed class LayoutProfile
             ("Alt+G", "Go to"),
             ("Ctrl+K", "Agent"),
             ("F4–F7", "New entry"),
+            ("F11", "Features"),
             ("F1", "Keys"),
         ],
     };
@@ -157,8 +159,9 @@ public sealed class LayoutProfile
             ("F5", "New Payment"),
             ("F6", "New Receipt"),
             ("F7", "New Journal (in place on a draft)"),
-            ("F8", "New Sales (in place on a draft)"),
-            ("F9", "New Purchase (in place on a draft)"),
+            ("F8", "New Sales (in place on a draft; hidden when Sales & Purchase is off in F11)"),
+            ("F9", "New Purchase (in place on a draft; hidden when Sales & Purchase is off in F11)"),
+            ("F11", "Book Features — Sales & Purchase and Forex for this book"),
             ("F12", "Configure on report pages (Trial Balance, Profit & Loss, Balance Sheet)"),
             ("Alt+F2", "Focus the date or period on this screen"),
             ("Alt+N", "Add audit note (Ledger, Voucher detail, Daybook)"),
@@ -175,6 +178,7 @@ public sealed class LayoutProfile
             ("F3", "Company library"),
             ("Alt+1 ... Alt+8", "Home, Flows, Daybook, Ledger, Reports, Opening Balances, Accounts, Settings"),
             ("F4 / F5 / F6 / F7", "New Contra / Payment / Receipt / Journal (in place on a draft; F8/F9 switch type on the entry screen)"),
+            ("F11", "Book Features — Sales & Purchase and Forex for this book"),
             ("F12", "Configure on report pages (Trial Balance, Profit & Loss, Balance Sheet)"),
             ("Alt+F2", "Focus the date or period on this screen"),
             ("Alt+N", "Add audit note (Ledger, Voucher detail, Daybook)"),
@@ -204,5 +208,6 @@ public sealed class LayoutProfile
         new("F5", "New Payment", "entry.payment"),
         new("F6", "New Receipt", "entry.receipt"),
         new("F7", "New Journal", "entry.journal"),
+        new("F11", "Features", "features"),
     ];
 }

@@ -24,7 +24,16 @@ public sealed class CommandDispatcher
     public bool CanExecute(AppCommand command)
     {
         ArgumentNullException.ThrowIfNull(command);
-        return !command.RequiresBook || _shell.HasBook;
+        if (command.RequiresBook && !_shell.HasBook)
+        {
+            return false;
+        }
+
+        // Sales & Purchase is hide-only: when the per-book flag is off, the
+        // palette no longer offers new Sales/Purchase entries. Existing
+        // vouchers stay visible and reversible.
+        return command.Id is not ("entry.sales" or "entry.purchase") ||
+            _shell.SalesPurchaseEnabled;
     }
 
     public void Execute(AppCommand command)
@@ -38,6 +47,12 @@ public sealed class CommandDispatcher
         if (string.Equals(command.Id, "audit.new-note", StringComparison.Ordinal))
         {
             _shell.RequestAuditNote();
+            return;
+        }
+
+        if (string.Equals(command.Id, "book.features", StringComparison.Ordinal))
+        {
+            _shell.RequestFeatures();
             return;
         }
 

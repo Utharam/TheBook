@@ -16,6 +16,7 @@
         <KeyboardAccelerator Key="F7" Invoked="OnEntryAccelerator" />
         <KeyboardAccelerator Key="F8" Invoked="OnEntryAccelerator" />
         <KeyboardAccelerator Key="F9" Invoked="OnEntryAccelerator" />
+        <KeyboardAccelerator Key="F11" Invoked="OnFeaturesAccelerator" />
         <KeyboardAccelerator Key="F1" Invoked="OnShortcutsAccelerator" />
         <KeyboardAccelerator Key="F3" Invoked="OnCompanyLibraryAccelerator" />
         <KeyboardAccelerator Key="F2" Modifiers="Menu" Invoked="OnPeriodAccelerator" />
@@ -102,6 +103,12 @@
                         x:Name="ManualJournalButton"
                         Content="New entry"
                         Click="OnManualJournalClick" />
+                    <Button
+                        x:Name="FeaturesButton"
+                        Content="Features…"
+                        Click="OnFeaturesClick"
+                        ToolTipService.ToolTip="Book features (F11)"
+                        AutomationProperties.Name="Book features" />
                     <Button
                         x:Name="CompanySwitcherButton"
                         Content="Company library"

@@ -66,9 +66,54 @@ public partial class ShellViewModel : ObservableObject
     /// <summary>Raised to open Book Settings at the Audit Log section.</summary>
     public event Action? AuditLogRequested;
 
+    /// <summary>Raised to open the F11 Features dialog for the open book.</summary>
+    public event Action? FeaturesRequested;
+
+    /// <summary>Raised after the open book's feature flags change in the shell.</summary>
+    public event Action? FeaturesChanged;
+
     public void RequestAuditNote() => AuditNoteRequested?.Invoke();
 
     public void RequestAuditLog() => AuditLogRequested?.Invoke();
+
+    public void RequestFeatures() => FeaturesRequested?.Invoke();
+
+    /// <summary>
+    /// The open book's effective F11 features. Defaults apply until a book is
+    /// opened and refreshed; flags are hide-only and never alter ledger data.
+    /// </summary>
+    [ObservableProperty]
+    public partial BookFeatures Features { get; set; } = BookFeatures.Default;
+
+    public bool SalesPurchaseEnabled => Features.SalesPurchaseEnabled;
+
+    public bool FxEnabled => Features.FxEnabled;
+
+    partial void OnFeaturesChanged(BookFeatures value)
+    {
+        OnPropertyChanged(nameof(SalesPurchaseEnabled));
+        OnPropertyChanged(nameof(FxEnabled));
+        FeaturesChanged?.Invoke();
+    }
+
+    /// <summary>Replaces the live feature flags (for example after the F11 dialog saves).</summary>
+    public void ApplyFeatures(BookFeatures features)
+    {
+        ArgumentNullException.ThrowIfNull(features);
+        Features = features;
+    }
+
+    /// <summary>Reloads the open book's feature flags from its book_features table.</summary>
+    public async Task RefreshFeaturesAsync()
+    {
+        if (_session is null)
+        {
+            Features = BookFeatures.Default;
+            return;
+        }
+
+        Features = await new BookFeaturesRepository(_session).GetAsync();
+    }
 
     public void RequestCommandPalette() => CommandPaletteRequested?.Invoke();
 
@@ -207,6 +252,9 @@ public partial class ShellViewModel : ObservableObject
         LedgerRequested = null;
         AuditNoteRequested = null;
         AuditLogRequested = null;
+        FeaturesRequested = null;
+        FeaturesChanged = null;
+        Features = BookFeatures.Default;
         IsNewlyCreated = false;
         if (_session is not null)
         {
@@ -230,6 +278,7 @@ public partial class ShellViewModel : ObservableObject
         var session = _session;
         _session = null;
         BookName = "No book open";
+        Features = BookFeatures.Default;
         OnPropertyChanged(nameof(HasBook));
         await session.DisposeAsync();
     }
@@ -244,7 +293,17 @@ public partial class ShellViewModel : ObservableObject
         }
 
         BookName = session.Settings.Name;
+        Features = BookFeatures.Default;
         OnPropertyChanged(nameof(HasBook));
+        try
+        {
+            Features = await new BookFeaturesRepository(session).GetAsync();
+        }
+        catch (Exception exception) when (exception is IOException or InvalidOperationException)
+        {
+            // Features stay at safe defaults; the page can refresh again on open.
+        }
+
         BookOpened?.Invoke();
     }
 }

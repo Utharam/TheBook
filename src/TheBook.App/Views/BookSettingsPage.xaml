@@ -115,6 +115,20 @@
                             Click="OnSavePropertiesClick" />
                     </StackPanel>
 
+                    <!-- Book features (F11) -->
+                    <StackPanel Spacing="{StaticResource TheBook.Spacing.M}">
+                        <TextBlock
+                            Style="{StaticResource TheBook.SectionTitleTextBlockStyle}"
+                            Text="Book features" />
+                        <TextBlock
+                            Style="{StaticResource TheBook.HintTextBlockStyle}"
+                            TextWrapping="Wrap"
+                            Text="Sales &amp; Purchase entries and Forex for this book. Flags only hide entry screens; they never delete or change posted vouchers." />
+                        <Button
+                            Content="Features… (F11)"
+                            Click="OnFeaturesClick" />
+                    </StackPanel>
+
                     <!-- Backup -->
                     <StackPanel Spacing="{StaticResource TheBook.Spacing.M}">
                         <TextBlock

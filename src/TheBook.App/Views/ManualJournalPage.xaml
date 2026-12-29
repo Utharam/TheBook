@@ -4,11 +4,14 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:controls="using:TheBook_App.Controls"
+    xmlns:local="using:TheBook_App.Views"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     mc:Ignorable="d">
 
     <Page.Resources>
+        <local:BoolToVisibilityConverter x:Key="BoolToVisibility" />
+
         <Style x:Key="MetaLabelStyle" TargetType="TextBlock">
             <Setter Property="FontFamily" Value="{StaticResource TheBook.MonoFontFamily}" />
             <Setter Property="FontSize" Value="10" />
@@ -126,12 +129,14 @@
                                 <ColumnDefinition Width="116" />
                                 <ColumnDefinition Width="160" />
                                 <ColumnDefinition Width="1.5*" />
+                                <ColumnDefinition Width="52" />
                                 <ColumnDefinition Width="44" />
                             </Grid.ColumnDefinitions>
                             <TextBlock Text="ACCOUNT" Style="{StaticResource MetaLabelStyle}" />
                             <TextBlock Grid.Column="1" Text="SIDE" Margin="8,0,0,0" Style="{StaticResource MetaLabelStyle}" />
                             <TextBlock Grid.Column="2" Text="AMOUNT" Margin="8,0,0,0" Style="{StaticResource MetaLabelStyle}" HorizontalAlignment="Right" />
                             <TextBlock Grid.Column="3" Text="MEMO" Margin="8,0,0,0" Style="{StaticResource MetaLabelStyle}" />
+                            <TextBlock Grid.Column="4" Text="FX" Margin="8,0,0,0" Style="{StaticResource MetaLabelStyle}" HorizontalAlignment="Center" />
                         </Grid>
                         <Border Height="1" Background="{ThemeResource TheBook.LineBrush}" />
 
@@ -143,12 +148,14 @@
                             ScrollViewer.VerticalScrollBarVisibility="Disabled">
                             <ListView.ItemTemplate>
                                 <DataTemplate>
-                                    <Grid Margin="16,4">
+                                    <StackPanel Margin="16,4">
+                                    <Grid>
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="2*" />
                                             <ColumnDefinition Width="116" />
                                             <ColumnDefinition Width="160" />
                                             <ColumnDefinition Width="1.5*" />
+                                            <ColumnDefinition Width="52" />
                                             <ColumnDefinition Width="44" />
                                         </Grid.ColumnDefinitions>
                                         <controls:AccountComboPicker
@@ -183,6 +190,14 @@
                                             PlaceholderText="Optional" />
                                         <Button
                                             Grid.Column="4"
+                                            Content="FX"
+                                            Margin="8,0,0,0"
+                                            Click="OnFxClick"
+                                            Visibility="{Binding ShowFxButton, Converter={StaticResource BoolToVisibility}}"
+                                            ToolTipService.ToolTip="Foreign currency details (Alt+X)"
+                                            AutomationProperties.Name="Foreign currency details" />
+                                        <Button
+                                            Grid.Column="5"
                                             Tag="Remove"
                                             Content="&#xE711;"
                                             FontFamily="{ThemeResource SymbolThemeFontFamily}"
@@ -192,6 +207,14 @@
                                             ToolTipService.ToolTip="Remove line (Ctrl+Delete)"
                                             AutomationProperties.Name="Remove line" />
                                     </Grid>
+                                    <TextBlock
+                                        Text="{Binding FxAnnotationText}"
+                                        Margin="0,2,0,0"
+                                        FontFamily="{StaticResource TheBook.MonoFontFamily}"
+                                        FontSize="11"
+                                        Foreground="{ThemeResource TheBook.InkSecondaryBrush}"
+                                        Visibility="{Binding HasFx, Converter={StaticResource BoolToVisibility}}" />
+                                    </StackPanel>
                                 </DataTemplate>
                             </ListView.ItemTemplate>
                         </ListView>
@@ -230,6 +253,84 @@
                                 </StackPanel>
                             </StackPanel>
                         </Grid>
+                    </StackPanel>
+                </Border>
+
+                <!-- Foreign currency editor for the selected line (Forex/F11) -->
+                <Border
+                    Background="{ThemeResource TheBook.SurfaceBrush}"
+                    BorderBrush="{ThemeResource TheBook.LineBrush}"
+                    BorderThickness="1"
+                    CornerRadius="12"
+                    Padding="16"
+                    Visibility="{Binding IsFxEditorOpen, Converter={StaticResource BoolToVisibility}}">
+                    <StackPanel Spacing="10">
+                        <Grid>
+                            <TextBlock Text="{Binding FxEditorTitle}" Style="{StaticResource MetaLabelStyle}" />
+                            <Button
+                                Content="Close"
+                                HorizontalAlignment="Right"
+                                Command="{Binding CloseFxEditorCommand}"
+                                ToolTipService.ToolTip="Close the FX editor (Esc on a line leaves the draft)"
+                                AutomationProperties.Name="Close FX editor" />
+                        </Grid>
+                        <StackPanel Orientation="Horizontal" Spacing="12">
+                            <TextBox
+                                x:Name="FxCurrencyBox"
+                                Header="Currency"
+                                AutomationProperties.Name="FX currency"
+                                Text="{Binding SelectedFxRow.FxCurrency, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                PlaceholderText="USD"
+                                MaxLength="3"
+                                MinWidth="110" />
+                            <TextBox
+                                Header="Foreign amount"
+                                AutomationProperties.Name="FX foreign amount"
+                                Text="{Binding SelectedFxRow.FxAmountInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                PlaceholderText="100.00"
+                                MinWidth="160" />
+                            <TextBox
+                                Header="Rate (base per 1 foreign)"
+                                AutomationProperties.Name="FX rate"
+                                Text="{Binding SelectedFxRow.FxRateInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                PlaceholderText="83.5025"
+                                MinWidth="180" />
+                            <TextBox
+                                Header="Foreign decimals"
+                                AutomationProperties.Name="FX foreign decimal places"
+                                Text="{Binding SelectedFxRow.FxScaleInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                PlaceholderText="2"
+                                MaxLength="1"
+                                MinWidth="110" />
+                        </StackPanel>
+                        <TextBlock
+                            Text="The rate is in book-currency units per 1 foreign unit. The line amount stays in the book currency; “Apply computed base” converts for you, or keep a bank-statement amount with “Use entered base amount”."
+                            TextWrapping="Wrap"
+                            Style="{StaticResource TheBook.HintTextBlockStyle}" />
+                        <TextBlock
+                            Text="{Binding FxPreviewText}"
+                            TextWrapping="Wrap"
+                            FontFamily="{StaticResource TheBook.MonoFontFamily}"
+                            FontSize="12" />
+                        <TextBlock
+                            Text="{Binding FxErrorText}"
+                            TextWrapping="Wrap"
+                            Foreground="{ThemeResource TheBook.DangerBrush}" />
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <Button
+                                Content="Apply computed base"
+                                Style="{StaticResource TheBook.AccentButtonStyle}"
+                                Command="{Binding ApplyFxToBaseCommand}"
+                                ToolTipService.ToolTip="Convert the foreign amount at the rate and put the book-currency result on the line" />
+                            <Button
+                                Content="Use entered base amount"
+                                Command="{Binding ApplyFxEnteredBaseCommand}"
+                                ToolTipService.ToolTip="Keep the amount already on the line (effective-rate override)" />
+                            <Button
+                                Content="Clear FX"
+                                Command="{Binding ClearFxCommand}"
+                                AutomationProperties.Name="Clear FX details" />
+                        </StackPanel>
                     </StackPanel>
                 </Border>
 

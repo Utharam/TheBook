@@ -63,10 +63,69 @@ public sealed partial class JournalLineRow : ObservableObject
 
     [ObservableProperty]
     public partial string Memo { get; set; } = string.Empty;
+
+    // ---- Foreign-currency (Forex) details for this line ----
+    // The foreign amount is entered as a positive magnitude; its sign is
+    // derived from Side when the draft is built, so flipping Dr/Cr keeps the
+    // FX amount on the same side as the base amount (a validator invariant).
+
+    /// <summary>Three-letter foreign currency code (empty for a base-currency line).</summary>
+    [ObservableProperty]
+    public partial string FxCurrency { get; set; } = string.Empty;
+
+    /// <summary>Foreign amount as entered, at <see cref="FxScaleInput"/> decimal places.</summary>
+    [ObservableProperty]
+    public partial string FxAmountInput { get; set; } = string.Empty;
+
+    /// <summary>Invariant rate text: base units per 1 foreign unit (for example 83.5025).</summary>
+    [ObservableProperty]
+    public partial string FxRateInput { get; set; } = string.Empty;
+
+    /// <summary>Foreign-currency decimal places (0–4) the foreign amount was entered at.</summary>
+    [ObservableProperty]
+    public partial string FxScaleInput { get; set; } = "2";
+
+    /// <summary>True on every row while the book's Forex feature is on; drives the FX button.</summary>
+    [ObservableProperty]
+    public partial bool ShowFxButton { get; set; }
+
+    /// <summary>True once any FX field carries text, including a half-filled editor.</summary>
+    public bool HasFx =>
+        !string.IsNullOrWhiteSpace(FxCurrency) ||
+        !string.IsNullOrWhiteSpace(FxAmountInput) ||
+        !string.IsNullOrWhiteSpace(FxRateInput);
+
+    /// <summary>Compact annotation shown under a line that carries FX details.</summary>
+    public string FxAnnotationText => HasFx
+        ? $"{FxCurrency.Trim().ToUpperInvariant()} {FxAmountInput.Trim()} @ {FxRateInput.Trim()}".Trim()
+        : string.Empty;
+
+    /// <summary>Removes every FX field, returning the line to plain base currency.</summary>
+    public void ClearFxFields()
+    {
+        FxCurrency = string.Empty;
+        FxAmountInput = string.Empty;
+        FxRateInput = string.Empty;
+        FxScaleInput = "2";
+    }
+
+    partial void OnFxCurrencyChanged(string value) => NotifyFxChanged();
+
+    partial void OnFxAmountInputChanged(string value) => NotifyFxChanged();
+
+    partial void OnFxRateInputChanged(string value) => NotifyFxChanged();
+
+    partial void OnFxScaleInputChanged(string value) => NotifyFxChanged();
+
+    private void NotifyFxChanged()
+    {
+        OnPropertyChanged(nameof(HasFx));
+        OnPropertyChanged(nameof(FxAnnotationText));
+    }
 }
 
 /// <summary>The read-only preview of one drafted line, with natural amounts.</summary>
-public sealed record JournalPreviewRow(string AccountLabel, string SideText, string AmountText, string Memo);
+public sealed record JournalPreviewRow(string AccountLabel, string SideText, string AmountText, string Memo, string FxAnnotation = "");
 
 /// <summary>
 /// A request to open the New entry page with an initial voucher type and,
@@ -118,6 +177,8 @@ public partial class ManualJournalViewModel : ObservableObject
     private bool _showAllLineErrors;
     private bool _isDirty;
     private IReadOnlyList<AccountChoice> _accountChoices = [];
+    private BookFeatures _features = BookFeatures.Default;
+    private IReadOnlyList<VoucherType> _availableTypes = EntryTypes;
 
     /// <summary>Posting accounts (code, name, group, live balance) for the inline picker.</summary>
     public IReadOnlyList<AccountChoice> AccountChoices
@@ -153,6 +214,10 @@ public partial class ManualJournalViewModel : ObservableObject
     {
         ArgumentNullException.ThrowIfNull(shell);
         _shell = shell;
+        _features = shell.Features;
+        RefreshFeatureSurfaces();
+        // Live F11 changes apply to an already-open draft without a restart.
+        _shell.FeaturesChanged += RefreshFeatureSurfaces;
     }
 
     public ObservableCollection<JournalLineRow> Lines { get; } = [];
@@ -162,8 +227,87 @@ public partial class ManualJournalViewModel : ObservableObject
     /// <summary>Active posting accounts offered by the account picker.</summary>
     public IReadOnlyList<Account> PostingAccounts { get; private set; } = [];
 
-    /// <summary>The voucher types the type selector offers; Journal first, so it is the default.</summary>
-    public IReadOnlyList<VoucherType> AvailableTypes { get; } = EntryTypes;
+    /// <summary>
+    /// The voucher types the type selector offers; Journal first, so it is the
+    /// default. Sales and Purchase disappear while the book's Sales &amp;
+    /// Purchase feature is off (existing vouchers are unaffected).
+    /// </summary>
+    public IReadOnlyList<VoucherType> AvailableTypes
+    {
+        get => _availableTypes;
+        private set
+        {
+            _availableTypes = value;
+            OnPropertyChanged();
+        }
+    }
+
+    /// <summary>True while the book's Forex feature (F11) is on; drives the per-line FX editor.</summary>
+    [ObservableProperty]
+    public partial bool IsFxEnabled { get; set; }
+
+    /// <summary>True while the book's Sales &amp; Purchase feature (F11) is on.</summary>
+    public bool SalesPurchaseEnabled => _features.SalesPurchaseEnabled;
+
+    /// <summary>The line whose FX details the editor panel is editing, if any.</summary>
+    [ObservableProperty]
+    public partial JournalLineRow? SelectedFxRow { get; set; }
+
+    /// <summary>True while the FX editor panel under the lines is open.</summary>
+    [ObservableProperty]
+    public partial bool IsFxEditorOpen { get; set; }
+
+    /// <summary>Live computed-base preview inside the FX editor.</summary>
+    [ObservableProperty]
+    public partial string FxPreviewText { get; set; } = string.Empty;
+
+    /// <summary>Validation feedback for the FX editor's Apply actions.</summary>
+    [ObservableProperty]
+    public partial string FxErrorText { get; set; } = string.Empty;
+
+    /// <summary>Title of the FX editor panel, naming the line being edited.</summary>
+    public string FxEditorTitle => SelectedFxRow is { } row
+        ? $"Foreign currency — line {Math.Max(1, Lines.IndexOf(row) + 1)}" +
+          (string.IsNullOrEmpty(row.AccountLabel) ? string.Empty : $" · {row.AccountLabel}")
+        : "Foreign currency";
+
+    partial void OnSelectedFxRowChanged(JournalLineRow? value) =>
+        OnPropertyChanged(nameof(FxEditorTitle));
+
+    /// <summary>
+    /// Applies the shell's current feature flags to this draft: FX buttons,
+    /// entry-type choices, and a Sales/Purchase draft falls back to Journal
+    /// when the flag turns off underneath it.
+    /// </summary>
+    private void RefreshFeatureSurfaces()
+    {
+        _features = _shell.Features;
+        IsFxEnabled = _features.FxEnabled;
+        OnPropertyChanged(nameof(SalesPurchaseEnabled));
+        AvailableTypes = _features.SalesPurchaseEnabled
+            ? EntryTypes
+            : EntryTypes.Where(type => type is not (VoucherType.Sales or VoucherType.Purchase)).ToList();
+        foreach (var row in Lines)
+        {
+            row.ShowFxButton = IsFxEnabled;
+        }
+
+        if (!IsFxEnabled && IsFxEditorOpen)
+        {
+            IsFxEditorOpen = false;
+            SelectedFxRow = null;
+        }
+
+        if (!IsAvailableEntryType(SelectedType))
+        {
+            SelectedType = VoucherType.Journal;
+        }
+
+        if (!_loading && _settings is not null)
+        {
+            Recalculate();
+        }
+    }
 
     /// <summary>The type this entry will post as. Unsupported types fall back to Journal.</summary>
     [ObservableProperty]
@@ -277,6 +421,25 @@ public partial class ManualJournalViewModel : ObservableObject
             }
 
             _settings = session.Settings;
+
+            // Per-book F11 flags decide the entry types offered and whether
+            // the FX editor exists. The repository is authoritative; the
+            // shell cache already applied above covers the first paint.
+            try
+            {
+                _shell.ApplyFeatures(await new BookFeaturesRepository(session).GetAsync());
+            }
+            catch (Exception exception) when (exception is IOException or InvalidOperationException)
+            {
+                // Keep the shell-cached flags; posting still revalidates.
+            }
+
+            RefreshFeatureSurfaces();
+            if (!IsAvailableEntryType(SelectedType))
+            {
+                SelectedType = VoucherType.Journal;
+            }
+
             var allAccounts = await new AccountRepository(session).GetAllAsync();
             var accountsById = allAccounts.ToDictionary(account => account.Id);
             PostingAccounts = allAccounts
@@ -364,11 +527,21 @@ public partial class ManualJournalViewModel : ObservableObject
                 foreach (var line in source.Lines)
                 {
                     _accounts.TryGetValue(line.AccountId, out var account);
-                    var row = new JournalLineRow { Choices = AccountChoices };
+                    var row = new JournalLineRow { Choices = AccountChoices, ShowFxButton = IsFxEnabled };
                     row.SetAccount(account);
                     row.SideIndex = line.AmountMinor < 0 ? 0 : 1;
                     row.AmountInput = FormatMinor(Math.Abs(line.AmountMinor));
                     row.Memo = line.Memo ?? string.Empty;
+                    if (line.FxAmountMinor is long fxMinor && line.FxScale is int fxScale &&
+                        !string.IsNullOrWhiteSpace(line.CurrencyCode))
+                    {
+                        row.FxCurrency = line.CurrencyCode;
+                        row.FxAmountInput = new Money(
+                            Math.Abs(fxMinor), fxScale, line.CurrencyCode)
+                            .Format(CultureInfo.CurrentCulture);
+                        row.FxRateInput = line.FxRate ?? string.Empty;
+                        row.FxScaleInput = fxScale.ToString(CultureInfo.InvariantCulture);
+                    }
                     AttachRow(row);
                     Lines.Add(row);
                 }
@@ -419,9 +592,241 @@ public partial class ManualJournalViewModel : ObservableObject
         _touchedRows.Remove(row);
         DetachRow(row);
         Lines.Remove(row);
+        if (ReferenceEquals(SelectedFxRow, row))
+        {
+            IsFxEditorOpen = false;
+            SelectedFxRow = null;
+        }
         MarkDirtyIfReady();
         Recalculate();
     }
+
+    /// <summary>Opens the FX editor panel for one line (FX button or Alt+X on the line).</summary>
+    public void OpenFxEditor(JournalLineRow? row)
+    {
+        if (row is null || !IsFxEnabled)
+        {
+            return;
+        }
+
+        SelectedFxRow = row;
+        IsFxEditorOpen = true;
+        FxErrorText = string.Empty;
+        UpdateFxPreview();
+    }
+
+    [RelayCommand]
+    private void CloseFxEditor()
+    {
+        IsFxEditorOpen = false;
+        SelectedFxRow = null;
+        FxErrorText = string.Empty;
+    }
+
+    /// <summary>
+    /// Commits the editor's FX details and replaces the line's base amount
+    /// with the computed conversion, so the voucher balances in base currency.
+    /// </summary>
+    [RelayCommand]
+    private void ApplyFxToBase()
+    {
+        if (SelectedFxRow is not { } row || _settings is null)
+        {
+            return;
+        }
+
+        if (!TryParseFxFields(row, out var fx, out var error))
+        {
+            FxErrorText = error;
+            return;
+        }
+
+        long computedMinor;
+        try
+        {
+            var signedFx = row.Side == DebitCredit.Debit ? -fx.FxMinor : fx.FxMinor;
+            computedMinor = FxConversion.ToBaseMinor(
+                signedFx, fx.Scale, fx.Rate, _settings.DecimalPlaces);
+        }
+        catch (Exception exception) when (exception is ArgumentOutOfRangeException or OverflowException)
+        {
+            FxErrorText = $"That conversion does not fit: {exception.Message}";
+            return;
+        }
+
+        FxErrorText = string.Empty;
+        row.FxCurrency = fx.Currency;
+        row.FxRateInput = FxConversion.FormatRate(fx.Rate);
+        row.AmountInput = FormatMinor(Math.Abs(computedMinor));
+        UpdateFxPreview();
+    }
+
+    /// <summary>
+    /// Commits the editor's FX details but keeps the base amount already on
+    /// the line (a bank-statement effective-rate override). The preview names
+    /// the difference before the user commits to it.
+    /// </summary>
+    [RelayCommand]
+    private void ApplyFxEnteredBase()
+    {
+        if (SelectedFxRow is not { } row || _settings is null)
+        {
+            return;
+        }
+
+        if (!TryParseFxFields(row, out var fx, out var error))
+        {
+            FxErrorText = error;
+            return;
+        }
+
+        if (!AmountExpression.TryEvaluateMinor(
+                row.AmountInput, _settings.DecimalPlaces, CultureInfo.CurrentCulture, out var minor) ||
+            minor <= 0)
+        {
+            FxErrorText = "Enter the base amount on the line first, or use “Apply computed base”.";
+            return;
+        }
+
+        FxErrorText = string.Empty;
+        row.FxCurrency = fx.Currency;
+        row.FxRateInput = FxConversion.FormatRate(fx.Rate);
+        UpdateFxPreview();
+    }
+
+    /// <summary>Removes all FX details from the edited line; the base amount stays.</summary>
+    [RelayCommand]
+    private void ClearFx()
+    {
+        if (SelectedFxRow is not { } row)
+        {
+            return;
+        }
+
+        FxErrorText = string.Empty;
+        row.ClearFxFields();
+        UpdateFxPreview();
+    }
+
+    private sealed record FxFields(string Currency, long FxMinor, decimal Rate, int Scale);
+
+    /// <summary>
+    /// Parses and checks one row's FX editor fields. The returned foreign
+    /// minor amount is a positive magnitude; the caller signs it by side.
+    /// </summary>
+    private bool TryParseFxFields(JournalLineRow row, out FxFields fx, out string error)
+    {
+        fx = new FxFields(string.Empty, 0, 0m, 0);
+        error = string.Empty;
+        if (_settings is null)
+        {
+            error = "Open a book before entering foreign currency details.";
+            return false;
+        }
+
+        if (!IsFxEnabled)
+        {
+            error = "Forex is turned off for this book (F11). Enable it there, or clear these FX details.";
+            return false;
+        }
+
+        var currency = row.FxCurrency.Trim().ToUpperInvariant();
+        if (currency.Length != 3 || currency.Any(character => character is < 'A' or > 'Z'))
+        {
+            error = "Currency must be three letters, for example USD.";
+            return false;
+        }
+
+        if (string.Equals(currency, _settings.Currency, StringComparison.OrdinalIgnoreCase))
+        {
+            error = $"A line in the book currency ({_settings.Currency}) cannot carry FX details. Clear FX for a base-currency line.";
+            return false;
+        }
+
+        if (!int.TryParse(row.FxScaleInput.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var scale) ||
+            scale is < FxConversion.MinScale or > FxConversion.MaxScale)
+        {
+            error = "Foreign decimal places must be a whole number from 0 to 4 (usually 2).";
+            return false;
+        }
+
+        if (!AmountExpression.TryEvaluateMinor(
+                row.FxAmountInput, scale, CultureInfo.CurrentCulture, out var fxMinor) || fxMinor <= 0)
+        {
+            error = "Enter a positive foreign amount.";
+            return false;
+        }
+
+        if (!FxConversion.TryParseRate(row.FxRateInput, out var rate))
+        {
+            error = "Rate must be a positive decimal number (base units per 1 foreign unit), for example 83.5025.";
+            return false;
+        }
+
+        fx = new FxFields(currency, fxMinor, rate, scale);
+        return true;
+    }
+
+    /// <summary>Refreshes the FX editor's live preview: computed base, entered base, and any override.</summary>
+    private void UpdateFxPreview()
+    {
+        if (SelectedFxRow is not { } row || _settings is null)
+        {
+            FxPreviewText = string.Empty;
+            return;
+        }
+
+        if (!row.HasFx)
+        {
+            FxPreviewText = "No foreign currency on this line yet. The line posts in the book currency only.";
+            return;
+        }
+
+        if (!TryParseFxFields(row, out var fx, out var error))
+        {
+            FxPreviewText = error;
+            return;
+        }
+
+        long computedMinor;
+        try
+        {
+            var signedFx = row.Side == DebitCredit.Debit ? -fx.FxMinor : fx.FxMinor;
+            computedMinor = FxConversion.ToBaseMinor(
+                signedFx, fx.Scale, fx.Rate, _settings.DecimalPlaces);
+        }
+        catch (Exception exception) when (exception is ArgumentOutOfRangeException or OverflowException)
+        {
+            FxPreviewText = $"That conversion does not fit: {exception.Message}";
+            return;
+        }
+
+        var computed = FormatMinor(Math.Abs(computedMinor));
+        var rateText = FxConversion.FormatRate(fx.Rate);
+        if (AmountExpression.TryEvaluateMinor(
+                row.AmountInput, _settings.DecimalPlaces, CultureInfo.CurrentCulture, out var entered) &&
+            entered > 0)
+        {
+            var enteredText = FormatMinor(entered);
+            FxPreviewText = entered == Math.Abs(computedMinor)
+                ? $"{fx.Currency} converts to {computed} {_settings.Currency} at {rateText} — the line amount matches."
+                : $"{fx.Currency} converts to {computed} {_settings.Currency} at {rateText}; the line amount is {enteredText}. " +
+                  "“Use entered base amount” keeps the entered amount (effective-rate override); “Apply computed base” replaces it.";
+        }
+        else
+        {
+            FxPreviewText = $"{fx.Currency} converts to {computed} {_settings.Currency} at {rateText}. “Apply computed base” puts that on the line.";
+        }
+    }
+
+    /// <summary>Formats a drafted line's FX fields as one compact annotation, or empty for base lines.</summary>
+    private static string FormatFxAnnotation(VoucherLineDraft draft) =>
+        draft.CurrencyCode is { Length: > 0 } currency &&
+        draft.FxAmountMinor is long fxMinor &&
+        draft.FxScale is int scale &&
+        !string.IsNullOrWhiteSpace(draft.FxRate)
+            ? $"{currency} {new Money(Math.Abs(fxMinor), scale, currency).Format(CultureInfo.CurrentCulture)} @ {draft.FxRate}"
+            : string.Empty;
 
     [RelayCommand(CanExecute = nameof(CanPost))]
     private async Task PostAsync()
@@ -489,6 +894,7 @@ public partial class ManualJournalViewModel : ObservableObject
             if (row.AccountId is null &&
                 string.IsNullOrWhiteSpace(row.AmountInput) &&
                 string.IsNullOrWhiteSpace(row.Memo) &&
+                !row.HasFx &&
                 !_touchedRows.Contains(row))
             {
                 continue;
@@ -520,11 +926,36 @@ public partial class ManualJournalViewModel : ObservableObject
                 continue;
             }
 
-            drafts.Add(VoucherDraftFactory.Line(
+            var draftLine = VoucherDraftFactory.Line(
                 row.AccountId.Value,
                 row.Side,
                 minor,
-                string.IsNullOrWhiteSpace(row.Memo) ? null : row.Memo.Trim()));
+                string.IsNullOrWhiteSpace(row.Memo) ? null : row.Memo.Trim());
+
+            if (row.HasFx)
+            {
+                if (!TryParseFxFields(row, out var fx, out var fxError))
+                {
+                    invalidLineCount++;
+                    if (reportError)
+                    {
+                        lineErrors.Add($"Line {i + 1}: {fxError}");
+                    }
+
+                    continue;
+                }
+
+                var signedFxMinor = row.Side == DebitCredit.Debit ? -fx.FxMinor : fx.FxMinor;
+                draftLine = draftLine with
+                {
+                    CurrencyCode = fx.Currency,
+                    FxRate = FxConversion.FormatRate(fx.Rate),
+                    FxAmountMinor = signedFxMinor,
+                    FxScale = fx.Scale,
+                };
+            }
+
+            drafts.Add(draftLine);
         }
 
         return drafts;
@@ -571,6 +1002,8 @@ public partial class ManualJournalViewModel : ObservableObject
         }
 
         ErrorText = string.Join("  ", errors.Take(4));
+        UpdateFxPreview();
+        OnPropertyChanged(nameof(FxEditorTitle));
         CanPost = errors.Count == 0 && invalidLineCount == 0 &&
             totals.DifferenceMinor == 0 && drafts.Count >= 2;
         PostCommand.NotifyCanExecuteChanged();
@@ -588,7 +1021,8 @@ public partial class ManualJournalViewModel : ObservableObject
                 label,
                 draft.AmountMinor < 0 ? "Dr" : "Cr",
                 FormatMinor(Math.Abs(draft.AmountMinor)),
-                draft.Memo ?? string.Empty));
+                draft.Memo ?? string.Empty,
+                FormatFxAnnotation(draft)));
         }
     }
 
@@ -597,6 +1031,7 @@ public partial class ManualJournalViewModel : ObservableObject
         var row = new JournalLineRow
         {
             Choices = AccountChoices,
+            ShowFxButton = IsFxEnabled,
             SideIndex = Lines.Count % 2 == 0 ? 0 : 1,
         };
         AttachRow(row);
@@ -732,6 +1167,10 @@ public partial class ManualJournalViewModel : ObservableObject
         }
 
         Lines.Clear();
+        IsFxEditorOpen = false;
+        SelectedFxRow = null;
+        FxErrorText = string.Empty;
+        FxPreviewText = string.Empty;
         Preview.Clear();
         DrTotalText = CrTotalText = DifferenceText = string.Empty;
         CanPost = false;
@@ -742,8 +1181,10 @@ public partial class ManualJournalViewModel : ObservableObject
         ? minor.ToString(CultureInfo.CurrentCulture)
         : new Money(minor, _settings.DecimalPlaces, _settings.Currency).Format(CultureInfo.CurrentCulture);
 
-    private static bool IsAvailableEntryType(VoucherType type) =>
-        Array.IndexOf(EntryTypes, type) >= 0;
+    private bool IsAvailableEntryType(VoucherType type) =>
+        Array.IndexOf(EntryTypes, type) >= 0 &&
+        (_features.SalesPurchaseEnabled ||
+         type is not (VoucherType.Sales or VoucherType.Purchase));
 
     private static DateOnly ToDate(DateTimeOffset value) =>
         DateOnly.FromDateTime(value.Date);

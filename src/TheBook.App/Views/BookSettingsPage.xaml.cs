@@ -60,6 +60,24 @@ public sealed partial class BookSettingsPage : Page
         return await AuditNoteDialog.ShowAsync(XamlRoot, _shell.Session, today);
     }
 
+    private async void OnFeaturesClick(object sender, RoutedEventArgs args)
+    {
+        if (XamlRoot is null || _shell.Session is null)
+        {
+            return;
+        }
+
+        var saved = await FeaturesDialog.ShowAsync(XamlRoot, _shell.Session);
+        if (saved is not null)
+        {
+            _shell.ApplyFeatures(saved);
+            _viewModel.StatusText = "Book features saved.";
+            _viewModel.HasError = false;
+            await LoadAsync();
+            ShowStatus();
+        }
+    }
+
     private async void OnAddGeneralNoteClick(object sender, RoutedEventArgs args)
     {
         await _viewModel.AddGeneralNoteAsync();

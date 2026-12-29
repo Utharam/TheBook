@@ -41,9 +41,11 @@ public sealed partial class ManualJournalPage : Page, INavigationGuard, IShortcu
         SizeChanged += (_, _) => UpdateSheetWidth();
     }
 
-    public string ShortcutHints =>
-        "Tab / ↑ ↓ Move    Enter Next    = Balance    D / C Side    Ctrl+Del Remove line    " +
-        "F2 Date    F4–F9 Type    Ctrl+Enter Post    Esc Back";
+    public string ShortcutHints => _viewModel.IsFxEnabled
+        ? "Tab / ↑ ↓ Move    Enter Next    = Balance    D / C Side    Alt+X FX    Ctrl+Del Remove line    " +
+          "F2 Date    F4–F9 Type    Ctrl+Enter Post    Esc Back"
+        : "Tab / ↑ ↓ Move    Enter Next    = Balance    D / C Side    Ctrl+Del Remove line    " +
+          "F2 Date    F4–F9 Type    Ctrl+Enter Post    Esc Back";
 
     public void FocusPeriod() => DraftDateBox.FocusInput();
 
@@ -136,6 +138,27 @@ public sealed partial class ManualJournalPage : Page, INavigationGuard, IShortcu
         row.SetAccount(args.Account);
         _viewModel.AutoFillRowAmount(row);
         FocusCell(row, "Amount");
+    }
+
+    private void OnFxClick(object sender, RoutedEventArgs args)
+    {
+        if ((sender as FrameworkElement)?.DataContext is JournalLineRow row)
+        {
+            _viewModel.OpenFxEditor(row);
+            FocusFxCurrency();
+        }
+    }
+
+    private void FocusFxCurrency()
+    {
+        _ = DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+        {
+            if (FxCurrencyBox is not null)
+            {
+                FxCurrencyBox.Focus(FocusState.Keyboard);
+                FxCurrencyBox.SelectAll();
+            }
+        });
     }
 
     private void OnRemoveLine(object sender, RoutedEventArgs args)
@@ -238,6 +261,13 @@ public sealed partial class ManualJournalPage : Page, INavigationGuard, IShortcu
             _ => VoucherType.Journal,
         };
 
+        // Hide-only Sales & Purchase flag: F8/F9 do nothing while it is off.
+        if ((type is VoucherType.Sales or VoucherType.Purchase) &&
+            !_viewModel.SalesPurchaseEnabled)
+        {
+            return;
+        }
+
         // Switch in place so the entered lines are preserved (Tally-style).
         if (_viewModel.SelectedType != type)
         {
@@ -267,6 +297,14 @@ public sealed partial class ManualJournalPage : Page, INavigationGuard, IShortcu
         var index = _viewModel.Lines.IndexOf(row);
         if (index < 0)
         {
+            return;
+        }
+
+        if (e.Key == VirtualKey.X && IsKeyDown(VirtualKey.Menu) && _viewModel.IsFxEnabled)
+        {
+            e.Handled = true;
+            _viewModel.OpenFxEditor(row);
+            FocusFxCurrency();
             return;
         }
 

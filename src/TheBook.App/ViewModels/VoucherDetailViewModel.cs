@@ -25,7 +25,8 @@ public sealed partial class VoucherLineRow : ObservableObject
         string accountName,
         string debitText,
         string creditText,
-        string memo)
+        string memo,
+        string fxAnnotationText = "")
     {
         LineId = lineId;
         AccountId = accountId;
@@ -34,6 +35,7 @@ public sealed partial class VoucherLineRow : ObservableObject
         DebitText = debitText;
         CreditText = creditText;
         Memo = memo;
+        FxAnnotationText = fxAnnotationText;
     }
 
     public Guid LineId { get; }
@@ -52,6 +54,15 @@ public sealed partial class VoucherLineRow : ObservableObject
     public string CreditText { get; }
 
     public string Memo { get; }
+
+    /// <summary>
+    /// Foreign-currency annotation for this line (for example
+    /// "USD 100.00 @ 83.5025"), empty for base-currency lines. The base
+    /// debit/credit amounts above stay exactly as posted.
+    /// </summary>
+    public string FxAnnotationText { get; }
+
+    public bool HasFx => !string.IsNullOrEmpty(FxAnnotationText);
 
     [ObservableProperty]
     public partial bool IsSelected { get; set; }
@@ -396,7 +407,8 @@ public partial class VoucherDetailViewModel : ObservableObject
                 name,
                 line.AmountMinor < 0 ? FormatMinor(-line.AmountMinor, session.Settings) : string.Empty,
                 line.AmountMinor > 0 ? FormatMinor(line.AmountMinor, session.Settings) : string.Empty,
-                line.Memo ?? string.Empty));
+                line.Memo ?? string.Empty,
+                FormatFxAnnotation(line, session.Settings)));
         }
 
         if (Lines.Count > 0)
@@ -681,4 +693,28 @@ public partial class VoucherDetailViewModel : ObservableObject
 
     private static string FormatMinor(long minor, BookSettings settings) =>
         new Money(minor, settings.DecimalPlaces, settings.Currency).Format(CultureInfo.CurrentCulture);
+
+    /// <summary>
+    /// Formats one line's foreign-currency detail, or empty when the line is
+    /// in the book currency. Base-currency lines keep their amounts untouched;
+    /// only the original foreign amount and rate are annotated here.
+    /// </summary>
+    private static string FormatFxAnnotation(VoucherLine line, BookSettings settings)
+    {
+        if (string.IsNullOrWhiteSpace(line.CurrencyCode) ||
+            string.Equals(line.CurrencyCode, settings.Currency, StringComparison.OrdinalIgnoreCase) ||
+            line.FxAmountMinor is not long fxMinor ||
+            line.FxScale is not int scale ||
+            string.IsNullOrWhiteSpace(line.FxRate) ||
+            scale is < FxConversion.MinScale or > FxConversion.MaxScale)
+        {
+            return string.Empty;
+        }
+
+        var rateText = FxConversion.TryParseRate(line.FxRate, out var rate)
+            ? FxConversion.FormatRate(rate)
+            : line.FxRate;
+        var fxAmount = new Money(Math.Abs(fxMinor), scale, line.CurrencyCode).Format(CultureInfo.CurrentCulture);
+        return $"{line.CurrencyCode} {fxAmount} @ {rateText}";
+    }
 }

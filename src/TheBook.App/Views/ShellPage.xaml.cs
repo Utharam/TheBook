@@ -31,6 +31,7 @@ public sealed partial class ShellPage : Page
     private AgentConsoleDialog? _agentConsoleDialog;
     private bool _shortcutSheetOpen;
     private bool _auditNoteOpen;
+    private bool _featuresOpen;
 
     public ShellPage()
     {
@@ -52,6 +53,8 @@ public sealed partial class ShellPage : Page
         _shell.LedgerRequested += OnLedgerRequested;
         _shell.AuditNoteRequested += OnAuditNoteRequested;
         _shell.AuditLogRequested += OnAuditLogRequested;
+        _shell.FeaturesRequested += OnFeaturesRequested;
+        _shell.FeaturesChanged += OnFeaturesChanged;
         _shell.ExitRequested += OnExitRequested;
         _shell.VoucherRequested += OnVoucherRequested;
         _shell.CommandPaletteRequested += OnCommandPaletteRequested;
@@ -119,6 +122,60 @@ public sealed partial class ShellPage : Page
 
     private void OnAuditLogRequested() =>
         _ = DispatcherQueue.TryEnqueue(() => _ = NavigateToAsync("BookSettings", "AuditLog"));
+
+    private void OnFeaturesRequested() =>
+        _ = DispatcherQueue.TryEnqueue(() => _ = OpenFeaturesAsync());
+
+    private void OnFeaturesChanged() => _ = DispatcherQueue.TryEnqueue(() =>
+    {
+        UpdateFooterHints();
+        UpdateBookName();
+    });
+
+    private async void OnFeaturesClick(object sender, RoutedEventArgs args) =>
+        await OpenFeaturesAsync();
+
+    private async void OnFeaturesAccelerator(
+        KeyboardAccelerator sender,
+        KeyboardAcceleratorInvokedEventArgs args)
+    {
+        if (!_layout.Profile.IsBindingEnabled("F11") || !_shell.HasBook || HasOpenContentDialog())
+        {
+            return;
+        }
+
+        args.Handled = true;
+        await OpenFeaturesAsync();
+    }
+
+    /// <summary>
+    /// Opens the F11 Features dialog for the open book. A save applies the new
+    /// flags to live shell state immediately, so F8/F9 gating and page hints
+    /// update without a restart.
+    /// </summary>
+    private async Task OpenFeaturesAsync()
+    {
+        if (_featuresOpen || XamlRoot is null || _shell.Session is null)
+        {
+            return;
+        }
+
+        _featuresOpen = true;
+        try
+        {
+            var saved = await FeaturesDialog.ShowAsync(XamlRoot, _shell.Session);
+            if (saved is not null)
+            {
+                _shell.ApplyFeatures(saved);
+            }
+        }
+        finally
+        {
+            _featuresOpen = false;
+            UpdateFooterHints();
+            UpdateBookName();
+        }
+    }
 
     /// <summary>Opens a general audit note over the current page, without navigating away.</summary>
     private async Task OpenAuditNoteAsync()
@@ -417,6 +474,8 @@ public sealed partial class ShellPage : Page
     {
         BookNameText.Text = _shell.BookName;
         ToolTipService.SetToolTip(BookNameText, _shell.BookName);
+        FeaturesButton.Visibility = _shell.HasBook ? Visibility.Visible : Visibility.Collapsed;
+        FeaturesButton.IsEnabled = _shell.HasBook;
         UpdateFooterHints();
     }
 
@@ -425,7 +484,8 @@ public sealed partial class ShellPage : Page
         // Footer hints resolve through the active layout profile, so Familiar
         // mode lists the individual F4-F7 voucher keys it adds.
         var parts = _layout.Profile.FooterHints
-            .Where(hint => _shell.HasBook || hint.Keys is "Alt+G" or "Ctrl+K" or "F1")
+            .Where(hint => (_shell.HasBook || hint.Keys is "Alt+G" or "Ctrl+K" or "F1") &&
+                (hint.Keys is not ("F8" or "F9") || _shell.SalesPurchaseEnabled))
             .Select(hint => $"{hint.Keys}  {hint.Label}")
             .ToList();
         if (ContentFrame.Content is IShortcutHints page && !string.IsNullOrWhiteSpace(page.ShortcutHints))
@@ -536,6 +596,12 @@ public sealed partial class ShellPage : Page
         // F8/F9 resolve only in Familiar, so they stay inert in Utharam.
         var type = _layout.Profile.TryResolveEntryType(sender.Key.ToString());
         if (type is null)
+        {
+            return;
+        }
+
+        // Hide-only Sales & Purchase flag: F8/F9 do nothing while it is off.
+        if ((type is VoucherType.Sales or VoucherType.Purchase) && !_shell.SalesPurchaseEnabled)
         {
             return;
         }
@@ -779,7 +845,7 @@ public sealed partial class ShellPage : Page
 
     private bool HasOpenContentDialog()
     {
-        if (_exitDialogOpen || _commandPaletteOpen || _agentConsoleOpen || _shortcutSheetOpen || _auditNoteOpen)
+        if (_exitDialogOpen || _commandPaletteOpen || _agentConsoleOpen || _shortcutSheetOpen || _auditNoteOpen || _featuresOpen)
         {
             return true;
         }
@@ -1002,7 +1068,10 @@ public sealed partial class ShellPage : Page
         _shortcutSheetOpen = true;
         try
         {
-            var rows = _layout.Profile.ShortcutSheetRows.ToList();
+            var rows = _layout.Profile.ShortcutSheetRows
+                .Where(row => (row.Keys is not ("F8" or "F9") || _shell.SalesPurchaseEnabled) &&
+                    (_shell.HasBook || row.Keys != "F11"))
+                .ToList();
             if (ContentFrame.Content is IShortcutHints page && !string.IsNullOrWhiteSpace(page.ShortcutHints))
             {
                 rows.Add(("This screen", page.ShortcutHints));

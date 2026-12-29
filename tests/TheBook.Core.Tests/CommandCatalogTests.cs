@@ -39,6 +39,18 @@ public class CommandCatalogTests
     }
 
     [Fact]
+    public void Features_command_requires_a_book_and_uses_f11()
+    {
+        var command = CommandCatalog.All.Single(c => c.Id == "book.features");
+
+        Assert.Equal("Features", command.Target);
+        Assert.Equal(CommandGroup.Book, command.Group);
+        Assert.Equal("F11", command.Shortcut);
+        Assert.True(command.RequiresBook);
+        Assert.Contains(CommandCatalog.GlobalShortcuts, s => s.Keys == "F11" && s.Label == "Features");
+    }
+
+    [Fact]
     public void Global_shortcuts_include_the_new_entry_hint()
     {
         Assert.Contains(CommandCatalog.GlobalShortcuts, s => s.Keys == "F4–F7" && s.Label == "New entry");
@@ -61,7 +73,7 @@ public class CommandCatalogTests
     {
         var known = new[] { "Home", "CompanyLibrary", "ManualJournal", "Flows", "BalanceSheet",
             "ProfitAndLoss", "TrialBalance", "Daybook", "Ledger", "Reports", "Accounts",
-            "OpeningBalances", "Settings", "AuditNote", "ReviewScan", "BookSettings" };
+            "OpeningBalances", "Settings", "AuditNote", "ReviewScan", "BookSettings", "Features" };
         Assert.All(CommandCatalog.All, c => Assert.Contains(c.Target, known));
     }
 

@@ -15,6 +15,9 @@ public static class CommandCatalog
         new("book.library", "Company library", "Open or switch books",
             CommandGroup.Book, CommandScope.Global, null,
             ["books", "companies", "switch", "open"], RequiresBook: false, "CompanyLibrary"),
+        new("book.features", "Book features", "Turn Sales & Purchase and Forex on or off for this book (F11); flags only hide entry UI and never change posted data",
+            CommandGroup.Book, CommandScope.Global, "F11",
+            ["features", "f11", "forex", "fx", "sales", "purchase", "settings"], RequiresBook: true, "Features"),
 
         new("entry.journal", "New journal entry", "Post a manual journal voucher",
             CommandGroup.Entries, CommandScope.Entry, "F7",
@@ -85,7 +88,8 @@ public static class CommandCatalog
     [
         new("Alt+G", "Go to"),
         new("Ctrl+K", "Agent"),
-        new("F4–F7", "New entry")
+        new("F4–F7", "New entry"),
+        new("F11", "Features")
     ];
 
     public static string DisplayName(CommandGroup group) => group switch
