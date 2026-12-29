@@ -15,7 +15,7 @@ public static class CommandCatalog
         new("book.library", "Company library", "Open or switch books",
             CommandGroup.Book, CommandScope.Global, null,
             ["books", "companies", "switch", "open"], RequiresBook: false, "CompanyLibrary"),
-        new("book.features", "Book features", "Turn Sales & Purchase and Forex on or off for this book (F11); flags only hide entry UI and never change posted data",
+        new("book.features", "Book features", "Turn Sales & Purchase, Forex and Cost Centres on or off for this book (F11); flags only hide entry UI and never change posted data",
             CommandGroup.Book, CommandScope.Global, "F11",
             ["features", "f11", "forex", "fx", "sales", "purchase", "settings"], RequiresBook: true, "Features"),
 
@@ -61,6 +61,9 @@ public static class CommandCatalog
         new("report.all", "All reports", "Browse every report",
             CommandGroup.Reports, CommandScope.Report, null,
             ["reports", "hub"], RequiresBook: true, "Reports"),
+        new("reports.costcentres", "Cost Centre Summary", "Allocated, unallocated and total amounts per cost centre; ties out to the period total",
+            CommandGroup.Reports, CommandScope.Report, null,
+            ["cost centre", "cost centres", "cc", "allocation", "unallocated"], RequiresBook: true, "CostCentreReport"),
 
         new("accounts.chart", "Chart of Accounts", "Groups and accounts",
             CommandGroup.Accounts, CommandScope.List, null,
@@ -68,6 +71,9 @@ public static class CommandCatalog
         new("accounts.opening-balances", "Opening Balances", "Set starting balances",
             CommandGroup.Accounts, CommandScope.List, null,
             ["opening", "balances"], RequiresBook: true, "OpeningBalances"),
+        new("costcentres.manage", "Cost centres", "Categories and cost centres for splitting journal lines (F11)",
+            CommandGroup.Accounts, CommandScope.List, null,
+            ["cost centre", "cost centres", "cc", "categories", "masters"], RequiresBook: true, "CostCentres"),
 
         new("audit.new-note", "Add audit note", "Record an append-only audit note; it never affects balances",
             CommandGroup.Audit, CommandScope.Global, "Alt+N",

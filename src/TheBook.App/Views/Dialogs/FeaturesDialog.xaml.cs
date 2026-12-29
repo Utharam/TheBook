@@ -10,8 +10,8 @@ namespace TheBook_App.Views.Dialogs;
 /// <summary>
 /// The F11 Features dialog: per-book, hide-only feature flags persisted through
 /// <see cref="BookFeaturesRepository"/> (which also writes the feature_toggled
-/// audit event atomically). Only Sales &amp; Purchase and Forex are wired in
-/// this release; Cost Centres and Bill-wise are shown as planned, and
+/// audit event atomically). Sales &amp; Purchase, Forex and Cost Centres are
+/// wired; Bill-wise is shown as planned, and
 /// Inventory stays read-only and out of scope. Esc cancels via the standard
 /// ContentDialog close button; a failed save keeps the dialog open.
 /// </summary>
@@ -37,9 +37,6 @@ public sealed partial class FeaturesDialog : ContentDialog
 
     /// <summary>The saved features; set only after the repository accepted them.</summary>
     public BookFeatures? ResultFeatures { get; private set; }
-
-    /// <summary>Stored cost-centre flag, shown on the disabled planned toggle so it is never silently hidden.</summary>
-    public bool PlannedCostCentresOn => _original.CostCentresEnabled;
 
     /// <summary>Stored bill-wise flag, shown on the disabled planned toggle.</summary>
     public bool PlannedBillByBillOn => _original.BillByBillEnabled;
@@ -133,11 +130,20 @@ public sealed partial class FeaturesDialog : ContentDialog
         ErrorText.Visibility = Visibility.Collapsed;
         try
         {
-            // Preserve the planned flags exactly as stored: this dialog only
-            // owns Sales & Purchase, Forex, and the FX gain/loss account.
+            // Enabling Cost Centres for the first time lazily seeds the
+            // primary category; only save when that succeeds too.
+            if (!_original.CostCentresEnabled && CostCentresToggle.IsOn)
+            {
+                await new CostCentreRepository(_session).EnsurePrimaryCategoryAsync();
+            }
+
+            // Preserve the planned Bill-wise flag exactly as stored: this
+            // dialog owns Sales & Purchase, Forex, Cost Centres, and the FX
+            // gain/loss account.
             var features = _original with
             {
                 SalesPurchaseEnabled = SalesPurchaseToggle.IsOn,
+                CostCentresEnabled = CostCentresToggle.IsOn,
                 FxEnabled = FxToggle.IsOn,
                 // Keep the picked account even while Forex is off, so turning
                 // Forex back on later restores the same reservation.

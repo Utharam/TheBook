@@ -130,6 +130,7 @@
                                 <ColumnDefinition Width="160" />
                                 <ColumnDefinition Width="1.5*" />
                                 <ColumnDefinition Width="52" />
+                                <ColumnDefinition Width="118" />
                                 <ColumnDefinition Width="44" />
                             </Grid.ColumnDefinitions>
                             <TextBlock Text="ACCOUNT" Style="{StaticResource MetaLabelStyle}" />
@@ -137,6 +138,7 @@
                             <TextBlock Grid.Column="2" Text="AMOUNT" Margin="8,0,0,0" Style="{StaticResource MetaLabelStyle}" HorizontalAlignment="Right" />
                             <TextBlock Grid.Column="3" Text="MEMO" Margin="8,0,0,0" Style="{StaticResource MetaLabelStyle}" />
                             <TextBlock Grid.Column="4" Text="FX" Margin="8,0,0,0" Style="{StaticResource MetaLabelStyle}" HorizontalAlignment="Center" />
+                            <TextBlock Grid.Column="5" Text="COST CTR" Margin="8,0,0,0" Style="{StaticResource MetaLabelStyle}" HorizontalAlignment="Center" />
                         </Grid>
                         <Border Height="1" Background="{ThemeResource TheBook.LineBrush}" />
 
@@ -156,6 +158,7 @@
                                             <ColumnDefinition Width="160" />
                                             <ColumnDefinition Width="1.5*" />
                                             <ColumnDefinition Width="52" />
+                                            <ColumnDefinition Width="118" />
                                             <ColumnDefinition Width="44" />
                                         </Grid.ColumnDefinitions>
                                         <controls:AccountComboPicker
@@ -198,6 +201,15 @@
                                             AutomationProperties.Name="Foreign currency details" />
                                         <Button
                                             Grid.Column="5"
+                                            Tag="Cc"
+                                            Content="{Binding CostCentreChipText}"
+                                            Margin="8,0,0,0"
+                                            Click="OnCcClick"
+                                            Visibility="{Binding ShowCcButton, Converter={StaticResource BoolToVisibility}}"
+                                            ToolTipService.ToolTip="Split this line across cost centres (Alt+C)"
+                                            AutomationProperties.Name="Cost centre allocation" />
+                                        <Button
+                                            Grid.Column="6"
                                             Tag="Remove"
                                             Content="&#xE711;"
                                             FontFamily="{ThemeResource SymbolThemeFontFamily}"
@@ -214,6 +226,13 @@
                                         FontSize="11"
                                         Foreground="{ThemeResource TheBook.InkSecondaryBrush}"
                                         Visibility="{Binding HasFx, Converter={StaticResource BoolToVisibility}}" />
+                                    <TextBlock
+                                        Text="{Binding CostCentreAnnotationText}"
+                                        Margin="0,2,0,0"
+                                        FontFamily="{StaticResource TheBook.MonoFontFamily}"
+                                        FontSize="11"
+                                        Foreground="{ThemeResource TheBook.InkSecondaryBrush}"
+                                        Visibility="{Binding HasCostAllocations, Converter={StaticResource BoolToVisibility}}" />
                                     </StackPanel>
                                 </DataTemplate>
                             </ListView.ItemTemplate>

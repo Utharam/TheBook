@@ -1,7 +1,9 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml.Navigation;
+using TheBook_App.ViewModels;
 using Windows.System;
 
 namespace TheBook_App.Views;
@@ -10,20 +12,23 @@ namespace TheBook_App.Views;
 /// The Reports rail destination: a small hub linking the financial reports.
 /// Each report owns its own filters, totals, and export.
 /// Keyboard: T opens Trial Balance, P opens Profit &amp; Loss, B opens Balance Sheet,
-/// R opens Ratio Analysis.
+/// R opens Ratio Analysis, S opens Review Scan, C opens Cost Centre Summary.
 /// </summary>
 public sealed partial class ReportsPage : Page, IFocusLanding, IShortcutHints
 {
+    private readonly ShellViewModel _shell;
     private bool _loaded;
 
     public ReportsPage()
     {
         InitializeComponent();
+        _shell = AppHost.Services.GetRequiredService<ShellViewModel>();
         Loaded += (_, _) => _loaded = true;
     }
 
-    public string ShortcutHints =>
-        "T Trial balance    P Profit & loss    B Balance sheet    R Ratio analysis    S Review scan    Tab Choose report";
+    public string ShortcutHints => _shell.CostCentresEnabled
+        ? "T Trial balance    P Profit & loss    B Balance sheet    R Ratio analysis    S Review scan    C Cost centre summary    Tab Choose report"
+        : "T Trial balance    P Profit & loss    B Balance sheet    R Ratio analysis    S Review scan    Tab Choose report";
 
     public void FocusOnEntered(NavigationMode mode)
     {
@@ -43,6 +48,8 @@ public sealed partial class ReportsPage : Page, IFocusLanding, IShortcutHints
 
     private void OnReviewScanClick(object sender, RoutedEventArgs args) => OpenReviewScan();
 
+    private void OnCostCentreReportClick(object sender, RoutedEventArgs args) => OpenCostCentreReport();
+
     private void OpenTrialBalance() => Frame?.Navigate(typeof(TrialBalancePage));
 
     private void OpenProfitAndLoss() => Frame?.Navigate(typeof(ProfitAndLossPage));
@@ -52,6 +59,8 @@ public sealed partial class ReportsPage : Page, IFocusLanding, IShortcutHints
     private void OpenRatioAnalysis() => Frame?.Navigate(typeof(RatioAnalysisPage));
 
     private void OpenReviewScan() => Frame?.Navigate(typeof(ReviewScanPage));
+
+    private void OpenCostCentreReport() => Frame?.Navigate(typeof(CostCentreReportPage));
 
     private void OnTrialBalanceAccelerator(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
     {
@@ -81,5 +90,11 @@ public sealed partial class ReportsPage : Page, IFocusLanding, IShortcutHints
     {
         args.Handled = true;
         OpenReviewScan();
+    }
+
+    private void OnCostCentreReportAccelerator(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        args.Handled = true;
+        OpenCostCentreReport();
     }
 }

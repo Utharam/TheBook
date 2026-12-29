@@ -380,7 +380,9 @@ public sealed partial class ShellPage : Page
             || t == typeof(TrialBalancePage)
             || t == typeof(ProfitAndLossPage)
             || t == typeof(BalanceSheetPage)
+            || t == typeof(CostCentreReportPage)
             || t == typeof(RatioAnalysisPage) => "Reports",
+        Type t when t == typeof(CostCentresPage) => "Settings",
         Type t when t == typeof(OpeningBalancesPage) => "OpeningBalances",
         Type t when t == typeof(ChartOfAccountsPage) => "Accounts",
         Type t when t == typeof(SettingsPage) || t == typeof(BookSettingsPage) => "Settings",
@@ -411,6 +413,8 @@ public sealed partial class ShellPage : Page
         "BookSettings" => (typeof(BookSettingsPage), "Settings"),
         "OpeningBalances" => (typeof(OpeningBalancesPage), "OpeningBalances"),
         "ManualJournal" => (typeof(ManualJournalPage), null),
+        "CostCentres" => (typeof(CostCentresPage), "Settings"),
+        "CostCentreReport" => (typeof(CostCentreReportPage), "Reports"),
         _ => (typeof(HomePage), "Home"),
     };
 
@@ -485,7 +489,8 @@ public sealed partial class ShellPage : Page
         // mode lists the individual F4-F7 voucher keys it adds.
         var parts = _layout.Profile.FooterHints
             .Where(hint => (_shell.HasBook || hint.Keys is "Alt+G" or "Ctrl+K" or "F1") &&
-                (hint.Keys is not ("F8" or "F9") || _shell.SalesPurchaseEnabled))
+                (hint.Keys is not ("F8" or "F9") || _shell.SalesPurchaseEnabled) &&
+                (hint.Keys is not "Alt+C" || _shell.CostCentresEnabled))
             .Select(hint => $"{hint.Keys}  {hint.Label}")
             .ToList();
         if (ContentFrame.Content is IShortcutHints page && !string.IsNullOrWhiteSpace(page.ShortcutHints))
@@ -771,6 +776,8 @@ public sealed partial class ShellPage : Page
         "BookSettings" => "Book settings",
         "ManualJournal" => "New entry",
         "ReviewScan" => "Review scan",
+        "CostCentres" => "Cost centres",
+        "CostCentreReport" => "Cost Centre Summary",
         "CompanyLibrary" => "Company library",
         _ => tag,
     };
@@ -1070,6 +1077,7 @@ public sealed partial class ShellPage : Page
         {
             var rows = _layout.Profile.ShortcutSheetRows
                 .Where(row => (row.Keys is not ("F8" or "F9") || _shell.SalesPurchaseEnabled) &&
+                    (row.Keys is not "Alt+C" || _shell.CostCentresEnabled) &&
                     (_shell.HasBook || row.Keys != "F11"))
                 .ToList();
             if (ContentFrame.Content is IShortcutHints page && !string.IsNullOrWhiteSpace(page.ShortcutHints))

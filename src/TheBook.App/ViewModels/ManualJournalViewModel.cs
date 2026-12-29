@@ -4,6 +4,7 @@ using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using TheBook.Core;
+using TheBook.Core.CostCentres;
 using TheBook.Data;
 using TheBook.Reports;
 
@@ -109,6 +110,91 @@ public sealed partial class JournalLineRow : ObservableObject
         FxScaleInput = "2";
     }
 
+    // ---- Cost-centre allocation for this line (F11 Cost Centres) ----
+    // Magnitudes are stored positive; the sign is applied from Side when the
+    // draft is built, so flipping Dr/Cr keeps the split on the line's side.
+
+    /// <summary>One saved split on this line: an active leaf centre and a positive magnitude.</summary>
+    public sealed record RowAllocation(Guid CostCentreId, string CentreLabel, long AmountMinor, string AmountText);
+
+    private readonly List<RowAllocation> _costAllocations = [];
+
+    /// <summary>The saved cost-centre splits on this line (empty = unallocated).</summary>
+    public IReadOnlyList<RowAllocation> CostAllocations => _costAllocations;
+
+    /// <summary>True while the book's Cost Centres feature is on; drives the CC button.</summary>
+    [ObservableProperty]
+    public partial bool ShowCcButton { get; set; }
+
+    public bool HasCostAllocations => _costAllocations.Count > 0;
+
+    /// <summary>Compact chip text: "No allocation", "1 centre · x", or "n splits · total".</summary>
+    public string CostCentreChipText
+    {
+        get
+        {
+            if (_costAllocations.Count == 0)
+            {
+                return "No allocation";
+            }
+
+            var totalText = !string.IsNullOrEmpty(CostCentreTotalText)
+                ? CostCentreTotalText
+                : _costAllocations[0].AmountText;
+            return _costAllocations.Count == 1
+                ? $"1 centre · {totalText}"
+                : $"{_costAllocations.Count} splits · {totalText}";
+        }
+    }
+
+    /// <summary>
+    /// Summed chip amount in the book's formatting, set by the view model when
+    /// allocations are assigned; falls back to the first split's text.
+    /// </summary>
+    public string CostCentreTotalText { get; set; } = string.Empty;
+
+    /// <summary>Detailed annotation, e.g. "CC: Sales (S1) — 5,000.00 · Rent — 2,500.00".</summary>
+    public string CostCentreAnnotationText => _costAllocations.Count == 0
+        ? string.Empty
+        : "CC: " + string.Join(" · ", _costAllocations.Select(allocation => $"{allocation.CentreLabel} — {allocation.AmountText}"));
+
+    /// <summary>Replaces this line's splits and refreshes the chip/annotation.</summary>
+    public void SetCostAllocations(IEnumerable<RowAllocation> allocations)
+    {
+        _costAllocations.Clear();
+        _costAllocations.AddRange(allocations);
+        NotifyCostCentreChanged();
+    }
+
+    /// <summary>Removes every split, returning the line to unallocated.</summary>
+    public void ClearCostAllocations()
+    {
+        if (_costAllocations.Count == 0)
+        {
+            return;
+        }
+
+        _costAllocations.Clear();
+        NotifyCostCentreChanged();
+    }
+
+    private void NotifyCostCentreChanged()
+    {
+        OnPropertyChanged(nameof(HasCostAllocations));
+        OnPropertyChanged(nameof(CostCentreChipText));
+        OnPropertyChanged(nameof(CostCentreAnnotationText));
+    }
+
+    partial void OnAmountInputChanged(string value)
+    {
+        // Editing the amount invalidates any split that was sized to the old
+        // amount; clear it visibly instead of posting a mismatched split.
+        if (_costAllocations.Count > 0)
+        {
+            ClearCostAllocations();
+        }
+    }
+
     partial void OnFxCurrencyChanged(string value) => NotifyFxChanged();
 
     partial void OnFxAmountInputChanged(string value) => NotifyFxChanged();
@@ -125,7 +211,7 @@ public sealed partial class JournalLineRow : ObservableObject
 }
 
 /// <summary>The read-only preview of one drafted line, with natural amounts.</summary>
-public sealed record JournalPreviewRow(string AccountLabel, string SideText, string AmountText, string Memo, string FxAnnotation = "");
+public sealed record JournalPreviewRow(string AccountLabel, string SideText, string AmountText, string Memo, string FxAnnotation = "", string CostCentreAnnotation = "");
 
 /// <summary>
 /// A request to open the New entry page with an initial voucher type and,
@@ -249,6 +335,10 @@ public partial class ManualJournalViewModel : ObservableObject
     /// <summary>True while the book's Sales &amp; Purchase feature (F11) is on.</summary>
     public bool SalesPurchaseEnabled => _features.SalesPurchaseEnabled;
 
+    /// <summary>True while the book's Cost Centres feature (F11) is on; drives the per-line CC editor.</summary>
+    [ObservableProperty]
+    public partial bool IsCostCentresEnabled { get; set; }
+
     /// <summary>The line whose FX details the editor panel is editing, if any.</summary>
     [ObservableProperty]
     public partial JournalLineRow? SelectedFxRow { get; set; }
@@ -283,6 +373,7 @@ public partial class ManualJournalViewModel : ObservableObject
     {
         _features = _shell.Features;
         IsFxEnabled = _features.FxEnabled;
+        IsCostCentresEnabled = _features.CostCentresEnabled;
         OnPropertyChanged(nameof(SalesPurchaseEnabled));
         AvailableTypes = _features.SalesPurchaseEnabled
             ? EntryTypes
@@ -290,6 +381,14 @@ public partial class ManualJournalViewModel : ObservableObject
         foreach (var row in Lines)
         {
             row.ShowFxButton = IsFxEnabled;
+            row.ShowCcButton = IsCostCentresEnabled;
+            if (!IsCostCentresEnabled)
+            {
+                // Hide-only: unsaved draft splits are dropped so posting can
+                // never carry allocations the book no longer accepts. Posted
+                // vouchers are untouched (see Voucher Detail).
+                row.ClearCostAllocations();
+            }
         }
 
         if (!IsFxEnabled && IsFxEditorOpen)
@@ -495,6 +594,25 @@ public partial class ManualJournalViewModel : ObservableObject
                 }
             }
 
+            // Labels for duplicated splits (names only; the dialog reloads its own list).
+            var centreLabels = new Dictionary<Guid, string>();
+            if (IsCostCentresEnabled && source?.Lines.Any(line => line.CostAllocations is { Count: > 0 }) == true)
+            {
+                try
+                {
+                    foreach (var centre in await new CostCentreRepository(session).GetCentresAsync())
+                    {
+                        centreLabels[centre.Id] = centre.Code is { Length: > 0 } code
+                            ? $"{centre.Name} ({code})"
+                            : centre.Name;
+                    }
+                }
+                catch (Exception exception) when (exception is IOException or InvalidOperationException)
+                {
+                    // Labels fall back to ids below; posting revalidates anyway.
+                }
+            }
+
             ResetDraftFields();
             ResetRows();
 
@@ -527,7 +645,7 @@ public partial class ManualJournalViewModel : ObservableObject
                 foreach (var line in source.Lines)
                 {
                     _accounts.TryGetValue(line.AccountId, out var account);
-                    var row = new JournalLineRow { Choices = AccountChoices, ShowFxButton = IsFxEnabled };
+                    var row = new JournalLineRow { Choices = AccountChoices, ShowFxButton = IsFxEnabled, ShowCcButton = IsCostCentresEnabled };
                     row.SetAccount(account);
                     row.SideIndex = line.AmountMinor < 0 ? 0 : 1;
                     row.AmountInput = FormatMinor(Math.Abs(line.AmountMinor));
@@ -541,6 +659,16 @@ public partial class ManualJournalViewModel : ObservableObject
                             .Format(CultureInfo.CurrentCulture);
                         row.FxRateInput = line.FxRate ?? string.Empty;
                         row.FxScaleInput = fxScale.ToString(CultureInfo.InvariantCulture);
+                    }
+                    if (IsCostCentresEnabled && line.CostAllocations is { Count: > 0 } splits)
+                    {
+                        // Copy after the amount is set: amount edits clear splits.
+                        row.CostCentreTotalText = FormatMinor(splits.Sum(split => Math.Abs(split.AmountMinor)));
+                        row.SetCostAllocations(splits.Select(split => new JournalLineRow.RowAllocation(
+                            split.CostCentreId,
+                            centreLabels.GetValueOrDefault(split.CostCentreId, $"Cost centre {split.CostCentreId:N}"),
+                            Math.Abs(split.AmountMinor),
+                            FormatMinor(Math.Abs(split.AmountMinor)))));
                     }
                     AttachRow(row);
                     Lines.Add(row);
@@ -895,6 +1023,7 @@ public partial class ManualJournalViewModel : ObservableObject
                 string.IsNullOrWhiteSpace(row.AmountInput) &&
                 string.IsNullOrWhiteSpace(row.Memo) &&
                 !row.HasFx &&
+                !row.HasCostAllocations &&
                 !_touchedRows.Contains(row))
             {
                 continue;
@@ -952,6 +1081,40 @@ public partial class ManualJournalViewModel : ObservableObject
                     FxRate = FxConversion.FormatRate(fx.Rate),
                     FxAmountMinor = signedFxMinor,
                     FxScale = fx.Scale,
+                };
+            }
+
+            if (row.HasCostAllocations)
+            {
+                if (!IsCostCentresEnabled)
+                {
+                    invalidLineCount++;
+                    if (reportError)
+                    {
+                        lineErrors.Add($"Line {i + 1}: cost centre allocations need the Cost Centres feature (F11). Clear them or turn the feature on.");
+                    }
+
+                    continue;
+                }
+
+                var allocatedTotal = row.CostAllocations.Sum(allocation => allocation.AmountMinor);
+                if (allocatedTotal != minor)
+                {
+                    invalidLineCount++;
+                    if (reportError)
+                    {
+                        lineErrors.Add($"Line {i + 1}: cost centre splits add up to {FormatMinor(allocatedTotal)}, not the line amount {FormatMinor(minor)}. Reopen the CC editor (Alt+C).");
+                    }
+
+                    continue;
+                }
+
+                var sign = row.Side == DebitCredit.Debit ? -1L : 1L;
+                draftLine = draftLine with
+                {
+                    CostAllocations = row.CostAllocations
+                        .Select(allocation => new CostCentreAllocationInput(allocation.CostCentreId, sign * allocation.AmountMinor))
+                        .ToList(),
                 };
             }
 
@@ -1022,7 +1185,10 @@ public partial class ManualJournalViewModel : ObservableObject
                 draft.AmountMinor < 0 ? "Dr" : "Cr",
                 FormatMinor(Math.Abs(draft.AmountMinor)),
                 draft.Memo ?? string.Empty,
-                FormatFxAnnotation(draft)));
+                FormatFxAnnotation(draft),
+                draft.CostAllocations is { Count: > 0 } splits
+                    ? "CC: " + string.Join(" · ", splits.Select(split => $"{split.CostCentreId:N} — {FormatMinor(Math.Abs(split.AmountMinor))}"))
+                    : string.Empty));
         }
     }
 
@@ -1032,10 +1198,49 @@ public partial class ManualJournalViewModel : ObservableObject
         {
             Choices = AccountChoices,
             ShowFxButton = IsFxEnabled,
+            ShowCcButton = IsCostCentresEnabled,
             SideIndex = Lines.Count % 2 == 0 ? 0 : 1,
         };
         AttachRow(row);
         Lines.Add(row);
+    }
+
+    /// <summary>
+    /// Parses a row's amount as a positive magnitude for the CC editor.
+    /// Returns false (with guidance in <see cref="ErrorText"/>) when the amount
+    /// is absent or invalid, so the dialog never opens on a line it cannot split.
+    /// </summary>
+    public bool TryGetRowAmountMinor(JournalLineRow row, out long amountMinor)
+    {
+        amountMinor = 0;
+        if (!IsCostCentresEnabled)
+        {
+            ErrorText = "Cost Centres is turned off for this book (F11). Enable it there to split a line across cost centres.";
+            return false;
+        }
+
+        if (_settings is null ||
+            !AmountExpression.TryEvaluateMinor(row.AmountInput, _settings.DecimalPlaces, CultureInfo.CurrentCulture, out amountMinor) ||
+            amountMinor <= 0)
+        {
+            ErrorText = "Enter a positive amount on the line first, then press CC (Alt+C) to split it across cost centres.";
+            return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>Stores dialog-approved signed splits on a row as positive magnitudes.</summary>
+    public void ApplyCostAllocations(JournalLineRow row, IReadOnlyList<CostCentreAllocationInput> signed, IReadOnlyDictionary<Guid, string> centreLabels)
+    {
+        row.CostCentreTotalText = FormatMinor(signed.Sum(allocation => Math.Abs(allocation.AmountMinor)));
+        row.SetCostAllocations(signed.Select(allocation => new JournalLineRow.RowAllocation(
+            allocation.CostCentreId,
+            centreLabels.GetValueOrDefault(allocation.CostCentreId, $"Cost centre {allocation.CostCentreId:N}"),
+            Math.Abs(allocation.AmountMinor),
+            FormatMinor(Math.Abs(allocation.AmountMinor)))));
+        MarkDirtyIfReady();
+        Recalculate();
     }
 
     /// <summary>Normalises a typed amount or expression (for example 1200+18%) to money.</summary>

@@ -76,10 +76,10 @@
                 <ToggleSwitch
                     x:Name="CostCentresToggle"
                     Header="Cost centres"
-                    IsEnabled="False"
-                    AutomationProperties.Name="Cost centres planned" />
+                    Toggled="OnFeatureToggled"
+                    AutomationProperties.Name="Cost centres enabled" />
                 <TextBlock
-                    Text="Planned — the cost-centre entry screens are not in this release, so there is nothing to switch on yet."
+                    Text="When on, a journal line can be split across cost centres (CC button or Alt+C) and the Cost Centre Summary report appears. Turning it off only hides those screens — posted allocations and history stay untouched and still show on vouchers."
                     TextWrapping="Wrap"
                     Style="{StaticResource TheBook.HintTextBlockStyle}" />
             </StackPanel>

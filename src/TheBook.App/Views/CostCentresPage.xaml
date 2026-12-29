@@ -1,0 +1,168 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<Page
+    x:Class="TheBook_App.Views.CostCentresPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:local="using:TheBook_App.Views"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="d">
+
+    <Page.Resources>
+        <local:InverseBoolToVisibilityConverter x:Key="InverseBoolToVisibility" />
+        <Style x:Key="MetaLabelStyle" TargetType="TextBlock">
+            <Setter Property="FontFamily" Value="{StaticResource TheBook.MonoFontFamily}" />
+            <Setter Property="FontSize" Value="10" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="CharacterSpacing" Value="60" />
+            <Setter Property="Foreground" Value="{ThemeResource TheBook.InkSecondaryBrush}" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+    </Page.Resources>
+
+    <Grid Background="{ThemeResource TheBook.PaperBrush}" Padding="{StaticResource TheBook.PagePadding}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <StackPanel Spacing="4">
+            <TextBlock Text="Cost centres" Style="{StaticResource TheBook.PageTitleTextBlockStyle}" />
+            <TextBlock
+                Text="{Binding StatusText}"
+                TextWrapping="Wrap"
+                Style="{StaticResource TheBook.HintTextBlockStyle}" />
+        </StackPanel>
+
+        <Border
+            Grid.Row="1"
+            Margin="0,12,0,0"
+            Padding="12"
+            BorderBrush="{ThemeResource TheBook.LineBrush}"
+            BorderThickness="1"
+            CornerRadius="8"
+            Background="{ThemeResource TheBook.SurfaceAltBrush}"
+            Visibility="{Binding DisabledBannerVisibility}">
+            <StackPanel Orientation="Horizontal" Spacing="12">
+                <TextBlock
+                    Text="Cost Centres is off for this book (F11 Features). Masters are read-only here; turning the feature off never deletes centres or posted allocations."
+                    TextWrapping="Wrap"
+                    VerticalAlignment="Center" />
+                <Button Content="Open F11 Features…" Click="OnFeaturesClick" VerticalAlignment="Center" />
+            </StackPanel>
+        </Border>
+
+        <Grid Grid.Row="2" Margin="0,12,0,0" ColumnSpacing="16">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="320" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <!-- Categories -->
+            <StackPanel Spacing="8">
+                <TextBlock Text="CATEGORIES" Style="{StaticResource MetaLabelStyle}" />
+                <ListView
+                    ItemsSource="{Binding Categories}"
+                    SelectedItem="{Binding SelectedCategory, Mode=TwoWay}"
+                    Height="180"
+                    AutomationProperties.Name="Cost categories">
+                    <ListView.ItemTemplate>
+                        <DataTemplate>
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <TextBlock Text="{Binding Name}" />
+                                <TextBlock Text="· inactive" Visibility="{Binding IsActive, Converter={StaticResource InverseBoolToVisibility}}" Style="{StaticResource TheBook.HintTextBlockStyle}" />
+                            </StackPanel>
+                        </DataTemplate>
+                    </ListView.ItemTemplate>
+                </ListView>
+                <TextBox
+                    x:Name="NewCategoryBox"
+                    Header="New category name"
+                    AutomationProperties.Name="New category name"
+                    Text="{Binding NewCategoryName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                    IsEnabled="{Binding CanEdit}" />
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Button Content="Create category" Command="{Binding CreateCategoryCommand}" IsEnabled="{Binding CanEdit}" />
+                </StackPanel>
+                <TextBox
+                    Header="Selected category name"
+                    AutomationProperties.Name="Selected category name"
+                    Text="{Binding CategoryNameEdit, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                    IsEnabled="{Binding CanEdit}" />
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Button Content="Save category" Command="{Binding SaveCategoryCommand}" IsEnabled="{Binding CanEdit}" />
+                    <Button Content="Deactivate category" Command="{Binding DeactivateCategoryCommand}" IsEnabled="{Binding CanEdit}" />
+                </StackPanel>
+                <TextBlock
+                    Text="Deactivation never deletes: historical allocations and reports are preserved."
+                    TextWrapping="Wrap"
+                    Style="{StaticResource TheBook.HintTextBlockStyle}" />
+            </StackPanel>
+
+            <!-- Centres + editor -->
+            <Grid ColumnSpacing="16">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="340" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Spacing="8">
+                    <TextBlock Text="COST CENTRES" Style="{StaticResource MetaLabelStyle}" />
+                    <ListView
+                        ItemsSource="{Binding Centres}"
+                        SelectedItem="{Binding SelectedCentreRow, Mode=TwoWay}"
+                        Height="430"
+                        AutomationProperties.Name="Cost centres">
+                        <ListView.ItemTemplate>
+                            <DataTemplate>
+                                <Grid ColumnSpacing="12">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="70" />
+                                        <ColumnDefinition Width="70" />
+                                        <ColumnDefinition Width="80" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding Centre.Name}" Margin="{Binding IndentMargin}" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Text="{Binding CategoryName}" Style="{StaticResource TheBook.HintTextBlockStyle}" />
+                                    </StackPanel>
+                                    <TextBlock Grid.Column="1" Text="{Binding CodeText}" FontFamily="{StaticResource TheBook.MonoFontFamily}" FontSize="12" />
+                                    <TextBlock Grid.Column="2" Text="{Binding KindText}" FontSize="12" />
+                                    <TextBlock Grid.Column="3" Text="{Binding ActiveText}" FontSize="12" />
+                                </Grid>
+                            </DataTemplate>
+                        </ListView.ItemTemplate>
+                    </ListView>
+                </StackPanel>
+
+                <StackPanel Grid.Column="1" Spacing="8">
+                    <TextBlock Text="CENTRE EDITOR" Style="{StaticResource MetaLabelStyle}" />
+                    <TextBlock
+                        Text="Category is fixed once a centre exists; use the category list to choose where a new centre belongs."
+                        TextWrapping="Wrap"
+                        Style="{StaticResource TheBook.HintTextBlockStyle}" />
+                    <TextBox Header="Name" AutomationProperties.Name="Centre name"
+                        Text="{Binding CentreName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanEdit}" />
+                    <TextBox Header="Code (optional)" AutomationProperties.Name="Centre code"
+                        Text="{Binding CentreCode, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanEdit}" />
+                    <TextBox Header="Description (optional)" AutomationProperties.Name="Centre description"
+                        Text="{Binding CentreDescription, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanEdit}" />
+                    <ComboBox Header="Parent group (same category, optional)" AutomationProperties.Name="Parent group"
+                        ItemsSource="{Binding ParentOptions}" SelectedItem="{Binding SelectedParent, Mode=TwoWay}"
+                        DisplayMemberPath="Name" MinWidth="200" IsEnabled="{Binding CanEdit}" />
+                    <ToggleSwitch Header="Group (can contain centres)" AutomationProperties.Name="Centre is group"
+                        IsOn="{Binding CentreIsGroup, Mode=TwoWay}" IsEnabled="{Binding CanEdit}" />
+                    <ToggleSwitch Header="Active" AutomationProperties.Name="Centre is active"
+                        IsOn="{Binding CentreIsActive, Mode=TwoWay}" IsEnabled="{Binding CanEdit}"
+                        ToolTipService.ToolTip="Turn Active on to reactivate an inactive centre" />
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button Content="New centre" Command="{Binding NewCentreCommand}" IsEnabled="{Binding CanEdit}" />
+                        <Button Content="Save centre" Style="{StaticResource TheBook.AccentButtonStyle}"
+                            Command="{Binding SaveCentreCommand}" IsEnabled="{Binding CanEdit}" />
+                        <Button Content="Deactivate centre" Command="{Binding DeactivateCentreCommand}" IsEnabled="{Binding CanEdit}" />
+                    </StackPanel>
+                </StackPanel>
+            </Grid>
+        </Grid>
+    </Grid>
+</Page>

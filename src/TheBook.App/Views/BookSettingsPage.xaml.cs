@@ -78,6 +78,9 @@ public sealed partial class BookSettingsPage : Page
         }
     }
 
+    private void OnCostCentresClick(object sender, RoutedEventArgs args) =>
+        _shell.RequestNavigation("CostCentres");
+
     private async void OnAddGeneralNoteClick(object sender, RoutedEventArgs args)
     {
         await _viewModel.AddGeneralNoteAsync();

@@ -13,6 +13,7 @@
         <KeyboardAccelerator Key="B" Invoked="OnBalanceSheetAccelerator" />
         <KeyboardAccelerator Key="R" Invoked="OnRatioAnalysisAccelerator" />
         <KeyboardAccelerator Key="S" Invoked="OnReviewScanAccelerator" />
+        <KeyboardAccelerator Key="C" Invoked="OnCostCentreReportAccelerator" />
     </Page.KeyboardAccelerators>
 
     <Grid Background="{ThemeResource TheBook.PaperBrush}" Padding="{StaticResource TheBook.PagePadding}">
@@ -100,6 +101,20 @@
                         Click="OnReviewScanClick" />
                     <TextBlock
                         Text="Dormant accounts, stopped recurring items, and sharp pattern changes. Attestations never change balances."
+                        Style="{StaticResource TheBook.HintTextBlockStyle}" />
+                </StackPanel>
+
+                <StackPanel Spacing="2">
+                    <HyperlinkButton
+                        Content="Cost Centre Summary"
+                        HorizontalAlignment="Left"
+                        Padding="0"
+                        FontSize="16"
+                        FontWeight="SemiBold"
+                        Foreground="{ThemeResource TheBook.AccentInkBrush}"
+                        Click="OnCostCentreReportClick" />
+                    <TextBlock
+                        Text="Allocated, unallocated, and total amounts per cost centre for a date range. (C)"
                         Style="{StaticResource TheBook.HintTextBlockStyle}" />
                 </StackPanel>
             </StackPanel>

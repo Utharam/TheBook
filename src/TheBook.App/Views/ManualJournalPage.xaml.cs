@@ -10,6 +10,7 @@ using TheBook.Core;
 using TheBook_App.Controls;
 using TheBook_App.Services;
 using TheBook_App.ViewModels;
+using TheBook_App.Views.Dialogs;
 using Windows.System;
 using Windows.UI.Core;
 
@@ -41,11 +42,24 @@ public sealed partial class ManualJournalPage : Page, INavigationGuard, IShortcu
         SizeChanged += (_, _) => UpdateSheetWidth();
     }
 
-    public string ShortcutHints => _viewModel.IsFxEnabled
-        ? "Tab / ↑ ↓ Move    Enter Next    = Balance    D / C Side    Alt+X FX    Ctrl+Del Remove line    " +
-          "F2 Date    F4–F9 Type    Ctrl+Enter Post    Esc Back"
-        : "Tab / ↑ ↓ Move    Enter Next    = Balance    D / C Side    Ctrl+Del Remove line    " +
-          "F2 Date    F4–F9 Type    Ctrl+Enter Post    Esc Back";
+    public string ShortcutHints
+    {
+        get
+        {
+            var hints = "Tab / ↑ ↓ Move    Enter Next    = Balance    D / C Side    ";
+            if (_viewModel.IsFxEnabled)
+            {
+                hints += "Alt+X FX    ";
+            }
+
+            if (_viewModel.IsCostCentresEnabled)
+            {
+                hints += "Alt+C Cost centre    ";
+            }
+
+            return hints + "Ctrl+Del Remove line    F2 Date    F4–F9 Type    Ctrl+Enter Post    Esc Back";
+        }
+    }
 
     public void FocusPeriod() => DraftDateBox.FocusInput();
 
@@ -146,6 +160,53 @@ public sealed partial class ManualJournalPage : Page, INavigationGuard, IShortcu
         {
             _viewModel.OpenFxEditor(row);
             FocusFxCurrency();
+        }
+    }
+
+    private async void OnCcClick(object sender, RoutedEventArgs args)
+    {
+        if ((sender as FrameworkElement)?.DataContext is JournalLineRow row)
+        {
+            await OpenCostCentreAllocationAsync(row);
+        }
+    }
+
+    /// <summary>Opens the CC split dialog for one line (CC button or Alt+C).</summary>
+    private async Task OpenCostCentreAllocationAsync(JournalLineRow row)
+    {
+        var session = _shell.Session;
+        if (session is null || !_viewModel.TryGetRowAmountMinor(row, out var amountMinor))
+        {
+            return; // guidance is already in the view model's ErrorText
+        }
+
+        if (XamlRoot is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var existing = row.CostAllocations
+                .Select(allocation => new TheBook.Core.CostCentres.CostCentreAllocationInput(
+                    allocation.CostCentreId,
+                    row.Side == DebitCredit.Debit ? -allocation.AmountMinor : allocation.AmountMinor))
+                .ToList();
+            var (allocations, labels) = await CostCentreAllocationDialog.ShowAsync(
+                XamlRoot,
+                session,
+                row.Side == DebitCredit.Debit,
+                amountMinor,
+                string.IsNullOrEmpty(row.AccountLabel) ? "This line" : row.AccountLabel,
+                existing);
+            if (allocations is not null)
+            {
+                _viewModel.ApplyCostAllocations(row, allocations, labels);
+            }
+        }
+        catch (Exception exception) when (exception is IOException or InvalidOperationException)
+        {
+            _viewModel.ErrorText = "The cost centre allocation could not be opened: " + exception.Message;
         }
     }
 
@@ -275,7 +336,7 @@ public sealed partial class ManualJournalPage : Page, INavigationGuard, IShortcu
         }
     }
 
-    private void OnLinesPreviewKeyDown(object sender, KeyRoutedEventArgs e)
+    private async void OnLinesPreviewKeyDown(object sender, KeyRoutedEventArgs e)
     {
         var cell = FindTaggedCell(e.OriginalSource as DependencyObject);
         if (cell is AccountComboPicker { IsSuggestionListOpen: true })
@@ -297,6 +358,14 @@ public sealed partial class ManualJournalPage : Page, INavigationGuard, IShortcu
         var index = _viewModel.Lines.IndexOf(row);
         if (index < 0)
         {
+            return;
+        }
+
+        if (e.Key == VirtualKey.C && IsKeyDown(VirtualKey.Menu) && _viewModel.IsCostCentresEnabled)
+        {
+            // Alt+C must win over the plain C side-switch below.
+            e.Handled = true;
+            await OpenCostCentreAllocationAsync(row);
             return;
         }
 
@@ -408,7 +477,7 @@ public sealed partial class ManualJournalPage : Page, INavigationGuard, IShortcu
         {
             if (source is FrameworkElement element &&
                 element.Tag is string tag &&
-                tag is "Account" or "Side" or "Amount" or "Memo" or "Remove")
+                tag is "Account" or "Side" or "Amount" or "Memo" or "Cc" or "Remove")
             {
                 return element;
             }

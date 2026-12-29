@@ -1,0 +1,152 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<Page
+    x:Class="TheBook_App.Views.CostCentreReportPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:TheBook_App.Controls"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="d">
+
+    <Page.KeyboardAccelerators>
+        <KeyboardAccelerator Key="E" Modifiers="Control" Invoked="OnExportAccelerator" />
+    </Page.KeyboardAccelerators>
+
+    <Grid Background="{ThemeResource TheBook.PaperBrush}" Padding="{StaticResource TheBook.PagePadding}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <StackPanel>
+            <TextBlock Text="Reports — Cost Centre Summary" Style="{StaticResource TheBook.PageTitleTextBlockStyle}" />
+            <TextBlock
+                Text="Allocated + Unallocated = Total for every category, so this ties out to the period's voucher lines."
+                Margin="0,4,0,0"
+                TextWrapping="Wrap"
+                Style="{StaticResource TheBook.HintTextBlockStyle}" />
+        </StackPanel>
+
+        <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="12" Margin="0,12,0,0">
+            <controls:SmartDateBox
+                x:Name="FromBox"
+                Header="From"
+                AutomationProperties.Name="Period from"
+                Date="{Binding FromDate, Mode=TwoWay}"
+                MinWidth="180" />
+            <controls:SmartDateBox
+                x:Name="ToBox"
+                Header="To"
+                AutomationProperties.Name="Period to"
+                Date="{Binding ToDate, Mode=TwoWay}"
+                MinWidth="180" />
+            <ComboBox
+                Header="Category"
+                AutomationProperties.Name="Category filter"
+                ItemsSource="{Binding CategoryOptions}"
+                SelectedItem="{Binding SelectedCategory, Mode=TwoWay}"
+                MinWidth="220"
+                VerticalAlignment="Bottom" />
+            <ToggleSwitch
+                Header="Hide zero rows"
+                AutomationProperties.Name="Hide zero rows"
+                IsOn="{Binding HideZero, Mode=TwoWay}"
+                VerticalAlignment="Bottom" />
+            <Button
+                x:Name="RefreshButton"
+                Content="Refresh"
+                VerticalAlignment="Bottom"
+                Command="{Binding RefreshCommand}"
+                IsEnabled="{Binding IsRefreshEnabled}" />
+            <Button
+                Content="Export CSV"
+                VerticalAlignment="Bottom"
+                Command="{Binding ExportCsvCommand}"
+                IsEnabled="{Binding IsRefreshEnabled}"
+                ToolTipService.ToolTip="Export (Ctrl+E)" />
+            <HyperlinkButton Content="All reports" VerticalAlignment="Bottom" Click="OnAllReportsClick" />
+        </StackPanel>
+
+        <StackPanel Grid.Row="2" Margin="0,8,0,0" Spacing="2">
+            <TextBlock Text="{Binding ErrorText}" Visibility="{Binding ErrorTextVisibility}"
+                TextWrapping="Wrap" Foreground="{ThemeResource TheBook.DangerBrush}" />
+            <TextBlock Text="{Binding StatusText}" Visibility="{Binding StatusTextVisibility}"
+                TextWrapping="Wrap" Style="{StaticResource TheBook.HintTextBlockStyle}" />
+        </StackPanel>
+
+        <ScrollViewer Grid.Row="3" Margin="0,12,0,0"
+            HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+            <StackPanel Spacing="20" Padding="0,0,16,24">
+                <StackPanel Visibility="{Binding EmptyVisibility}" Spacing="6">
+                    <TextBlock Text="No book open" FontSize="16" FontWeight="SemiBold" />
+                    <TextBlock Text="Open a book to see its cost centre summary." TextWrapping="Wrap"
+                        Style="{StaticResource TheBook.HintTextBlockStyle}" />
+                </StackPanel>
+
+                <StackPanel Visibility="{Binding DisabledVisibility}" Spacing="8">
+                    <TextBlock Text="Cost Centres is off for this book" FontSize="16" FontWeight="SemiBold" />
+                    <TextBlock
+                        Text="Turn Cost Centres on in F11 Features to see the summary. Turning the feature off never deletes posted allocations — they stay on their vouchers."
+                        TextWrapping="Wrap" Style="{StaticResource TheBook.HintTextBlockStyle}" />
+                    <Button Content="Open F11 Features…" Click="OnFeaturesClick" HorizontalAlignment="Left" />
+                </StackPanel>
+
+                <StackPanel Visibility="{Binding ContentVisibility}" Spacing="20">
+                    <TextBlock Text="No cost centres or allocations in this period yet. Split a journal line with Alt+C (when Cost Centres is on) and it will appear here."
+                        TextWrapping="Wrap" Visibility="{Binding NoDataVisibility}"
+                        Style="{StaticResource TheBook.HintTextBlockStyle}" />
+                    <ItemsControl ItemsSource="{Binding Sections}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <StackPanel Spacing="6" Margin="0,0,0,16">
+                                    <TextBlock Text="{Binding CategoryName}" FontFamily="{StaticResource TheBook.DisplayFontFamily}"
+                                        FontSize="18" FontWeight="SemiBold" />
+                                    <Grid ColumnSpacing="12">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="80" />
+                                            <ColumnDefinition Width="150" />
+                                            <ColumnDefinition Width="150" />
+                                            <ColumnDefinition Width="170" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="COST CENTRE" Style="{StaticResource TheBook.HintTextBlockStyle}" />
+                                        <TextBlock Grid.Column="1" Text="CODE" Style="{StaticResource TheBook.HintTextBlockStyle}" />
+                                        <TextBlock Grid.Column="2" Text="DEBIT" HorizontalAlignment="Right" Style="{StaticResource TheBook.HintTextBlockStyle}" />
+                                        <TextBlock Grid.Column="3" Text="CREDIT" HorizontalAlignment="Right" Style="{StaticResource TheBook.HintTextBlockStyle}" />
+                                        <TextBlock Grid.Column="4" Text="NET" HorizontalAlignment="Right" Style="{StaticResource TheBook.HintTextBlockStyle}" />
+                                    </Grid>
+                                    <Border Height="1" Background="{ThemeResource TheBook.LineBrush}" />
+                                    <ItemsControl ItemsSource="{Binding Rows}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Grid ColumnSpacing="12" Margin="0,2">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="80" />
+                                                        <ColumnDefinition Width="150" />
+                                                        <ColumnDefinition Width="150" />
+                                                        <ColumnDefinition Width="170" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock Text="{Binding Name}" Margin="{Binding IndentMargin}" TextTrimming="CharacterEllipsis" />
+                                                    <TextBlock Grid.Column="1" Text="{Binding CodeText}" FontFamily="{StaticResource TheBook.MonoFontFamily}" FontSize="12" />
+                                                    <TextBlock Grid.Column="2" Text="{Binding DebitText}" HorizontalAlignment="Right" FontFamily="{StaticResource TheBook.MonoFontFamily}" FontSize="12" />
+                                                    <TextBlock Grid.Column="3" Text="{Binding CreditText}" HorizontalAlignment="Right" FontFamily="{StaticResource TheBook.MonoFontFamily}" FontSize="12" />
+                                                    <TextBlock Grid.Column="4" Text="{Binding NetText}" HorizontalAlignment="Right" FontFamily="{StaticResource TheBook.MonoFontFamily}" FontSize="12" FontWeight="SemiBold" />
+                                                </Grid>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                    <Border Height="1" Background="{ThemeResource TheBook.LineBrush}" />
+                                    <TextBlock Text="{Binding TieOutText}" TextWrapping="Wrap"
+                                        FontFamily="{StaticResource TheBook.MonoFontFamily}" FontSize="12" FontWeight="SemiBold" />
+                                </StackPanel>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</Page>

@@ -73,7 +73,8 @@ public class CommandCatalogTests
     {
         var known = new[] { "Home", "CompanyLibrary", "ManualJournal", "Flows", "BalanceSheet",
             "ProfitAndLoss", "TrialBalance", "Daybook", "Ledger", "Reports", "Accounts",
-            "OpeningBalances", "Settings", "AuditNote", "ReviewScan", "BookSettings", "Features" };
+            "OpeningBalances", "Settings", "AuditNote", "ReviewScan", "BookSettings", "Features",
+            "CostCentres", "CostCentreReport" };
         Assert.All(CommandCatalog.All, c => Assert.Contains(c.Target, known));
     }
 
@@ -117,6 +118,18 @@ public class CommandCatalogTests
         Assert.Equal(CommandGroup.Audit, command.Group);
         Assert.True(command.RequiresBook);
         Assert.Equal(shortcut, command.Shortcut);
+    }
+
+    [Theory]
+    [InlineData("costcentres.manage", "CostCentres", CommandGroup.Accounts)]
+    [InlineData("reports.costcentres", "CostCentreReport", CommandGroup.Reports)]
+    public void Cost_centre_commands_require_a_book(string id, string target, CommandGroup group)
+    {
+        var command = CommandCatalog.All.Single(c => c.Id == id);
+
+        Assert.Equal(target, command.Target);
+        Assert.Equal(group, command.Group);
+        Assert.True(command.RequiresBook);
     }
 
     [Fact]

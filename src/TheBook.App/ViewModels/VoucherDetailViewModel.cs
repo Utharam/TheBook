@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using TheBook.Core;
 using TheBook.Core.Audit;
+using TheBook.Core.CostCentres;
 using TheBook.Data;
 using TheBook.Data.Audit;
 
@@ -26,7 +27,8 @@ public sealed partial class VoucherLineRow : ObservableObject
         string debitText,
         string creditText,
         string memo,
-        string fxAnnotationText = "")
+        string fxAnnotationText = "",
+        string costCentreAnnotationText = "")
     {
         LineId = lineId;
         AccountId = accountId;
@@ -36,6 +38,7 @@ public sealed partial class VoucherLineRow : ObservableObject
         CreditText = creditText;
         Memo = memo;
         FxAnnotationText = fxAnnotationText;
+        CostCentreAnnotationText = costCentreAnnotationText;
     }
 
     public Guid LineId { get; }
@@ -63,6 +66,15 @@ public sealed partial class VoucherLineRow : ObservableObject
     public string FxAnnotationText { get; }
 
     public bool HasFx => !string.IsNullOrEmpty(FxAnnotationText);
+
+    /// <summary>
+    /// Read-only cost-centre annotation for this line (for example
+    /// "CC: Sales — 5,000.00"), shown even when the Cost Centres feature is
+    /// later turned off, because posted allocations are history.
+    /// </summary>
+    public string CostCentreAnnotationText { get; }
+
+    public bool HasCostCentres => !string.IsNullOrEmpty(CostCentreAnnotationText);
 
     [ObservableProperty]
     public partial bool IsSelected { get; set; }
@@ -377,6 +389,23 @@ public partial class VoucherDetailViewModel : ObservableObject
         var accounts = (await new AccountRepository(session).GetAllAsync())
             .ToDictionary(a => a.Id);
 
+        // Cost-centre names for the read-only annotations (inactive included:
+        // historical allocations must still read sensibly).
+        var centreLabels = new Dictionary<Guid, string>();
+        try
+        {
+            foreach (var centre in await new CostCentreRepository(session).GetCentresAsync())
+            {
+                centreLabels[centre.Id] = centre.Code is { Length: > 0 } code
+                    ? $"{centre.Name} ({code})"
+                    : centre.Name;
+            }
+        }
+        catch (Exception exception) when (exception is IOException or InvalidOperationException)
+        {
+            // Annotations fall back to ids below.
+        }
+
         Lines.Clear();
         _selectedLineIndex = -1;
         long debitMinor = 0;
@@ -408,7 +437,8 @@ public partial class VoucherDetailViewModel : ObservableObject
                 line.AmountMinor < 0 ? FormatMinor(-line.AmountMinor, session.Settings) : string.Empty,
                 line.AmountMinor > 0 ? FormatMinor(line.AmountMinor, session.Settings) : string.Empty,
                 line.Memo ?? string.Empty,
-                FormatFxAnnotation(line, session.Settings)));
+                FormatFxAnnotation(line, session.Settings),
+                FormatCostCentreAnnotation(line, centreLabels, session.Settings)));
         }
 
         if (Lines.Count > 0)
@@ -690,6 +720,20 @@ public partial class VoucherDetailViewModel : ObservableObject
 
         return -1;
     }
+
+    /// <summary>
+    /// Formats one line's cost-centre splits as positive magnitudes under the
+    /// line (the line's own Dr/Cr column carries the side), or empty when the
+    /// line is unallocated.
+    /// </summary>
+    private static string FormatCostCentreAnnotation(
+        VoucherLine line,
+        IReadOnlyDictionary<Guid, string> centreLabels,
+        BookSettings settings) =>
+        line.CostAllocations is { Count: > 0 } allocations
+            ? "CC: " + string.Join(" · ", allocations.Select(allocation =>
+                $"{centreLabels.GetValueOrDefault(allocation.CostCentreId, $"Cost centre {allocation.CostCentreId:N}")} — {FormatMinor(Math.Abs(allocation.AmountMinor), settings)}"))
+            : string.Empty;
 
     private static string FormatMinor(long minor, BookSettings settings) =>
         new Money(minor, settings.DecimalPlaces, settings.Currency).Format(CultureInfo.CurrentCulture);

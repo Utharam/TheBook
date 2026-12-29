@@ -1,0 +1,108 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentDialog
+    x:Class="TheBook_App.Views.Dialogs.CostCentreAllocationDialog"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="d"
+    Title="Cost centre allocation"
+    PrimaryButtonText="Apply allocations"
+    CloseButtonText="Cancel"
+    DefaultButton="Primary">
+
+    <ContentDialog.Resources>
+        <x:Double x:Key="ContentDialogMaxWidth">620</x:Double>
+    </ContentDialog.Resources>
+
+    <ScrollViewer MaxHeight="560" VerticalScrollBarVisibility="Auto">
+        <StackPanel Spacing="12" MinWidth="520">
+            <StackPanel Spacing="2">
+                <TextBlock x:Name="LineText" TextWrapping="Wrap" FontWeight="SemiBold" />
+                <TextBlock
+                    Text="Enter positive split amounts; the dialog applies the line's Dr/Cr side. Splits must add up to the full line amount."
+                    TextWrapping="Wrap"
+                    Style="{StaticResource TheBook.HintTextBlockStyle}" />
+            </StackPanel>
+
+            <TextBox
+                x:Name="SearchBox"
+                Header="Search cost centres"
+                PlaceholderText="Name or code"
+                TextChanged="OnSearchTextChanged" />
+
+            <TextBlock x:Name="NoCentresText"
+                Text="No active leaf cost centres yet. Create some under Cost centres… (Book Settings or the Go To palette), then reopen this line."
+                TextWrapping="Wrap"
+                Foreground="{ThemeResource TheBook.DangerBrush}"
+                Visibility="Collapsed" />
+
+            <ItemsControl x:Name="RowsList">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <Grid ColumnSpacing="8" Margin="0,0,0,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="150" />
+                                <ColumnDefinition Width="90" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <ComboBox
+                                ItemsSource="{Binding Options}"
+                                SelectedItem="{Binding SelectedCentre, Mode=TwoWay}"
+                                DisplayMemberPath="DisplayLabel"
+                                AutomationProperties.Name="Cost centre" />
+                            <TextBox
+                                Grid.Column="1"
+                                Header="Amount"
+                                AutomationProperties.Name="Split amount"
+                                Text="{Binding AmountInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                PlaceholderText="0.00"
+                                HorizontalTextAlignment="Right" />
+                            <TextBox
+                                Grid.Column="2"
+                                Header="% of line"
+                                AutomationProperties.Name="Split percent"
+                                Text="{Binding PercentInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                PlaceholderText="50"
+                                HorizontalTextAlignment="Right" />
+                            <Button
+                                Grid.Column="3"
+                                Content="% → amount"
+                                VerticalAlignment="Bottom"
+                                Click="OnPercentClick"
+                                ToolTipService.ToolTip="Set the amount from the percentage of the line" />
+                            <Button
+                                Grid.Column="4"
+                                Content="Remove"
+                                VerticalAlignment="Bottom"
+                                Click="OnRemoveRowClick"
+                                AutomationProperties.Name="Remove split" />
+                        </Grid>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+
+            <Button Content="Add split" Click="OnAddRowClick" HorizontalAlignment="Left" />
+
+            <Border Height="1" Background="{ThemeResource TheBook.LineBrush}" />
+            <StackPanel Orientation="Horizontal" Spacing="16">
+                <TextBlock Text="Allocated" FontWeight="SemiBold" />
+                <TextBlock x:Name="AllocatedText" FontFamily="{StaticResource TheBook.MonoFontFamily}" />
+                <TextBlock Text="Remaining" FontWeight="SemiBold" />
+                <TextBlock x:Name="RemainingText" FontFamily="{StaticResource TheBook.MonoFontFamily}" />
+            </StackPanel>
+
+            <TextBlock x:Name="ErrorText" TextWrapping="Wrap" Foreground="{ThemeResource TheBook.DangerBrush}" Visibility="Collapsed" />
+
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <Button Content="Clear allocations" Click="OnClearClick" AutomationProperties.Name="Clear allocations" />
+                <TextBlock
+                    Text="Clear, then Apply, removes every split from this line."
+                    VerticalAlignment="Center"
+                    Style="{StaticResource TheBook.HintTextBlockStyle}" />
+            </StackPanel>
+        </StackPanel>
+    </ScrollViewer>
+</ContentDialog>

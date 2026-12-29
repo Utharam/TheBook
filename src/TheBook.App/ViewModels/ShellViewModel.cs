@@ -89,10 +89,13 @@ public partial class ShellViewModel : ObservableObject
 
     public bool FxEnabled => Features.FxEnabled;
 
+    public bool CostCentresEnabled => Features.CostCentresEnabled;
+
     partial void OnFeaturesChanged(BookFeatures value)
     {
         OnPropertyChanged(nameof(SalesPurchaseEnabled));
         OnPropertyChanged(nameof(FxEnabled));
+        OnPropertyChanged(nameof(CostCentresEnabled));
         FeaturesChanged?.Invoke();
     }
 
