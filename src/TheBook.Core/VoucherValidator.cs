@@ -13,13 +13,22 @@ public static class VoucherValidator
     // grouping (e.g. 1,00,000.00) regardless of the host culture.
     private static readonly CultureInfo VarianceCulture = CultureInfo.GetCultureInfo("en-IN");
 
+    /// <summary>
+    /// Validates a voucher draft in the book's base currency. Foreign-currency lines
+    /// also require <see cref="BookFeatures.FxEnabled"/> and complete, consistent FX
+    /// metadata. The base amount is intentionally not recomputed from the foreign
+    /// amount and rate: a bank-statement effective-rate override is allowed, and only
+    /// the base-currency sum must balance.
+    /// </summary>
     public static ValidationResult Validate(
         VoucherDraft draft,
         IReadOnlyDictionary<Guid, Account> accounts,
         BookSettings settings,
-        bool isOpening = false)
+        bool isOpening = false,
+        BookFeatures? features = null)
     {
         var errors = new List<string>();
+        var effectiveFeatures = features ?? BookFeatures.Default;
 
         if (!Enum.IsDefined(draft.Type))
             errors.Add("Unknown voucher type.");
@@ -33,6 +42,8 @@ public static class VoucherValidator
             var line = draft.Lines[i];
             if (line.AmountMinor == 0)
                 errors.Add($"Line {i + 1} has a zero amount.");
+
+            ValidateCurrencyLine(i + 1, line, settings, effectiveFeatures, errors);
 
             sum += line.AmountMinor;
 
@@ -67,6 +78,91 @@ public static class VoucherValidator
         }
 
         return new ValidationResult(errors.Count == 0, errors);
+    }
+
+    private static void ValidateCurrencyLine(
+        int lineNumber,
+        VoucherLineDraft line,
+        BookSettings settings,
+        BookFeatures features,
+        List<string> errors)
+    {
+        var currencyCode = line.CurrencyCode;
+        var isBaseCurrency = string.IsNullOrEmpty(currencyCode)
+            || string.Equals(currencyCode, settings.Currency, StringComparison.OrdinalIgnoreCase);
+
+        if (isBaseCurrency)
+        {
+            if (line.FxRate is not null || line.FxAmountMinor is not null || line.FxScale is not null)
+            {
+                errors.Add(
+                    $"Line {lineNumber} is in the base currency and cannot carry an FX rate, amount, or scale.");
+            }
+
+            return;
+        }
+
+        if (!features.FxEnabled)
+        {
+            errors.Add(
+                $"Line {lineNumber} uses foreign currency {currencyCode}, but Forex is disabled for this book.");
+        }
+
+        if (!IsThreeUppercaseAsciiLetters(currencyCode!))
+        {
+            errors.Add($"Line {lineNumber} currency code must be three uppercase ASCII letters.");
+        }
+
+        if (line.FxAmountMinor is null)
+        {
+            errors.Add($"Line {lineNumber} foreign-currency line requires an FX amount.");
+        }
+        else if (line.FxAmountMinor.Value == 0)
+        {
+            errors.Add($"Line {lineNumber} FX amount cannot be zero.");
+        }
+        else if (line.AmountMinor == 0
+                 || (line.FxAmountMinor.Value < 0) != (line.AmountMinor < 0))
+        {
+            errors.Add($"Line {lineNumber} FX amount must have the same sign as the base amount.");
+        }
+
+        if (line.FxScale is null)
+        {
+            errors.Add($"Line {lineNumber} foreign-currency line requires an FX scale.");
+        }
+        else if (line.FxScale.Value is < FxConversion.MinScale or > FxConversion.MaxScale)
+        {
+            errors.Add($"Line {lineNumber} FX scale must be between 0 and 4.");
+        }
+
+        if (line.FxRate is null)
+        {
+            errors.Add(
+                $"Line {lineNumber} foreign-currency line requires a positive decimal FX rate in invariant format.");
+        }
+        else if (!FxConversion.TryParseRate(line.FxRate, out _))
+        {
+            errors.Add($"Line {lineNumber} FX rate must be a positive decimal number in invariant format.");
+        }
+    }
+
+    private static bool IsThreeUppercaseAsciiLetters(string code)
+    {
+        if (code.Length != 3)
+        {
+            return false;
+        }
+
+        foreach (var character in code)
+        {
+            if (character is < 'A' or > 'Z')
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /// <summary>

@@ -6,7 +6,11 @@ public sealed record VoucherLine(
     Guid AccountId,
     long AmountMinor,
     string? Memo,
-    int SortOrder);
+    int SortOrder,
+    string? CurrencyCode = null,
+    string? FxRate = null,
+    long? FxAmountMinor = null,
+    int? FxScale = null);
 
 public sealed record Voucher(
     Guid Id,

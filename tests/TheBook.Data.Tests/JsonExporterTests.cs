@@ -38,7 +38,7 @@ public class JsonExporterTests : BookTest
         using var document = await JsonDocument.ParseAsync(exported);
         var root = document.RootElement;
 
-        Assert.Equal(1, root.GetProperty("schemaVersion").GetInt32());
+        Assert.Equal(3, root.GetProperty("schemaVersion").GetInt32());
 
         var book = root.GetProperty("book");
         Assert.Equal("Test Books", book.GetProperty("name").GetString());
@@ -69,6 +69,48 @@ public class JsonExporterTests : BookTest
         {
             Assert.True(Guid.TryParse(account.GetProperty("id").GetString(), out _));
         }
+    }
+
+    [Fact]
+    public async Task Json_export_includes_fx_fields_for_foreign_and_base_lines()
+    {
+        await using var session = await BookSession.CreateAsync(TempBook(), Settings());
+        var repository = new AccountRepository(session);
+        var cashId = (await repository.InsertAsync(
+            new Account(Guid.NewGuid(), null, "1000", "Cash", AccountType.Asset, false, true, null))).Id;
+        var salesId = (await repository.InsertAsync(
+            new Account(Guid.NewGuid(), null, "4000", "Sales", AccountType.Revenue, false, true, null))).Id;
+        await new BookFeaturesRepository(session).SetAsync(BookFeatures.Default with { FxEnabled = true });
+
+        var post = await new PostingService(session).PostManualAsync(new VoucherDraft(
+            VoucherType.Journal,
+            new DateOnly(2026, 1, 16),
+            "Foreign sale",
+            "FX-1",
+            [
+                new VoucherLineDraft(cashId, -110000, "USD received", "EUR", "1.10", -100000, 2),
+                new VoucherLineDraft(salesId, 110000, null),
+            ]));
+        Assert.True(post.Success, string.Join(" ", post.Errors));
+
+        using var exported = new MemoryStream();
+        await JsonExporter.ExportBookAsync(session, exported);
+        exported.Position = 0;
+        using var document = await JsonDocument.ParseAsync(exported);
+        var root = document.RootElement;
+
+        Assert.Equal(3, root.GetProperty("schemaVersion").GetInt32());
+        var lines = root.GetProperty("vouchers")[0].GetProperty("lines");
+        var foreign = lines.EnumerateArray().Single(line => line.GetProperty("currencyCode").GetString() == "EUR");
+        Assert.Equal(-110000, foreign.GetProperty("amountMinor").GetInt64());
+        Assert.Equal("1.10", foreign.GetProperty("fxRate").GetString());
+        Assert.Equal(-100000, foreign.GetProperty("fxAmountMinor").GetInt64());
+        Assert.Equal(2, foreign.GetProperty("fxScale").GetInt32());
+
+        var baseline = lines.EnumerateArray().Single(line => line.GetProperty("currencyCode").GetString() == "USD");
+        Assert.Equal(JsonValueKind.Null, baseline.GetProperty("fxRate").ValueKind);
+        Assert.Equal(JsonValueKind.Null, baseline.GetProperty("fxAmountMinor").ValueKind);
+        Assert.Equal(JsonValueKind.Null, baseline.GetProperty("fxScale").ValueKind);
     }
 
     [Fact]

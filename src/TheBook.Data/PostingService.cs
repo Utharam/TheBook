@@ -37,7 +37,9 @@ public sealed class PostingService(BookSession session)
         try
         {
             var accounts = await LoadAccountsAsync(tx, ct);
-            var validation = VoucherValidator.Validate(draft, accounts, session.Settings, isOpening: false);
+            var features = await LoadFeaturesAsync(tx, ct);
+            var validation = VoucherValidator.Validate(
+                draft, accounts, session.Settings, isOpening: false, features: features);
             if (!validation.IsValid)
             {
                 await RollbackAsync(tx);
@@ -84,7 +86,8 @@ public sealed class PostingService(BookSession session)
         // Validate and resolve once outside the transaction so invalid input never
         // opens a write transaction.
         var accounts = await LoadAccountsAsync(null, ct);
-        var check = CheckFlow(template, inputs, accounts);
+        var features = await LoadFeaturesAsync(null, ct);
+        var check = CheckFlow(template, inputs, accounts, features);
         if (check.Errors.Count > 0)
         {
             return FailFlow(check.Errors);
@@ -93,10 +96,11 @@ public sealed class PostingService(BookSession session)
         await using var tx = BeginImmediate();
         try
         {
-            // Re-read and re-validate inside the write transaction so account changes
-            // cannot slip in between the check above and the inserts below.
+            // Re-read and re-validate inside the write transaction so account or
+            // feature changes cannot slip in between the check above and the inserts below.
             var transactionAccounts = await LoadAccountsAsync(tx, ct);
-            check = CheckFlow(template, inputs, transactionAccounts);
+            var transactionFeatures = await LoadFeaturesAsync(tx, ct);
+            check = CheckFlow(template, inputs, transactionAccounts, transactionFeatures);
             if (check.Errors.Count > 0)
             {
                 await RollbackAsync(tx);
@@ -166,6 +170,7 @@ public sealed class PostingService(BookSession session)
         ArgumentNullException.ThrowIfNull(tx);
 
         var accounts = await LoadAccountsAsync(tx, ct);
+        var features = await LoadFeaturesAsync(tx, ct);
         var errors = new List<string>();
         var openingIndex = -1;
         for (var i = 0; i < drafts.Count; i++)
@@ -218,7 +223,8 @@ public sealed class PostingService(BookSession session)
                 draft,
                 accounts,
                 session.Settings,
-                isOpening: draft.Type == VoucherType.Opening);
+                isOpening: draft.Type == VoucherType.Opening,
+                features: features);
             if (!validation.IsValid)
             {
                 errors.AddRange(validation.Errors.Select(error => $"Voucher {i + 1}: {error}"));
@@ -263,7 +269,9 @@ public sealed class PostingService(BookSession session)
         try
         {
             var accounts = await LoadAccountsAsync(tx, ct);
-            var validation = VoucherValidator.Validate(draft, accounts, session.Settings, isOpening: true);
+            var features = await LoadFeaturesAsync(tx, ct);
+            var validation = VoucherValidator.Validate(
+                draft, accounts, session.Settings, isOpening: true, features: features);
             if (!validation.IsValid)
             {
                 await RollbackAsync(tx);
@@ -343,7 +351,9 @@ public sealed class PostingService(BookSession session)
             var fiscalYear = FiscalYear.Label(reversalDate, session.Settings.FiscalYearStartMonth);
             var sequence = await new SequenceRepository(session).NextAsync(tx, prefix, fiscalYear, ct);
 
-            if (original.Lines.Any(line => line.AmountMinor == long.MinValue))
+            if (original.Lines.Any(line =>
+                    line.AmountMinor == long.MinValue
+                    || line.FxAmountMinor is long fxAmount && fxAmount == long.MinValue))
             {
                 await RollbackAsync(tx);
                 return Fail("Cannot reverse a line with the minimum representable amount.");
@@ -357,7 +367,11 @@ public sealed class PostingService(BookSession session)
                     line.AccountId,
                     checked(-line.AmountMinor),
                     line.Memo,
-                    line.SortOrder))
+                    line.SortOrder,
+                    line.CurrencyCode,
+                    line.FxRate,
+                    line.FxAmountMinor is { } fxAmountMinor ? checked(-fxAmountMinor) : null,
+                    line.FxScale))
                 .ToList();
 
             var reversal = new Voucher(
@@ -415,10 +429,16 @@ public sealed class PostingService(BookSession session)
         CancellationToken ct) =>
         (await new AccountRepository(session).GetAllAsync(tx, ct)).ToDictionary(a => a.Id);
 
+    private async Task<BookFeatures> LoadFeaturesAsync(
+        SqliteTransaction? tx,
+        CancellationToken ct) =>
+        await new BookFeaturesRepository(session).GetAsync(tx, ct);
+
     private FlowCheck CheckFlow(
         FlowTemplate template,
         FlowInputs inputs,
-        IReadOnlyDictionary<Guid, Account> accounts)
+        IReadOnlyDictionary<Guid, Account> accounts,
+        BookFeatures features)
     {
         if (template.Steps?.Any(step => step.Type == VoucherType.Opening) == true)
         {
@@ -434,8 +454,24 @@ public sealed class PostingService(BookSession session)
         }
 
         var resolution = FlowResolver.Resolve(template, inputs, accounts, session.Settings);
-        return resolution.Errors.Count > 0
-            ? new FlowCheck([], resolution.Errors)
+        if (resolution.Errors.Count > 0)
+        {
+            return new FlowCheck([], resolution.Errors);
+        }
+
+        var featureErrors = new List<string>();
+        foreach (var draft in resolution.Vouchers)
+        {
+            var draftValidation = VoucherValidator.Validate(
+                draft, accounts, session.Settings, isOpening: false, features: features);
+            if (!draftValidation.IsValid)
+            {
+                featureErrors.AddRange(draftValidation.Errors);
+            }
+        }
+
+        return featureErrors.Count > 0
+            ? new FlowCheck([], featureErrors)
             : new FlowCheck(resolution.Vouchers, []);
     }
 
@@ -459,7 +495,11 @@ public sealed class PostingService(BookSession session)
                 line.AccountId,
                 line.AmountMinor,
                 line.Memo,
-                index))
+                index,
+                line.CurrencyCode,
+                line.FxRate,
+                line.FxAmountMinor,
+                line.FxScale))
             .ToList();
 
         var voucher = new Voucher(

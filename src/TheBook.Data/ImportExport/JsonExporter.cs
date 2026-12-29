@@ -15,7 +15,7 @@ namespace TheBook.Data.ImportExport;
 public static class JsonExporter
 {
     private const string SchemaName = "the-book.export";
-    private const int SchemaVersion = 1;
+    private const int SchemaVersion = 3;
 
     public static async Task ExportBookAsync(
         BookSession session,
@@ -49,7 +49,7 @@ public static class JsonExporter
             new CommandDefinition(
                 """
                 SELECT id, voucher_id, account_id, amount_minor, memo, sort_order,
-                       currency_code, fx_rate
+                       currency_code, fx_rate, fx_amount_minor, fx_scale
                 FROM voucher_lines
                 ORDER BY voucher_id, sort_order, id;
                 """,
@@ -157,6 +157,14 @@ public static class JsonExporter
                     writer.WriteNumber("sortOrder", line.sort_order);
                     writer.WriteString("currencyCode", line.currency_code);
                     writer.WriteString("fxRate", line.fx_rate);
+                    if (line.fx_amount_minor is { } fxAmountMinor)
+                        writer.WriteNumber("fxAmountMinor", fxAmountMinor);
+                    else
+                        writer.WriteNull("fxAmountMinor");
+                    if (line.fx_scale is { } fxScale)
+                        writer.WriteNumber("fxScale", fxScale);
+                    else
+                        writer.WriteNull("fxScale");
                     writer.WriteEndObject();
                 }
             }
@@ -250,7 +258,9 @@ public static class JsonExporter
         string? memo,
         long sort_order,
         string? currency_code,
-        string? fx_rate);
+        string? fx_rate,
+        long? fx_amount_minor,
+        long? fx_scale);
 
     private sealed record TemplateExportRow(
         string id,

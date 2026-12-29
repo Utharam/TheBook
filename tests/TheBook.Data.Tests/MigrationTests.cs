@@ -20,6 +20,7 @@ public sealed class MigrationTests : BookTest
         Assert.Contains("flow_runs", tables);
         Assert.Contains("audit_notes", tables);
         Assert.Contains("audit_events", tables);
+        Assert.Contains("book_features", tables);
         Assert.Equal("USD", session.Settings.Currency);
     }
 
@@ -28,12 +29,12 @@ public sealed class MigrationTests : BookTest
     {
         await using var session = await BookSession.CreateAsync(TempBook(), Settings());
 
-        Assert.Equal(2, MigrationRunner.CurrentVersion);
-        Assert.Equal(2, session.Connection.ExecuteScalar<long>("PRAGMA user_version;"));
+        Assert.Equal(3, MigrationRunner.CurrentVersion);
+        Assert.Equal(3, session.Connection.ExecuteScalar<long>("PRAGMA user_version;"));
 
         var versions = session.Connection.Query<int>(
             "SELECT version FROM schema_migrations ORDER BY version;").ToList();
-        Assert.Equal([1, 2], versions);
+        Assert.Equal([1, 2, 3], versions);
         Assert.Equal(0, session.Connection.ExecuteScalar<long>(
             "SELECT COUNT(*) FROM schema_migrations WHERE applied_at = '';"));
 
@@ -62,6 +63,24 @@ public sealed class MigrationTests : BookTest
                 "summary", "details_json",
             ],
             eventColumns);
+
+        var featureColumns = session.Connection.Query<string>(
+            "SELECT name FROM pragma_table_info('book_features') ORDER BY cid;").ToList();
+        Assert.Equal(["key", "value_json", "updated_at"], featureColumns);
+        Assert.Equal(0, session.Connection.ExecuteScalar<long>("SELECT COUNT(*) FROM book_features;"));
+
+        var lineColumns = session.Connection.Query<string>(
+            "SELECT name FROM pragma_table_info('voucher_lines') ORDER BY cid;").ToList();
+        Assert.Equal(
+            [
+                "id", "voucher_id", "account_id", "amount_minor", "memo", "sort_order",
+                "currency_code", "fx_rate", "fx_amount_minor", "fx_scale",
+            ],
+            lineColumns);
+
+        var lineTableSql = session.Connection.ExecuteScalar<string>(
+            "SELECT sql FROM sqlite_master WHERE type='table' AND name='voucher_lines';");
+        Assert.Contains("fx_scale BETWEEN 0 AND 4", lineTableSql ?? string.Empty, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -76,8 +95,8 @@ public sealed class MigrationTests : BookTest
 
         await using var reopened = await BookSession.OpenAsync(path);
 
-        Assert.Equal(2, await reopened.Connection.ExecuteScalarAsync<long>("PRAGMA user_version;"));
-        Assert.Equal(2, await reopened.Connection.ExecuteScalarAsync<long>(
+        Assert.Equal(3, await reopened.Connection.ExecuteScalarAsync<long>("PRAGMA user_version;"));
+        Assert.Equal(3, await reopened.Connection.ExecuteScalarAsync<long>(
             "SELECT COUNT(*) FROM schema_migrations;"));
         Assert.Equal(1, await reopened.Connection.ExecuteScalarAsync<long>(
             "SELECT COUNT(*) FROM audit_events;"));

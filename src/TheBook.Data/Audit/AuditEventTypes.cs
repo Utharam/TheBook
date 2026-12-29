@@ -11,6 +11,7 @@ public static class AuditEventTypes
     public const string VoucherReversed = "voucher_reversed";
     public const string FlowPosted = "flow_posted";
     public const string AuditNoteAdded = "audit_note_added";
+    public const string FeatureToggled = "feature_toggled";
 }
 
 /// <summary>
@@ -22,4 +23,5 @@ public static class AuditEntityTypes
     public const string Voucher = "voucher";
     public const string FlowRun = "flow_run";
     public const string AuditNote = "audit_note";
+    public const string BookFeatures = "book_features";
 }

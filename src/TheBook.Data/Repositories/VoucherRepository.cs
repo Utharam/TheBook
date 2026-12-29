@@ -70,7 +70,8 @@ public sealed class VoucherRepository(BookSession session)
         var rows = await session.Connection.QueryAsync<LineRow>(
             new CommandDefinition(
                 """
-                SELECT id, voucher_id, account_id, amount_minor, memo, sort_order
+                SELECT id, voucher_id, account_id, amount_minor, memo, sort_order,
+                       currency_code, fx_rate, fx_amount_minor, fx_scale
                 FROM voucher_lines
                 WHERE voucher_id = @id
                 ORDER BY sort_order;
@@ -84,7 +85,11 @@ public sealed class VoucherRepository(BookSession session)
             Guid.ParseExact(r.account_id, "N"),
             r.amount_minor,
             r.memo,
-            (int)r.sort_order)).ToList();
+            (int)r.sort_order,
+            r.currency_code,
+            r.fx_rate,
+            r.fx_amount_minor,
+            r.fx_scale is null ? null : (int)r.fx_scale.Value)).ToList();
     }
 
     /// <summary>All voucher ids in reading order (date, number), used for previous/next navigation.</summary>
@@ -140,15 +145,17 @@ public sealed class VoucherRepository(BookSession session)
         for (var i = 0; i < voucher.Lines.Count; i++)
         {
             var line = voucher.Lines[i];
+            var isBaseCurrency = string.IsNullOrEmpty(line.CurrencyCode)
+                || string.Equals(line.CurrencyCode, session.Settings.Currency, StringComparison.OrdinalIgnoreCase);
             await session.Connection.ExecuteAsync(
                 new CommandDefinition(
                     """
                     INSERT INTO voucher_lines (
                         id, voucher_id, account_id, amount_minor, memo, sort_order,
-                        currency_code, fx_rate)
+                        currency_code, fx_rate, fx_amount_minor, fx_scale)
                     VALUES (
                         @id, @voucherId, @accountId, @amountMinor, @memo, @sortOrder,
-                        @currencyCode, NULL);
+                        @currencyCode, @fxRate, @fxAmountMinor, @fxScale);
                     """,
                     new
                     {
@@ -158,7 +165,10 @@ public sealed class VoucherRepository(BookSession session)
                         amountMinor = line.AmountMinor,
                         memo = line.Memo,
                         sortOrder = line.SortOrder,
-                        currencyCode = session.Settings.Currency,
+                        currencyCode = isBaseCurrency ? session.Settings.Currency : line.CurrencyCode,
+                        fxRate = isBaseCurrency ? null : line.FxRate,
+                        fxAmountMinor = isBaseCurrency ? null : line.FxAmountMinor,
+                        fxScale = isBaseCurrency ? null : line.FxScale,
                     },
                     tx));
         }
@@ -210,7 +220,11 @@ public sealed class VoucherRepository(BookSession session)
         string account_id,
         long amount_minor,
         string? memo,
-        long sort_order);
+        long sort_order,
+        string? currency_code,
+        string? fx_rate,
+        long? fx_amount_minor,
+        long? fx_scale);
 
     private static string Key(Guid id) => id.ToString("N", CultureInfo.InvariantCulture);
 

@@ -6,12 +6,13 @@ namespace TheBook.Data;
 
 public sealed class MigrationRunner
 {
-    public const int CurrentVersion = 2;
+    public const int CurrentVersion = 3;
 
     private static readonly Migration[] Migrations =
     [
         new(1, "TheBook.Data.Migrations.001_initial.sql"),
         new(2, "TheBook.Data.Migrations.002_audit.sql"),
+        new(3, "TheBook.Data.Migrations.003_book_features_fx.sql"),
     ];
 
     public static async Task ApplyAsync(
