@@ -40,8 +40,8 @@ public sealed class SchemaVersionTests : BookTest
 
         await using var upgraded = await BookSession.OpenAsync(path);
 
-        Assert.Equal(5, upgraded.Connection.ExecuteScalar<long>("PRAGMA user_version;"));
-        Assert.Equal([1, 2, 3, 4, 5], upgraded.Connection.Query<int>(
+        Assert.Equal(6, upgraded.Connection.ExecuteScalar<long>("PRAGMA user_version;"));
+        Assert.Equal([1, 2, 3, 4, 5, 6], upgraded.Connection.Query<int>(
             "SELECT version FROM schema_migrations ORDER BY version;").ToList());
         Assert.Equal("Test Books", upgraded.Settings.Name);
         Assert.Equal(settings.BooksStartDate, upgraded.Settings.BooksStartDate);
@@ -121,8 +121,8 @@ public sealed class SchemaVersionTests : BookTest
 
         await using var upgraded = await BookSession.OpenAsync(path);
 
-        Assert.Equal(5, upgraded.Connection.ExecuteScalar<long>("PRAGMA user_version;"));
-        Assert.Equal([1, 2, 3, 4, 5], upgraded.Connection.Query<int>(
+        Assert.Equal(6, upgraded.Connection.ExecuteScalar<long>("PRAGMA user_version;"));
+        Assert.Equal([1, 2, 3, 4, 5, 6], upgraded.Connection.Query<int>(
             "SELECT version FROM schema_migrations ORDER BY version;").ToList());
         Assert.Equal(1, upgraded.Connection.ExecuteScalar<long>("SELECT COUNT(*) FROM audit_notes;"));
         Assert.Equal(2, upgraded.Connection.ExecuteScalar<long>("SELECT COUNT(*) FROM audit_events;"));
@@ -180,8 +180,8 @@ public sealed class SchemaVersionTests : BookTest
 
         await using var upgraded = await BookSession.OpenAsync(path);
 
-        Assert.Equal(5, upgraded.Connection.ExecuteScalar<long>("PRAGMA user_version;"));
-        Assert.Equal([1, 2, 3, 4, 5], upgraded.Connection.Query<int>(
+        Assert.Equal(6, upgraded.Connection.ExecuteScalar<long>("PRAGMA user_version;"));
+        Assert.Equal([1, 2, 3, 4, 5, 6], upgraded.Connection.Query<int>(
             "SELECT version FROM schema_migrations ORDER BY version;").ToList());
         Assert.Equal(1, upgraded.Connection.ExecuteScalar<long>("SELECT COUNT(*) FROM audit_notes;"));
         Assert.Equal(1, upgraded.Connection.ExecuteScalar<long>("SELECT COUNT(*) FROM vouchers;"));
@@ -277,8 +277,8 @@ public sealed class SchemaVersionTests : BookTest
 
         await using var upgraded = await BookSession.OpenAsync(path);
 
-        Assert.Equal(5, upgraded.Connection.ExecuteScalar<long>("PRAGMA user_version;"));
-        Assert.Equal([1, 2, 3, 4, 5], upgraded.Connection.Query<int>(
+        Assert.Equal(6, upgraded.Connection.ExecuteScalar<long>("PRAGMA user_version;"));
+        Assert.Equal([1, 2, 3, 4, 5, 6], upgraded.Connection.Query<int>(
             "SELECT version FROM schema_migrations ORDER BY version;").ToList());
 
         var costVoucher = await new VoucherRepository(upgraded).GetAsync(costVoucherId);
@@ -447,7 +447,8 @@ public sealed class SchemaVersionTests : BookTest
             DROP TABLE bill_allocations;
             DROP TABLE bills;
             ALTER TABLE accounts DROP COLUMN is_bill_wise;
-            DELETE FROM schema_migrations WHERE version = 5;
+            DROP TABLE currencies;
+            DELETE FROM schema_migrations WHERE version IN (5, 6);
             PRAGMA user_version = 4;
             """);
         return Task.CompletedTask;

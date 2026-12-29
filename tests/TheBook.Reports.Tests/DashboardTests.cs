@@ -186,4 +186,34 @@ public sealed class DashboardTests : ReportTestBase
         Assert.Null(snapshot.Ratios.DebtToEquity);
         Assert.Null(snapshot.Ratios.ReturnOnEquityPercent);
     }
+
+    [Fact]
+    public async Task Dashboard_groups_foreign_currency_activity_by_currency()
+    {
+        await using var session = await BookSession.CreateAsync(TempBook(), Settings());
+        var (cash, sales) = await SeedCashAndSalesAsync(session);
+        await new BookFeaturesRepository(session).SetAsync(
+            BookFeatures.Default with { FxEnabled = true });
+
+        var posted = await new PostingService(session).PostManualAsync(new VoucherDraft(
+            VoucherType.Journal,
+            new DateOnly(2026, 4, 5),
+            "EUR sale",
+            "FX-1",
+            [
+                new VoucherLineDraft(cash, -110000, null, "EUR", "1.10", -100000, 2),
+                new VoucherLineDraft(sales, 110000, null),
+            ]));
+        Assert.True(posted.Success, string.Join(" ", posted.Errors));
+
+        var snapshot = await new DashboardService().BuildAsync(session, new DateOnly(2026, 5, 31));
+
+        var eur = Assert.Single(snapshot.ForexCurrencies!);
+        Assert.Equal("EUR", eur.Code);
+        Assert.Equal("Euro", eur.Name);
+        Assert.Equal(2, eur.DecimalPlaces);
+        Assert.Equal(-1000m, eur.ForeignNet);
+        Assert.Equal(-110000, eur.BaseNetMinor);
+        Assert.Equal(1, eur.LineCount);
+    }
 }

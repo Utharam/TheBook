@@ -19,6 +19,7 @@
         <KeyboardAccelerator Key="F11" Invoked="OnFeaturesAccelerator" />
         <KeyboardAccelerator Key="F1" Invoked="OnShortcutsAccelerator" />
         <KeyboardAccelerator Key="F3" Invoked="OnCompanyLibraryAccelerator" />
+        <KeyboardAccelerator Key="Escape" Invoked="OnShellEscapeAccelerator" />
         <KeyboardAccelerator Key="F2" Modifiers="Menu" Invoked="OnPeriodAccelerator" />
         <KeyboardAccelerator Key="Number1" Modifiers="Menu" Invoked="OnRailAccelerator" />
         <KeyboardAccelerator Key="Number2" Modifiers="Menu" Invoked="OnRailAccelerator" />

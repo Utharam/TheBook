@@ -241,6 +241,13 @@
                 MinWidth="140"
                 ItemsSource="{Binding TypeLabels}"
                 SelectedIndex="{Binding TypeIndex, Mode=TwoWay}" />
+            <ComboBox
+                Header="Currency"
+                AutomationProperties.Name="Currency filter"
+                MinWidth="150"
+                ItemsSource="{Binding CurrencyFilters}"
+                SelectedItem="{Binding SelectedCurrencyFilter, Mode=TwoWay}"
+                DisplayMemberPath="Label" />
             <TextBox
                 x:Name="SearchBox"
                 Header="Search"

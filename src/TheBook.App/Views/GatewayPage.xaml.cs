@@ -7,9 +7,11 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Documents;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Animation;
 using Microsoft.UI.Xaml.Navigation;
 using TheBook_App.Services;
 using TheBook_App.ViewModels;
+using Windows.Foundation;
 using Windows.System;
 using Windows.UI.Core;
 
@@ -33,19 +35,7 @@ public sealed partial class GatewayPage : Page, IFocusLanding, IShortcutHints
         _viewModel = AppHost.Services.GetRequiredService<FamiliarGatewayViewModel>();
         DataContext = _viewModel;
         _viewModel.PropertyChanged += OnViewModelPropertyChanged;
-        Loaded += (_, _) => UpdateGatewayWidth();
-        SizeChanged += (_, _) => UpdateGatewayWidth();
         RebuildPanel();
-    }
-
-    private void UpdateGatewayWidth()
-    {
-        if (GatewayFrame is null || ActualWidth <= 0)
-        {
-            return;
-        }
-
-        GatewayFrame.Width = Math.Min(940, Math.Max(360, ActualWidth));
     }
 
     public string ShortcutHints =>
@@ -77,9 +67,6 @@ public sealed partial class GatewayPage : Page, IFocusLanding, IShortcutHints
 
         switch (e.Key)
         {
-            case VirtualKey.Escape:
-                _viewModel.GoBack();
-                return true;
             case VirtualKey.Down when !controlDown && !altDown:
                 _viewModel.MoveSelection(1);
                 FocusSelectedButton();
@@ -89,13 +76,30 @@ public sealed partial class GatewayPage : Page, IFocusLanding, IShortcutHints
                 FocusSelectedButton();
                 return true;
             case VirtualKey.Enter when !controlDown && !altDown:
-                _viewModel.ActivateSelected();
+                if (_viewModel.SelectedItem is { } selected)
+                {
+                    _ = ActivateWithClickAsync(selected);
+                }
+
                 return true;
             default:
-                return TryGetLetter(e.Key, out var letter) && !controlDown && !altDown &&
-                    _viewModel.TryActivateMnemonic(letter);
+                if (TryGetLetter(e.Key, out var letter) && !controlDown && !altDown)
+                {
+                    var item = _viewModel.CurrentPanel.FindByMnemonic(letter);
+                    if (item is not null)
+                    {
+                        _viewModel.SelectedItem = item;
+                        _ = ActivateWithClickAsync(item);
+                        return true;
+                    }
+                }
+
+                return false;
         }
     }
+
+    /// <summary>Pops one Gateway panel, or asks the shell for its exit prompt at the root.</summary>
+    public bool GoBack() => _viewModel.GoBack();
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs args)
     {
@@ -124,20 +128,13 @@ public sealed partial class GatewayPage : Page, IFocusLanding, IShortcutHints
                 {
                     Text = group.Title,
                     Style = (Style)Application.Current.Resources["TheBook.KickerTextBlockStyle"],
-                    Margin = new Thickness(4, 12, 0, 5),
+                    Margin = new Thickness(8, 4, 0, 1),
                 });
             }
 
             foreach (var item in group.Items)
             {
-                var label = new TextBlock
-                {
-                    FontFamily = (FontFamily)Application.Current.Resources["TheBook.DisplayFontFamily"],
-                    FontSize = 17,
-                    VerticalAlignment = VerticalAlignment.Center,
-                    TextWrapping = TextWrapping.NoWrap,
-                    TextTrimming = TextTrimming.CharacterEllipsis,
-                };
+                var label = new TextBlock { FontSize = 14, VerticalAlignment = VerticalAlignment.Center };
                 foreach (var (text, emphasised) in item.Segments)
                 {
                     label.Inlines.Add(new Run
@@ -149,34 +146,18 @@ public sealed partial class GatewayPage : Page, IFocusLanding, IShortcutHints
                     });
                 }
 
-                var chevron = new FontIcon
-                {
-                    Glyph = item.Kind is GatewayActionKind.Back or GatewayActionKind.Exit
-                        ? "\uE72B"
-                        : "\uE76C",
-                    FontSize = 12,
-                    Foreground = (Brush)Application.Current.Resources["TheBook.InkSecondaryBrush"],
-                    VerticalAlignment = VerticalAlignment.Center,
-                    Opacity = 0.75,
-                };
-                var content = new Grid { ColumnSpacing = 12 };
-                content.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-                content.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-                content.Children.Add(label);
-                Grid.SetColumn(chevron, 1);
-                content.Children.Add(chevron);
-
                 var button = new Button
                 {
-                    Style = (Style)Application.Current.Resources["TheBook.TactileButtonStyle"],
-                    Content = content,
+                    Style = (Style)Application.Current.Resources["TheBook.IndexRowButtonStyle"],
+                    Content = label,
                     IsEnabled = item.IsEnabled,
                     Tag = item.Id,
-                    Height = 46,
-                    Padding = new Thickness(18, 6, 14, 6),
+                    Height = 31,
+                    MinHeight = 0,
+                    Padding = new Thickness(10, 0, 10, 0),
                     HorizontalAlignment = HorizontalAlignment.Stretch,
-                    HorizontalContentAlignment = HorizontalAlignment.Stretch,
-                    Margin = new Thickness(0, 0, 0, 5),
+                    HorizontalContentAlignment = HorizontalAlignment.Left,
+                    Margin = new Thickness(0),
                 };
                 AutomationProperties.SetName(button, item.Label);
                 if (!item.IsEnabled)
@@ -228,8 +209,59 @@ public sealed partial class GatewayPage : Page, IFocusLanding, IShortcutHints
         if (sender is Button button && _buttons.TryGetValue(button, out var item))
         {
             _viewModel.SelectedItem = item;
-            _viewModel.Activate(item);
+            _ = ActivateWithClickAsync(item, button);
         }
+    }
+
+    /// <summary>
+    /// A crisp mechanical press pulse (one quick depress, then activate) so menu
+    /// drilling feels like click-click rather than a sliding or flowing transition.
+    /// </summary>
+    private async Task ActivateWithClickAsync(GatewayItem item, Button? source = null)
+    {
+        var button = source ?? _buttons.FirstOrDefault(pair => ReferenceEquals(pair.Value, item)).Key;
+        if (button is not null)
+        {
+            var scale = new ScaleTransform { ScaleX = 1, ScaleY = 1 };
+            button.RenderTransformOrigin = new Point(0.5, 0.5);
+            button.RenderTransform = scale;
+            var storyboard = new Storyboard();
+            foreach (var property in new[] { "ScaleX", "ScaleY" })
+            {
+                var animation = new DoubleAnimation
+                {
+                    To = 0.965,
+                    Duration = new Duration(TimeSpan.FromMilliseconds(45)),
+                    EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut },
+                };
+                Storyboard.SetTarget(animation, scale);
+                Storyboard.SetTargetProperty(animation, property);
+                storyboard.Children.Add(animation);
+            }
+
+            storyboard.Begin();
+            await Task.Delay(45);
+        }
+
+        _viewModel.Activate(item);
+    }
+
+    private void OnGatewayPointerPressed(object sender, PointerRoutedEventArgs e)
+    {
+        // Clicking blank space in the page must leave keyboard focus on the
+        // Gateway surface so Escape still pops the current panel.
+        DependencyObject? source = e.OriginalSource as DependencyObject;
+        while (source is not null)
+        {
+            if (source is Button)
+            {
+                return;
+            }
+
+            source = VisualTreeHelper.GetParent(source);
+        }
+
+        GatewayScroller.Focus(FocusState.Pointer);
     }
 
     private void OnItemGotFocus(object sender, RoutedEventArgs args)

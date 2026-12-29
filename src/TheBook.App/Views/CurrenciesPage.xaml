@@ -1,0 +1,94 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<Page
+    x:Class="TheBook_App.Views.CurrenciesPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="d">
+
+    <Grid Background="{ThemeResource TheBook.PaperBrush}" Padding="{StaticResource TheBook.PagePadding}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <StackPanel Spacing="2">
+            <TextBlock Text="CURRENCIES" Style="{StaticResource TheBook.KickerTextBlockStyle}" />
+            <TextBlock Text="Currency master" Style="{StaticResource TheBook.PageTitleTextBlockStyle}" FontSize="28" />
+            <TextBlock
+                Text="Default set: INR, USD, EUR, GBP, AED, SAR, QAR, KWD, BHD, OMR, JOD, EGP. Disabling a currency hides it from new FX entry only; posted lines keep their currency."
+                TextWrapping="Wrap"
+                Style="{StaticResource TheBook.HintTextBlockStyle}" />
+            <TextBlock Text="{Binding StatusText}" TextWrapping="Wrap" Style="{StaticResource TheBook.HintTextBlockStyle}" Margin="0,4,0,0" />
+            <TextBlock Text="{Binding ErrorText}" TextWrapping="Wrap" Foreground="{ThemeResource TheBook.DangerBrush}" Margin="0,4,0,0" />
+        </StackPanel>
+
+        <Border
+            Grid.Row="1"
+            Margin="0,12,0,0"
+            Padding="14,10"
+            Background="{ThemeResource TheBook.SurfaceBrush}"
+            BorderBrush="{ThemeResource TheBook.LineBrush}"
+            BorderThickness="1"
+            CornerRadius="10">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <TextBox x:Name="NewCodeBox" Header="Code" AutomationProperties.Name="New currency code" Text="{Binding NewCode, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" MaxLength="3" Width="86" />
+                <TextBox Header="Name" AutomationProperties.Name="New currency name" Text="{Binding NewName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Width="240" />
+                <TextBox Header="Decimals" AutomationProperties.Name="New currency decimals" Text="{Binding NewDecimals, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" MaxLength="1" Width="86" />
+                <Button
+                    Content="Add currency"
+                    Style="{StaticResource TheBook.AccentButtonStyle}"
+                    VerticalAlignment="Bottom"
+                    Click="OnAddClick" />
+            </StackPanel>
+        </Border>
+
+        <ScrollViewer Grid.Row="2" Margin="0,12,0,0" VerticalScrollBarVisibility="Auto">
+            <StackPanel Spacing="0">
+                <Grid Padding="10,6" ColumnSpacing="12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="80" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="80" />
+                        <ColumnDefinition Width="140" />
+                        <ColumnDefinition Width="110" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="CODE" Style="{StaticResource TheBook.HintTextBlockStyle}" />
+                    <TextBlock Grid.Column="1" Text="NAME" Style="{StaticResource TheBook.HintTextBlockStyle}" />
+                    <TextBlock Grid.Column="2" Text="DECIMALS" Style="{StaticResource TheBook.HintTextBlockStyle}" />
+                    <TextBlock Grid.Column="3" Text="STATUS" Style="{StaticResource TheBook.HintTextBlockStyle}" />
+                </Grid>
+                <Border Height="1" Background="{ThemeResource TheBook.LineBrush}" />
+                <ItemsControl ItemsSource="{Binding Currencies}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border BorderBrush="{ThemeResource TheBook.LineBrush}" BorderThickness="0,0,0,1" Padding="10,8">
+                                <Grid ColumnSpacing="12">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="80" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="80" />
+                                        <ColumnDefinition Width="140" />
+                                        <ColumnDefinition Width="110" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="{Binding Code}" FontFamily="{StaticResource TheBook.MonoFontFamily}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="1" Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Grid.Column="2" Text="{Binding DecimalsText}" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="3" Text="{Binding StatusText}" VerticalAlignment="Center" Style="{StaticResource TheBook.HintTextBlockStyle}" />
+                                    <Button
+                                        Grid.Column="4"
+                                        Content="{Binding ToggleLabel}"
+                                        IsEnabled="{Binding CanToggle}"
+                                        Click="OnToggleClick"
+                                        HorizontalAlignment="Right" />
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</Page>

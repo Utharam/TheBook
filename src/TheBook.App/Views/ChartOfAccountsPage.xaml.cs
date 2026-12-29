@@ -23,6 +23,7 @@ public sealed partial class ChartOfAccountsPage : Page, IFocusLanding, IShortcut
 {
     private readonly ChartOfAccountsViewModel _viewModel;
     private bool _loaded;
+    private bool _openAddLedger;
 
     public ChartOfAccountsPage()
     {
@@ -55,6 +56,8 @@ public sealed partial class ChartOfAccountsPage : Page, IFocusLanding, IShortcut
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {
         base.OnNavigatedTo(e);
+        _openAddLedger = e.Parameter is string tag &&
+            string.Equals(tag, "new-ledger", StringComparison.OrdinalIgnoreCase);
         _viewModel.EditRequested -= OnEditRequested;
         _viewModel.EditRequested += OnEditRequested;
         _ = LoadAndFocusAsync();
@@ -64,6 +67,14 @@ public sealed partial class ChartOfAccountsPage : Page, IFocusLanding, IShortcut
     {
         await _viewModel.LoadAsync();
         _loaded = true;
+        if (_openAddLedger)
+        {
+            _openAddLedger = false;
+            _ = DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+                _ = _viewModel.AddAccountCommand.ExecuteAsync(null));
+            return;
+        }
+
         _ = DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
             AccountTree.Focus(FocusState.Keyboard));
     }

@@ -323,6 +323,10 @@ public sealed partial class ShellPage : Page
         var effectiveTag = tag == "Home" && _layout.Current == AppLayout.Familiar
             ? "Dashboard"
             : tag;
+        if (effectiveTag == "NewLedger" && parameter is null)
+        {
+            parameter = "new-ledger";
+        }
 
         var (pageType, railTag) = ResolveDestination(effectiveTag);
         SelectRail(railTag);
@@ -386,7 +390,7 @@ public sealed partial class ShellPage : Page
             || t == typeof(CostCentreReportPage)
             || t == typeof(BillOutstandingPage)
             || t == typeof(RatioAnalysisPage) => "Reports",
-        Type t when t == typeof(CostCentresPage) => "Settings",
+        Type t when t == typeof(CostCentresPage) || t == typeof(CurrenciesPage) => "Settings",
         Type t when t == typeof(OpeningBalancesPage) => "OpeningBalances",
         Type t when t == typeof(ChartOfAccountsPage) => "Accounts",
         Type t when t == typeof(SettingsPage) || t == typeof(BookSettingsPage) => "Settings",
@@ -419,6 +423,8 @@ public sealed partial class ShellPage : Page
         "OpeningBalances" => (typeof(OpeningBalancesPage), "OpeningBalances"),
         "ManualJournal" => (typeof(ManualJournalPage), null),
         "CostCentres" => (typeof(CostCentresPage), "Settings"),
+        "Currencies" => (typeof(CurrenciesPage), "Settings"),
+        "NewLedger" => (typeof(ChartOfAccountsPage), "Accounts"),
         "CostCentreReport" => (typeof(CostCentreReportPage), "Reports"),
         "BillOutstanding" => (typeof(BillOutstandingPage), "Reports"),
         _ => (typeof(HomePage), "Home"),
@@ -829,6 +835,8 @@ public sealed partial class ShellPage : Page
         "ManualJournal" => "New entry",
         "ReviewScan" => "Review scan",
         "CostCentres" => "Cost centres",
+        "Currencies" => "Currencies",
+        "NewLedger" => "New ledger",
         "CostCentreReport" => "Cost Centre Summary",
         "BillOutstanding" => "Bill outstanding",
         "CompanyLibrary" => "Company library",
@@ -1018,6 +1026,8 @@ public sealed partial class ShellPage : Page
         }
     }
 
+    private bool _escapeInProgress;
+
     private async void OnShellKeyDown(object sender, KeyRoutedEventArgs e)
     {
         if (e.Key != VirtualKey.Escape)
@@ -1025,18 +1035,54 @@ public sealed partial class ShellPage : Page
             return;
         }
 
+        e.Handled = true;
+        await HandleEscapeRequestAsync();
+    }
+
+    private async void OnShellEscapeAccelerator(
+        KeyboardAccelerator sender,
+        KeyboardAcceleratorInvokedEventArgs args)
+    {
+        if (HasOpenContentDialog())
+        {
+            return;
+        }
+
+        args.Handled = true;
+        await HandleEscapeRequestAsync();
+    }
+
+    private async Task HandleEscapeRequestAsync()
+    {
+        if (_escapeInProgress || HasOpenContentDialog())
+        {
+            return;
+        }
+
+        _escapeInProgress = true;
+        try
+        {
+            await HandleEscapeAsync();
+        }
+        finally
+        {
+            await Task.Delay(60);
+            _escapeInProgress = false;
+        }
+    }
+
+    private async Task HandleEscapeAsync()
+    {
         // A ContentDialog owns Escape; never steal it.
         if (HasOpenContentDialog())
         {
             return;
         }
 
-        e.Handled = true;
-
-        // The Gateway page owns Esc: it pops its panels and, at the root,
-        // asks for the exit prompt through the shell event. Never double-handle.
-        if (ContentFrame.Content is GatewayPage)
+        // Gateway always pops one panel, or asks for the exit prompt at the root.
+        if (ContentFrame.Content is GatewayPage gateway)
         {
+            gateway.GoBack();
             return;
         }
 

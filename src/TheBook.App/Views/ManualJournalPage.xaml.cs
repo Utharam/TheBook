@@ -38,6 +38,7 @@ public sealed partial class ManualJournalPage : Page, INavigationGuard, IShortcu
         _viewModel = new ManualJournalViewModel(_shell);
         DataContext = _viewModel;
         _viewModel.Posted += OnPosted;
+        _viewModel.FxEditorAutoOpened += OnFxEditorAutoOpened;
         DraftDateBox.EnterPressed += OnDateEnterPressed;
         ReferenceBox.KeyDown += OnReferenceKeyDown;
         Loaded += (_, _) => UpdateSheetWidth();
@@ -158,6 +159,24 @@ public sealed partial class ManualJournalPage : Page, INavigationGuard, IShortcu
 
     private void OnDateEnterPressed(object? sender, EventArgs args) =>
         ReferenceBox.Focus(FocusState.Keyboard);
+
+    private void OnFxEditorAutoOpened() =>
+        _ = DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+        {
+            if (FxBaseBox is not null)
+            {
+                FxBaseBox.Focus(FocusState.Keyboard);
+                FxBaseBox.SelectAll();
+            }
+        });
+
+    private void OnAmountTextFieldLostFocus(object sender, RoutedEventArgs args)
+    {
+        if ((sender as FrameworkElement)?.DataContext is JournalLineRow row)
+        {
+            _viewModel.TryInterpretCurrencyPrefix(row);
+        }
+    }
 
     private void OnReferenceKeyDown(object sender, KeyRoutedEventArgs e)
     {
@@ -510,6 +529,11 @@ public sealed partial class ManualJournalPage : Page, INavigationGuard, IShortcu
         if (tag == "Amount")
         {
             _viewModel.CommitRowAmount(row);
+            if (_viewModel.IsFxEditorOpen && ReferenceEquals(_viewModel.SelectedFxRow, row))
+            {
+                OnFxEditorAutoOpened();
+                return;
+            }
         }
 
         if (index < _viewModel.Lines.Count - 1)

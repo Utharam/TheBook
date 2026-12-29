@@ -26,7 +26,11 @@ public sealed class MigrationTests : BookTest
         Assert.Contains("voucher_line_cost_allocations", tables);
         Assert.Contains("bills", tables);
         Assert.Contains("bill_allocations", tables);
+        Assert.Contains("currencies", tables);
         Assert.Equal("USD", session.Settings.Currency);
+        Assert.Equal(12, session.Connection.ExecuteScalar<long>("SELECT COUNT(*) FROM currencies;"));
+        Assert.Equal(1, session.Connection.ExecuteScalar<long>(
+            "SELECT is_enabled FROM currencies WHERE code = 'USD';"));
     }
 
     [Fact]
@@ -34,12 +38,12 @@ public sealed class MigrationTests : BookTest
     {
         await using var session = await BookSession.CreateAsync(TempBook(), Settings());
 
-        Assert.Equal(5, MigrationRunner.CurrentVersion);
-        Assert.Equal(5, session.Connection.ExecuteScalar<long>("PRAGMA user_version;"));
+        Assert.Equal(6, MigrationRunner.CurrentVersion);
+        Assert.Equal(6, session.Connection.ExecuteScalar<long>("PRAGMA user_version;"));
 
         var versions = session.Connection.Query<int>(
             "SELECT version FROM schema_migrations ORDER BY version;").ToList();
-        Assert.Equal([1, 2, 3, 4, 5], versions);
+        Assert.Equal([1, 2, 3, 4, 5, 6], versions);
         Assert.Equal(0, session.Connection.ExecuteScalar<long>(
             "SELECT COUNT(*) FROM schema_migrations WHERE applied_at = '';"));
 
@@ -143,6 +147,12 @@ public sealed class MigrationTests : BookTest
         var billAllocationTableSql = session.Connection.ExecuteScalar<string>(
             "SELECT sql FROM sqlite_master WHERE type='table' AND name='bill_allocations';");
         Assert.Contains("OnAccount", billAllocationTableSql ?? string.Empty, StringComparison.Ordinal);
+
+        var currencyColumns = session.Connection.Query<string>(
+            "SELECT name FROM pragma_table_info('currencies') ORDER BY cid;").ToList();
+        Assert.Equal(
+            ["code", "name", "decimal_places", "is_enabled", "is_default", "created_at", "updated_at"],
+            currencyColumns);
     }
 
     [Fact]
@@ -157,8 +167,8 @@ public sealed class MigrationTests : BookTest
 
         await using var reopened = await BookSession.OpenAsync(path);
 
-        Assert.Equal(5, await reopened.Connection.ExecuteScalarAsync<long>("PRAGMA user_version;"));
-        Assert.Equal(5, await reopened.Connection.ExecuteScalarAsync<long>(
+        Assert.Equal(6, await reopened.Connection.ExecuteScalarAsync<long>("PRAGMA user_version;"));
+        Assert.Equal(6, await reopened.Connection.ExecuteScalarAsync<long>(
             "SELECT COUNT(*) FROM schema_migrations;"));
         Assert.Equal(1, await reopened.Connection.ExecuteScalarAsync<long>(
             "SELECT COUNT(*) FROM audit_events;"));

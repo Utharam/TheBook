@@ -145,4 +145,47 @@ public sealed class LedgerTests : ReportTestBase
         Assert.Empty(report.Lines);
         Assert.Equal(-60000, report.ClosingMinor);
     }
+
+    [Fact]
+    public async Task Ledger_can_filter_fx_lines_by_currency()
+    {
+        await using var session = await BookSession.CreateAsync(TempBook(), Settings());
+        var (cash, sales) = await SeedCashAndSalesAsync(session);
+        await new BookFeaturesRepository(session).SetAsync(
+            BookFeatures.Default with { FxEnabled = true });
+        await PostAsync(
+            session,
+            Draft(
+                VoucherType.Journal,
+                new DateOnly(2026, 4, 5),
+                "Base activity",
+                "BASE-1",
+                (cash, -10000),
+                (sales, 10000)));
+        var eur = await new PostingService(session).PostManualAsync(new VoucherDraft(
+            VoucherType.Journal,
+            new DateOnly(2026, 4, 6),
+            "EUR activity",
+            "EUR-1",
+            [
+                new VoucherLineDraft(cash, -110000, null, "EUR", "1.10", -100000, 2),
+                new VoucherLineDraft(sales, 110000, null),
+            ]));
+        Assert.True(eur.Success, string.Join(" ", eur.Errors));
+
+        var filtered = await new LedgerService().GetAsync(
+            session,
+            cash,
+            new DateOnly(2026, 4, 1),
+            new DateOnly(2026, 4, 30),
+            currencyCode: "EUR");
+
+        var line = Assert.Single(filtered.Lines);
+        Assert.Equal("EUR-1", line.Reference);
+        Assert.Equal("EUR", line.CurrencyCode);
+        Assert.Equal(-100000, line.FxAmountMinor);
+        Assert.Equal(2, line.FxScale);
+        Assert.Equal(0, filtered.OpeningMinor);
+        Assert.Equal(-110000, filtered.ClosingMinor);
+    }
 }

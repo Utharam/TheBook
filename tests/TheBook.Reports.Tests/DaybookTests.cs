@@ -197,4 +197,47 @@ public sealed class DaybookTests : ReportTestBase
         await Assert.ThrowsAsync<ArgumentOutOfRangeException>(
             () => service.GetRecentAsync(session, limit));
     }
+
+    [Fact]
+    public async Task Daybook_filters_vouchers_by_foreign_currency()
+    {
+        await using var session = await BookSession.CreateAsync(TempBook(), Settings());
+        var (cash, sales) = await SeedCashAndSalesAsync(session);
+        await new BookFeaturesRepository(session).SetAsync(
+            BookFeatures.Default with { FxEnabled = true });
+        await PostAsync(
+            session,
+            Draft(
+                VoucherType.Journal,
+                new DateOnly(2026, 4, 2),
+                "Base sale",
+                "BASE-1",
+                (cash, -1000),
+                (sales, 1000)));
+        var eur = await new PostingService(session).PostManualAsync(new VoucherDraft(
+            VoucherType.Journal,
+            new DateOnly(2026, 4, 3),
+            "EUR sale",
+            "EUR-1",
+            [
+                new VoucherLineDraft(cash, -110000, null, "EUR", "1.10", -100000, 2),
+                new VoucherLineDraft(sales, 110000, null),
+            ]));
+        Assert.True(eur.Success, string.Join(" ", eur.Errors));
+
+        var filtered = await new DaybookService().GetAsync(
+            session,
+            new DateOnly(2026, 4, 1),
+            new DateOnly(2026, 4, 30),
+            null,
+            null,
+            currencyCode: "EUR");
+
+        var entry = Assert.Single(filtered);
+        Assert.Equal("EUR-1", entry.Reference);
+        var fxLine = entry.Lines.Single(line => line.CurrencyCode == "EUR");
+        Assert.Equal(-100000, fxLine.FxAmountMinor);
+        Assert.Equal("1.10", fxLine.FxRate);
+        Assert.Equal(2, fxLine.FxScale);
+    }
 }

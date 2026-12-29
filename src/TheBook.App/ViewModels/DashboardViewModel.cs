@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.Input;
 using Microsoft.UI.Xaml;
 using TheBook.Core;
 using TheBook.Reports;
+using TheBook_App.Services;
 
 namespace TheBook_App.ViewModels;
 
@@ -28,6 +29,15 @@ public sealed record DashboardTopLedgerRow(
 /// <summary>One simple totals-based ratio on the dashboard, or its unavailable state.</summary>
 public sealed record DashboardRatioRow(string Title, string ValueText, string Note);
 
+/// <summary>One foreign-currency exposure row with a bar width scaled to the largest exposure.</summary>
+public sealed record DashboardForexRow(
+    string Code,
+    string Name,
+    string ForeignText,
+    string BaseText,
+    double BarWidth,
+    string AccessibleText);
+
 /// <summary>
 /// The Familiar-layout landing screen: balance-sheet and profit-and-loss totals,
 /// a six-month trend, the largest ledgers, three simple ratios, and recent
@@ -38,8 +48,11 @@ public sealed record DashboardRatioRow(string Title, string ValueText, string No
 public partial class DashboardViewModel : ObservableObject
 {
     private const double MaxBarHeight = 64;
+    private const double MaxForexBarWidth = 180;
     private readonly ShellViewModel _shell;
     private bool _loaded;
+    private IReadOnlyList<DashboardForexCurrency> _forexCurrencies = [];
+    private BookSettings? _settings;
 
     public DashboardViewModel(ShellViewModel shell)
     {
@@ -111,6 +124,92 @@ public partial class DashboardViewModel : ObservableObject
     public partial bool HasTopLedgers { get; set; }
 
     [ObservableProperty]
+    public partial IReadOnlyList<DashboardForexRow> ForexRows { get; set; } = [];
+
+    public Visibility ForexVisibility =>
+        _shell.FxEnabled ? Visibility.Visible : Visibility.Collapsed;
+
+    public Visibility ForexListVisibility =>
+        _shell.FxEnabled && ForexRows.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+
+    public Visibility ForexEmptyVisibility =>
+        _shell.FxEnabled && ForexRows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+
+    /// <summary>Reloads the Forex strip from posted lines, keeping the cached dashboard snapshot.</summary>
+    public async Task RefreshForexAsync()
+    {
+        var session = _shell.Session;
+        if (session is null)
+        {
+            _settings = null;
+            _forexCurrencies = [];
+            RefreshForexState();
+            return;
+        }
+
+        _settings = session.Settings;
+        try
+        {
+            _forexCurrencies = await DashboardService.BuildForexAsync(
+                session, DateOnly.FromDateTime(DateTime.Now));
+        }
+        catch (Exception exception) when (exception is IOException or InvalidOperationException)
+        {
+            _forexCurrencies = [];
+        }
+
+        RefreshForexState();
+    }
+
+    /// <summary>Re-evaluates the Forex section after F11 or navigation changes.</summary>
+    public void RefreshForexState()
+    {
+        if (_settings is null)
+        {
+            ForexRows = [];
+        }
+        else if (!_shell.FxEnabled || _forexCurrencies.Count == 0)
+        {
+            ForexRows = [];
+        }
+        else
+        {
+            var max = _forexCurrencies
+                .Select(row => Math.Abs(row.BaseNetMinor))
+                .DefaultIfEmpty(0)
+                .Max();
+            ForexRows = _forexCurrencies.Select(row =>
+            {
+                var foreignText = FormatForeign(row);
+                var baseText = ReportFormatting.Balance(row.BaseNetMinor, _settings);
+                var width = max == 0 ? 6 : Math.Max(6, (double)Math.Abs(row.BaseNetMinor) / max * MaxForexBarWidth);
+                return new DashboardForexRow(
+                    row.Code,
+                    row.Name,
+                    $"{row.Code} {foreignText}",
+                    baseText,
+                    width,
+                    $"{row.Code} {row.Name}: {foreignText}, base {baseText}");
+            }).ToList();
+        }
+
+        OnPropertyChanged(nameof(ForexVisibility));
+        OnPropertyChanged(nameof(ForexListVisibility));
+        OnPropertyChanged(nameof(ForexEmptyVisibility));
+    }
+
+    private static string FormatForeign(DashboardForexCurrency row)
+    {
+        var absolute = Math.Abs(row.ForeignNet);
+        var number = absolute.ToString(
+            "N" + row.DecimalPlaces.ToString(CultureInfo.InvariantCulture),
+            CultureInfo.CurrentCulture);
+        return row.ForeignNet < 0 ? $"{number} Dr"
+            : row.ForeignNet > 0 ? $"{number} Cr"
+            : number;
+    }
+
+    [ObservableProperty]
     public partial string ErrorText { get; set; } = string.Empty;
 
     [ObservableProperty]
@@ -131,6 +230,7 @@ public partial class DashboardViewModel : ObservableObject
     {
         if (_loaded)
         {
+            await RefreshForexAsync();
             return;
         }
 
@@ -147,8 +247,10 @@ public partial class DashboardViewModel : ObservableObject
         try
         {
             var settings = session.Settings;
+            _settings = settings;
             var today = DateOnly.FromDateTime(DateTime.Now);
             var snapshot = await new DashboardService().BuildAsync(session, today);
+            _forexCurrencies = snapshot.ForexCurrencies ?? [];
             var accountsById = (await new TheBook.Data.AccountRepository(session).GetAllAsync())
                 .ToDictionary(account => account.Id);
 
@@ -218,6 +320,7 @@ public partial class DashboardViewModel : ObservableObject
             RecentEntries = rows;
             HasRecentEntries = rows.Count > 0;
             HasNoEntries = rows.Count == 0;
+            RefreshForexState();
             _loaded = true;
         }
         catch (Exception exception) when (exception is not OperationCanceledException)

@@ -72,6 +72,7 @@ public partial class DaybookViewModel : ReportViewModelBase
 {
     private IReadOnlyList<DaybookEntry> _entries = [];
     private IReadOnlyList<AuditNote> _notes = [];
+    private bool _loadingCurrencyFilters;
 
     /// <summary>Raised by the page to record an audit note; voucher id and date are the prefill.</summary>
     public event Func<Guid?, DateOnly, Task<AuditNote?>>? AddNoteRequested;
@@ -94,6 +95,19 @@ public partial class DaybookViewModel : ReportViewModelBase
 
     [ObservableProperty]
     public partial string SearchText { get; set; } = string.Empty;
+
+    public ObservableCollection<CurrencyFilterOption> CurrencyFilters { get; } = [];
+
+    [ObservableProperty]
+    public partial CurrencyFilterOption? SelectedCurrencyFilter { get; set; }
+
+    partial void OnSelectedCurrencyFilterChanged(CurrencyFilterOption? value)
+    {
+        if (!_loadingCurrencyFilters)
+        {
+            RequestFilterReload();
+        }
+    }
 
     [ObservableProperty]
     public partial bool HasNoVouchers { get; set; }
@@ -163,6 +177,7 @@ public partial class DaybookViewModel : ReportViewModelBase
         }
 
         var preferences = await LoadPreferencesAsync();
+        await LoadCurrencyFiltersAsync();
         _suppressPreferenceWrites = true;
         try
         {
@@ -179,6 +194,42 @@ public partial class DaybookViewModel : ReportViewModelBase
 
         await ReloadAsync();
         MarkReady();
+    }
+
+    private async Task LoadCurrencyFiltersAsync()
+    {
+        var session = _shell.Session;
+        if (session is null)
+        {
+            return;
+        }
+
+        _loadingCurrencyFilters = true;
+        try
+        {
+            var selectedCode = SelectedCurrencyFilter?.Code;
+            var currencies = await new CurrencyRepository(session).GetCurrenciesAsync(includeDisabled: true);
+            CurrencyFilters.Clear();
+            CurrencyFilters.Add(new CurrencyFilterOption("All currencies", null));
+            foreach (var currency in currencies)
+            {
+                CurrencyFilters.Add(new CurrencyFilterOption($"{currency.Code} · {currency.Name}", currency.Code));
+            }
+
+            SelectedCurrencyFilter = CurrencyFilters.FirstOrDefault(option =>
+                    string.Equals(option.Code, selectedCode, StringComparison.OrdinalIgnoreCase))
+                ?? CurrencyFilters[0];
+        }
+        catch (Exception exception) when (exception is IOException or InvalidOperationException)
+        {
+            CurrencyFilters.Clear();
+            CurrencyFilters.Add(new CurrencyFilterOption("All currencies", null));
+            SelectedCurrencyFilter = CurrencyFilters[0];
+        }
+        finally
+        {
+            _loadingCurrencyFilters = false;
+        }
     }
 
     /// <summary>Applies the current filter state and remembers it for the book.</summary>
@@ -215,7 +266,8 @@ public partial class DaybookViewModel : ReportViewModelBase
         // Index 0 is the "All types" entry; the remaining indexes map to the
         // VoucherType values in enum order, with "Notes" appended at index 8.
         var notesOnly = IsNotesOnly;
-        var includeNotes = TypeIndex == 0 || notesOnly;
+        var currencyCode = SelectedCurrencyFilter?.Code;
+        var includeNotes = currencyCode is null && (TypeIndex == 0 || notesOnly);
         VoucherType? type = TypeIndex <= 0 || notesOnly ? null : (VoucherType)(TypeIndex - 1);
 
         IReadOnlyList<DaybookEntry> entries;
@@ -225,7 +277,8 @@ public partial class DaybookViewModel : ReportViewModelBase
         {
             entries = notesOnly
                 ? []
-                : await new DaybookService().GetAsync(session, start, end, type, SearchText);
+                : await new DaybookService().GetAsync(
+                    session, start, end, type, SearchText, currencyCode: currencyCode);
             notes = includeNotes
                 ? (await new AuditNoteRepository(session).GetAllAsync())
                     .Where(note => note.Date >= start && note.Date <= end &&
@@ -277,6 +330,7 @@ public partial class DaybookViewModel : ReportViewModelBase
             : $"{_entries.Count} voucher{(_entries.Count == 1 ? string.Empty : "s")} · " +
               DatePresets.FormatWindow(start, end) +
               (type is null ? string.Empty : $" of type {type}") +
+              (currencyCode is null ? string.Empty : $" in {currencyCode}") +
               (_notes.Count == 0
                   ? string.Empty
                   : $" · {_notes.Count} audit note{(_notes.Count == 1 ? string.Empty : "s")}");

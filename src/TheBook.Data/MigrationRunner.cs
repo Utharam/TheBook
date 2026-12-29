@@ -6,7 +6,7 @@ namespace TheBook.Data;
 
 public sealed class MigrationRunner
 {
-    public const int CurrentVersion = 5;
+    public const int CurrentVersion = 6;
 
     private static readonly Migration[] Migrations =
     [
@@ -15,6 +15,7 @@ public sealed class MigrationRunner
         new(3, "TheBook.Data.Migrations.003_book_features_fx.sql"),
         new(4, "TheBook.Data.Migrations.004_cost_centres.sql"),
         new(5, "TheBook.Data.Migrations.005_bill_by_bill.sql"),
+        new(6, "TheBook.Data.Migrations.006_currencies.sql"),
     ];
 
     public static async Task ApplyAsync(

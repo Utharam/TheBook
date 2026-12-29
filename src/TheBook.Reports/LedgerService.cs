@@ -18,7 +18,11 @@ public sealed record LedgerLine(
     string? Reference,
     long DebitMinor,
     long CreditMinor,
-    long RunningMinor);
+    long RunningMinor,
+    string? CurrencyCode = null,
+    long? FxAmountMinor = null,
+    int? FxScale = null,
+    string? FxRate = null);
 
 public sealed record LedgerReport(
     Guid AccountId,
@@ -37,16 +41,21 @@ public sealed class LedgerService
         Guid accountId,
         DateOnly start,
         DateOnly end,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        string? currencyCode = null)
     {
         ArgumentNullException.ThrowIfNull(session);
 
         var account = accountId.ToString("N", CultureInfo.InvariantCulture);
+        var currency = string.IsNullOrWhiteSpace(currencyCode)
+            ? null
+            : currencyCode.Trim().ToUpperInvariant();
         var parameters = new
         {
             account,
             start = Date(start),
             end = Date(end),
+            currency,
         };
 
         var opening = await session.Connection.ExecuteScalarAsync<long>(
@@ -55,7 +64,9 @@ public sealed class LedgerService
                 SELECT COALESCE(SUM(l.amount_minor), 0)
                 FROM voucher_lines l
                 JOIN vouchers v ON v.id = l.voucher_id
-                WHERE l.account_id = @account AND v.date < @start;
+                WHERE l.account_id = @account
+                  AND v.date < @start
+                  AND (@currency IS NULL OR UPPER(l.currency_code) = @currency);
                 """,
                 parameters,
                 cancellationToken: ct));
@@ -63,11 +74,13 @@ public sealed class LedgerService
         var rows = await session.Connection.QueryAsync<LedgerRow>(
             new CommandDefinition(
                 """
-                SELECT v.id, v.date, v.type, v.number, v.narration, v.reference, l.amount_minor
+                SELECT v.id, v.date, v.type, v.number, v.narration, v.reference,
+                       l.amount_minor, l.currency_code, l.fx_amount_minor, l.fx_scale, l.fx_rate
                 FROM voucher_lines l
                 JOIN vouchers v ON v.id = l.voucher_id
                 WHERE l.account_id = @account
                   AND v.date >= @start AND v.date <= @end
+                  AND (@currency IS NULL OR UPPER(l.currency_code) = @currency)
                 ORDER BY v.date, v.number, l.sort_order;
                 """,
                 parameters,
@@ -90,7 +103,11 @@ public sealed class LedgerService
                 row.reference,
                 debit,
                 credit,
-                running));
+                running,
+                row.currency_code,
+                row.fx_amount_minor,
+                row.fx_scale is null ? null : (int)row.fx_scale,
+                row.fx_rate));
         }
 
         return new LedgerReport(accountId, opening, lines, running);
@@ -106,5 +123,9 @@ public sealed class LedgerService
         string number,
         string? narration,
         string? reference,
-        long amount_minor);
+        long amount_minor,
+        string? currency_code,
+        long? fx_amount_minor,
+        long? fx_scale,
+        string? fx_rate);
 }

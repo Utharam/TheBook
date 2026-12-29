@@ -1,13 +1,15 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using TheBook.Core;
 using TheBook_App.Controls;
 using TheBook_App.ViewModels;
 
 namespace TheBook_App.Views;
 
 /// <summary>
-/// Dialog that captures the new company's settings: name, currency,
-/// decimal places, fiscal year start, and the books start date.
+/// Dialog that captures the new company's settings: name, base currency,
+/// decimal places, fiscal year start, the books start date, and which default
+/// currencies are enabled in the book.
 /// </summary>
 public sealed class CreateBookDialog : ContentDialog
 {
@@ -18,6 +20,7 @@ public sealed class CreateBookDialog : ContentDialog
     private readonly SmartDateBox _startDateBox;
     private readonly TextBlock _errorText;
     private readonly TextBlock _pathText;
+    private readonly List<(string Code, CheckBox Box)> _currencyChoices = [];
 
     public CreateBookDialog()
     {
@@ -29,7 +32,14 @@ public sealed class CreateBookDialog : ContentDialog
 
         _nameBox = new TextBox { PlaceholderText = "Company name" };
         _nameBox.TextChanged += OnNameChanged;
-        _currencyBox = new TextBox { PlaceholderText = "USD", Text = "USD" };
+        _currencyBox = new TextBox
+        {
+            Header = "Base currency (reporting currency)",
+            PlaceholderText = "USD",
+            Text = "USD",
+            MaxLength = 3,
+            CharacterCasing = CharacterCasing.Upper,
+        };
         _decimalsBox = new NumberBox
         {
             Value = 2,
@@ -61,14 +71,53 @@ public sealed class CreateBookDialog : ContentDialog
             TextWrapping = TextWrapping.Wrap,
         };
 
+        var currencyGrid = new Grid { ColumnSpacing = 12, RowSpacing = 2 };
+        currencyGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        currencyGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        for (var row = 0; row < 6; row++)
+        {
+            currencyGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        }
+
+        for (var index = 0; index < CurrencyCatalog.Defaults.Count; index++)
+        {
+            var currency = CurrencyCatalog.Defaults[index];
+            var checkBox = new CheckBox
+            {
+                Content = $"{currency.Code} · {currency.Name}",
+                IsChecked = true,
+                Tag = currency.Code,
+                MinWidth = 0,
+            };
+            _currencyChoices.Add((currency.Code, checkBox));
+            Grid.SetRow(checkBox, index / 2);
+            Grid.SetColumn(checkBox, index % 2);
+            currencyGrid.Children.Add(checkBox);
+        }
+
+        var currencyScroll = new ScrollViewer
+        {
+            MaxHeight = 188,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            Content = currencyGrid,
+        };
+
         Content = new StackPanel
         {
             Spacing = 12,
-            MinWidth = 360,
+            MinWidth = 420,
             Children =
             {
                 _nameBox,
                 _currencyBox,
+                new TextBlock
+                {
+                    Text = "Currencies for this book (default set checked; uncheck any you do not need)",
+                    TextWrapping = TextWrapping.Wrap,
+                    Style = (Style)Application.Current.Resources["TheBook.HintTextBlockStyle"],
+                },
+                currencyScroll,
                 _decimalsBox,
                 _fiscalYearBox,
                 _startDateBox,
@@ -83,6 +132,29 @@ public sealed class CreateBookDialog : ContentDialog
     public string CompanyName => _nameBox.Text.Trim();
 
     public string Currency => _currencyBox.Text.Trim().ToUpperInvariant();
+
+    /// <summary>Base currency plus checked default currencies, normalized and de-duplicated.</summary>
+    public IReadOnlyList<string> EnabledCurrencies
+    {
+        get
+        {
+            var codes = new List<string>();
+            if (CurrencyCatalog.NormalizeCode(Currency) is { } baseCode)
+            {
+                codes.Add(baseCode);
+            }
+
+            foreach (var (code, box) in _currencyChoices)
+            {
+                if (box.IsChecked == true && !codes.Contains(code, StringComparer.OrdinalIgnoreCase))
+                {
+                    codes.Add(code);
+                }
+            }
+
+            return codes;
+        }
+    }
 
     public int DecimalPlaces => (int)_decimalsBox.Value;
 

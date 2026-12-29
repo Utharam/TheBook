@@ -14,11 +14,14 @@ namespace TheBook_App.Views;
 public sealed partial class DashboardPage : Page, IFocusLanding, IShortcutHints
 {
     private readonly DashboardViewModel _viewModel;
+    private readonly ShellViewModel _shell;
+    private bool _featuresAttached;
 
     public DashboardPage()
     {
         InitializeComponent();
         _viewModel = AppHost.Services.GetRequiredService<DashboardViewModel>();
+        _shell = AppHost.Services.GetRequiredService<ShellViewModel>();
         DataContext = _viewModel;
     }
 
@@ -30,8 +33,30 @@ public sealed partial class DashboardPage : Page, IFocusLanding, IShortcutHints
     protected override void OnNavigatedTo(NavigationEventArgs args)
     {
         base.OnNavigatedTo(args);
+        if (!_featuresAttached)
+        {
+            _shell.FeaturesChanged += OnFeaturesChanged;
+            _featuresAttached = true;
+        }
+
+        _viewModel.RefreshForexState();
+        _ = _viewModel.RefreshForexAsync();
         _ = _viewModel.LoadAsync();
     }
+
+    protected override void OnNavigatedFrom(NavigationEventArgs args)
+    {
+        if (_featuresAttached)
+        {
+            _shell.FeaturesChanged -= OnFeaturesChanged;
+            _featuresAttached = false;
+        }
+
+        base.OnNavigatedFrom(args);
+    }
+
+    private void OnFeaturesChanged() =>
+        _ = DispatcherQueue.TryEnqueue(() => _viewModel.RefreshForexState());
 
     private void OnRecentEntryClick(object sender, RoutedEventArgs args)
     {

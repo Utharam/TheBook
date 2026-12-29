@@ -113,6 +113,14 @@
                         PresetIndex="{Binding PresetIndex, Mode=TwoWay}"
                         StartDate="{Binding StartDate, Mode=TwoWay}"
                         EndDate="{Binding EndDate, Mode=TwoWay}" />
+                    <ComboBox
+                        Header="Currency"
+                        AutomationProperties.Name="Currency filter"
+                        ItemsSource="{Binding CurrencyFilters}"
+                        SelectedItem="{Binding SelectedCurrencyFilter, Mode=TwoWay}"
+                        DisplayMemberPath="Label"
+                        MinWidth="150"
+                        VerticalAlignment="Bottom" />
                     <Button
                         Content="Export CSV..."
                         Margin="8,0,0,0"

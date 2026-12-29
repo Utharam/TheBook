@@ -42,6 +42,20 @@ public partial class LedgerViewModel : ReportViewModelBase
     public event Func<DateOnly, Guid, Task<AuditNote?>>? AddNoteRequested;
 
     private IReadOnlyList<AuditNote> _notes = [];
+    private bool _loadingCurrencyFilters;
+
+    public ObservableCollection<CurrencyFilterOption> CurrencyFilters { get; } = [];
+
+    [ObservableProperty]
+    public partial CurrencyFilterOption? SelectedCurrencyFilter { get; set; }
+
+    partial void OnSelectedCurrencyFilterChanged(CurrencyFilterOption? value)
+    {
+        if (!_loadingCurrencyFilters && Ready && _shell.Session is not null && SelectedAccountItem is not null)
+        {
+            _ = LoadStatementAsync();
+        }
+    }
 
     /// <summary>Shows audit-note rows interleaved in the statement; on by default.</summary>
     [ObservableProperty]
@@ -127,6 +141,7 @@ public partial class LedgerViewModel : ReportViewModelBase
 
         var preferences = await LoadPreferencesAsync();
         await LoadAccountsAsync();
+        await LoadCurrencyFiltersAsync();
 
         // A drill-down request can carry its own window and account without
         // overwriting the saved ledger preferences.
@@ -191,6 +206,43 @@ public partial class LedgerViewModel : ReportViewModelBase
         }
 
         UpdateSearchResults();
+    }
+
+    private async Task LoadCurrencyFiltersAsync()
+    {
+        var session = _shell.Session;
+        if (session is null)
+        {
+            return;
+        }
+
+        _loadingCurrencyFilters = true;
+        try
+        {
+            var selectedCode = SelectedCurrencyFilter?.Code;
+            var currencies = await new CurrencyRepository(session).GetCurrenciesAsync(includeDisabled: true);
+            CurrencyFilters.Clear();
+            CurrencyFilters.Add(new CurrencyFilterOption("All currencies", null));
+            foreach (var currency in currencies)
+            {
+                CurrencyFilters.Add(new CurrencyFilterOption($"{currency.Code} · {currency.Name}", currency.Code));
+            }
+
+            SelectedCurrencyFilter = CurrencyFilters.FirstOrDefault(option =>
+                    string.Equals(option.Code, selectedCode, StringComparison.OrdinalIgnoreCase))
+                ?? CurrencyFilters[0];
+        }
+        catch (Exception exception) when (exception is IOException or InvalidOperationException)
+        {
+            // Keep "All currencies" available even if the currency master cannot be read.
+            CurrencyFilters.Clear();
+            CurrencyFilters.Add(new CurrencyFilterOption("All currencies", null));
+            SelectedCurrencyFilter = CurrencyFilters[0];
+        }
+        finally
+        {
+            _loadingCurrencyFilters = false;
+        }
     }
 
     private static LedgerAccountItem ToItem(AccountNode node)
@@ -433,7 +485,8 @@ public partial class LedgerViewModel : ReportViewModelBase
         IReadOnlyList<AuditNote> notes;
         try
         {
-            report = await new LedgerService().GetAsync(session, account.Id, start, end);
+            report = await new LedgerService().GetAsync(
+                session, account.Id, start, end, currencyCode: SelectedCurrencyFilter?.Code);
             // Notes have zero ledger impact; they are fetched only to interleave
             // read-only rows in the statement window.
             notes = (await new AuditNoteRepository(session).GetByAccountAsync(account.Id))

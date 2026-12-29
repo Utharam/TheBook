@@ -106,7 +106,8 @@ public sealed partial class CompanyLibraryPage : Page, IFocusLanding, IShortcutH
             dialog.Currency,
             dialog.DecimalPlaces,
             dialog.FiscalYearStartMonth,
-            dialog.BooksStartDate);
+            dialog.BooksStartDate,
+            dialog.EnabledCurrencies);
 
         try
         {

@@ -5,4 +5,5 @@ public sealed record BookSettings(
     string Currency,
     int DecimalPlaces,
     int FiscalYearStartMonth,
-    DateOnly BooksStartDate);
+    DateOnly BooksStartDate,
+    IReadOnlyList<string>? EnabledCurrencies = null);

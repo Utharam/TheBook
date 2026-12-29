@@ -32,25 +32,34 @@ public sealed class DaybookService
         DateOnly end,
         VoucherType? type,
         string? search,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        string? currencyCode = null)
     {
         ArgumentNullException.ThrowIfNull(session);
 
+        var currency = string.IsNullOrWhiteSpace(currencyCode)
+            ? null
+            : currencyCode.Trim().ToUpperInvariant();
         var parameters = new
         {
             start = Date(start),
             end = Date(end),
             type = type?.ToString(),
+            currency,
         };
 
         var vouchers = (await session.Connection.QueryAsync<VoucherRow>(
             new CommandDefinition(
                 """
-                SELECT id, type, number, date, narration, reference
-                FROM vouchers
-                WHERE date >= @start AND date <= @end
-                  AND (@type IS NULL OR type = @type)
-                ORDER BY date, number;
+                SELECT v.id, v.type, v.number, v.date, v.narration, v.reference
+                FROM vouchers v
+                WHERE v.date >= @start AND v.date <= @end
+                  AND (@type IS NULL OR v.type = @type)
+                  AND (@currency IS NULL OR EXISTS (
+                      SELECT 1 FROM voucher_lines vl
+                      WHERE vl.voucher_id = v.id
+                        AND UPPER(vl.currency_code) = @currency))
+                ORDER BY v.date, v.number;
                 """,
                 parameters,
                 cancellationToken: ct))).ToList();
@@ -68,11 +77,16 @@ public sealed class DaybookService
         var lines = await session.Connection.QueryAsync<LineRow>(
             new CommandDefinition(
                 """
-                SELECT l.id, l.voucher_id, l.account_id, l.amount_minor, l.memo, l.sort_order
+                SELECT l.id, l.voucher_id, l.account_id, l.amount_minor, l.memo, l.sort_order,
+                       l.currency_code, l.fx_rate, l.fx_amount_minor, l.fx_scale
                 FROM voucher_lines l
                 JOIN vouchers v ON v.id = l.voucher_id
                 WHERE v.date >= @start AND v.date <= @end
                   AND (@type IS NULL OR v.type = @type)
+                  AND (@currency IS NULL OR EXISTS (
+                      SELECT 1 FROM voucher_lines vl
+                      WHERE vl.voucher_id = v.id
+                        AND UPPER(vl.currency_code) = @currency))
                 ORDER BY l.voucher_id, l.sort_order;
                 """,
                 parameters,
@@ -125,7 +139,8 @@ public sealed class DaybookService
         var lines = await session.Connection.QueryAsync<LineRow>(
             new CommandDefinition(
                 """
-                SELECT l.id, l.voucher_id, l.account_id, l.amount_minor, l.memo, l.sort_order
+                SELECT l.id, l.voucher_id, l.account_id, l.amount_minor, l.memo, l.sort_order,
+                       l.currency_code, l.fx_rate, l.fx_amount_minor, l.fx_scale
                 FROM voucher_lines l
                 WHERE l.voucher_id IN @ids
                 ORDER BY l.voucher_id, l.sort_order;
@@ -184,7 +199,11 @@ public sealed class DaybookService
         Guid.ParseExact(row.account_id, "N"),
         row.amount_minor,
         row.memo,
-        (int)row.sort_order);
+        (int)row.sort_order,
+        row.currency_code,
+        row.fx_rate,
+        row.fx_amount_minor,
+        row.fx_scale is null ? null : (int)row.fx_scale);
 
     private static bool Matches(string? value, string term) =>
         value is not null && value.Contains(term, StringComparison.OrdinalIgnoreCase);
@@ -206,5 +225,9 @@ public sealed class DaybookService
         string account_id,
         long amount_minor,
         string? memo,
-        long sort_order);
+        long sort_order,
+        string? currency_code,
+        string? fx_rate,
+        long? fx_amount_minor,
+        long? fx_scale);
 }

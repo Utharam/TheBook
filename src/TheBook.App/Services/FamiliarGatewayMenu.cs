@@ -96,6 +96,7 @@ public sealed record GatewayPanel(string Id, string Title, IReadOnlyList<Gateway
 public static class FamiliarGatewayMenu
 {
     public const string RootPanelId = "root";
+    public const string CreatePanelId = "create";
     public const string DisplayMorePanelId = "display-more";
     public const string AccountBooksPanelId = "account-books";
 
@@ -103,6 +104,7 @@ public static class FamiliarGatewayMenu
         new Dictionary<string, GatewayPanel>(StringComparer.Ordinal)
         {
             [RootPanelId] = RootPanel(),
+            [CreatePanelId] = CreatePanel(),
             [DisplayMorePanelId] = DisplayMorePanel(),
             [AccountBooksPanelId] = AccountBooksPanel(),
         };
@@ -118,7 +120,7 @@ public static class FamiliarGatewayMenu
         [
             new GatewayGroup("MASTERS",
             [
-                Nav("create", "Create", 'C', 0, "Accounts"),
+                Panel(CreatePanelId, "Create", 'C', 0, CreatePanelId),
                 Nav("alter", "Alter", 'A', 0, "Accounts"),
                 Nav("chart", "CHart of Accounts", 'H', 1, "Accounts"),
             ]),
@@ -140,6 +142,22 @@ public static class FamiliarGatewayMenu
             new GatewayGroup(string.Empty,
             [
                 new GatewayItem("quit", "Quit", 'Q', 0, GatewayActionKind.Exit),
+            ]),
+        ]);
+
+    private static GatewayPanel CreatePanel() => new(
+        CreatePanelId,
+        "Create",
+        [
+            new GatewayGroup("MASTERS",
+            [
+                Nav("create-ledger", "Ledger", 'L', 0, "NewLedger"),
+                Nav("create-currency", "Currency", 'C', 0, "Currencies"),
+                Nav("create-cost-centre", "CosT centre", 'T', 3, "CostCentres"),
+            ]),
+            new GatewayGroup(string.Empty,
+            [
+                new GatewayItem("quit", "Quit", 'Q', 0, GatewayActionKind.Back),
             ]),
         ]);
 

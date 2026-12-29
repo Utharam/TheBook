@@ -282,6 +282,54 @@
                         </Button>
                     </Grid>
 
+                    <!-- Forex exposure when F11 Forex is enabled -->
+                    <Border
+                        Margin="0,28,0,0"
+                        Visibility="{Binding ForexVisibility}"
+                        Background="{ThemeResource TheBook.SurfaceBrush}"
+                        BorderBrush="{ThemeResource TheBook.LineBrush}"
+                        BorderThickness="1"
+                        CornerRadius="12"
+                        Padding="18,14">
+                        <StackPanel Spacing="6">
+                            <Grid>
+                                <TextBlock Text="FOREX ACTIVITY" Style="{StaticResource TheBook.KickerTextBlockStyle}" VerticalAlignment="Center" />
+                                <TextBlock
+                                    Text="Net foreign position by currency, with base-currency equivalents"
+                                    HorizontalAlignment="Right"
+                                    VerticalAlignment="Center"
+                                    Style="{StaticResource TheBook.HintTextBlockStyle}" />
+                            </Grid>
+                            <TextBlock
+                                Text="No foreign-currency lines posted yet. Type a currency prefix in New entry, for example USD 100."
+                                Visibility="{Binding ForexEmptyVisibility}"
+                                TextWrapping="Wrap"
+                                Style="{StaticResource TheBook.HintTextBlockStyle}" />
+                            <ItemsControl ItemsSource="{Binding ForexRows}" Visibility="{Binding ForexListVisibility}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Grid Margin="0,6,0,0" ColumnSpacing="12">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="76" />
+                                                <ColumnDefinition Width="210" />
+                                                <ColumnDefinition Width="190" />
+                                                <ColumnDefinition Width="190" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="{Binding Code}" FontFamily="{StaticResource TheBook.MonoFontFamily}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                            <TextBlock Grid.Column="1" Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Foreground="{ThemeResource TheBook.InkSecondaryBrush}" />
+                                            <Border Grid.Column="2" Height="8" Background="{ThemeResource TheBook.SurfaceAltBrush}" CornerRadius="4" VerticalAlignment="Center">
+                                                <Border Width="{Binding BarWidth}" HorizontalAlignment="Left" Background="{ThemeResource TheBook.AccentFillBrush}" CornerRadius="4" />
+                                            </Border>
+                                            <TextBlock Grid.Column="3" Text="{Binding ForeignText}" FontFamily="{StaticResource TheBook.MonoFontFamily}" FontSize="12" VerticalAlignment="Center" />
+                                            <TextBlock Grid.Column="4" Text="{Binding BaseText}" FontFamily="{StaticResource TheBook.DisplayFontFamily}" TextAlignment="Right" VerticalAlignment="Center" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
+
                     <!-- Six-month trend -->
                     <StackPanel Margin="0,32,0,0">
                         <TextBlock Text="LAST SIX MONTHS" Style="{StaticResource TheBook.KickerTextBlockStyle}" Margin="8,0,0,6" />

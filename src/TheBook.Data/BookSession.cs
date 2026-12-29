@@ -46,6 +46,7 @@ public sealed class BookSession : IAsyncDisposable
             connection = await SqliteConnectionFactory.OpenAsync(fullPath, cancellationToken);
             await MigrationRunner.ApplyAsync(connection, cancellationToken);
             await InsertBookAsync(connection, settings, cancellationToken);
+            await ApplyCurrencySelectionAsync(connection, settings, cancellationToken);
             var storedSettings = await LoadSettingsAsync(connection, cancellationToken);
 
             return new BookSession(fullPath, storedSettings, connection, fileLock);
@@ -250,6 +251,62 @@ public sealed class BookSession : IAsyncDisposable
                     createdAt = DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture),
                 },
                 cancellationToken: cancellationToken));
+    }
+
+    private static async Task ApplyCurrencySelectionAsync(
+        SqliteConnection connection,
+        BookSettings settings,
+        CancellationToken cancellationToken)
+    {
+        if (settings.EnabledCurrencies is null)
+        {
+            return; // All seeded default currencies stay enabled.
+        }
+
+        var baseCode = CurrencyCatalog.NormalizeCode(settings.Currency) ?? settings.Currency.ToUpperInvariant();
+        var selected = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { baseCode };
+        foreach (var raw in settings.EnabledCurrencies)
+        {
+            if (CurrencyCatalog.NormalizeCode(raw) is { } code)
+            {
+                selected.Add(code);
+            }
+        }
+
+        await connection.ExecuteAsync(
+            new CommandDefinition(
+                "UPDATE currencies SET is_enabled = 0;",
+                cancellationToken: cancellationToken));
+
+        var now = DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture);
+        foreach (var code in selected)
+        {
+            var catalog = CurrencyCatalog.FindDefault(code);
+            var isBase = string.Equals(code, baseCode, StringComparison.OrdinalIgnoreCase);
+            var decimals = isBase ? settings.DecimalPlaces : catalog?.DecimalPlaces ?? 2;
+            var name = catalog?.Name ?? code;
+            await connection.ExecuteAsync(
+                new CommandDefinition(
+                    """
+                    INSERT INTO currencies (
+                        code, name, decimal_places, is_enabled, is_default, created_at, updated_at)
+                    VALUES (@code, @name, @decimals, 1, @isDefault, @now, @now)
+                    ON CONFLICT(code) DO UPDATE SET
+                        is_enabled = 1,
+                        decimal_places = CASE WHEN @isBase = 1 THEN @decimals ELSE decimal_places END,
+                        updated_at = @now;
+                    """,
+                    new
+                    {
+                        code,
+                        name,
+                        decimals,
+                        isDefault = catalog is not null ? 1 : 0,
+                        isBase = isBase ? 1 : 0,
+                        now,
+                    },
+                    cancellationToken: cancellationToken));
+        }
     }
 
     private static async Task<BookSettings> LoadSettingsAsync(

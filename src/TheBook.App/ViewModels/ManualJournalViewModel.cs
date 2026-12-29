@@ -403,6 +403,11 @@ public partial class ManualJournalViewModel : ObservableObject
     private bool _featuresAttached;
     private bool _showAllLineErrors;
     private bool _isDirty;
+    private IReadOnlyDictionary<string, CurrencyInfo> _currencies =
+        new Dictionary<string, CurrencyInfo>(StringComparer.OrdinalIgnoreCase);
+    private bool _interpretingCurrencyPrefix;
+    private bool _syncingFxEditor;
+    private int _previousFxRateDirection;
     private IReadOnlyList<AccountChoice> _accountChoices = [];
     private BookFeatures _features = BookFeatures.Default;
     private IReadOnlyList<VoucherType> _availableTypes = EntryTypes;
@@ -436,6 +441,9 @@ public partial class ManualJournalViewModel : ObservableObject
 
     /// <summary>Raised after a voucher was posted; the page navigates to its detail.</summary>
     public event Action<Voucher>? Posted;
+
+    /// <summary>Raised when typing a currency prefix (for example USD 100) opens the FX panel.</summary>
+    public event Action? FxEditorAutoOpened;
 
     public ManualJournalViewModel(ShellViewModel shell)
     {
@@ -521,6 +529,68 @@ public partial class ManualJournalViewModel : ObservableObject
     /// <summary>Validation feedback for the FX editor's Apply actions.</summary>
     [ObservableProperty]
     public partial string FxErrorText { get; set; } = string.Empty;
+
+    /// <summary>Editable base-currency amount for the selected FX line.</summary>
+    [ObservableProperty]
+    public partial string FxBaseInput { get; set; } = string.Empty;
+
+    /// <summary>Rate direction: 0 = base per 1 foreign, 1 = foreign per 1 base.</summary>
+    [ObservableProperty]
+    public partial int FxRateDirectionIndex { get; set; }
+
+    [ObservableProperty]
+    public partial IReadOnlyList<string> FxRateDirections { get; set; } = [];
+
+    public string FxBaseHeader =>
+        $"Base amount ({_settings?.Currency ?? "book currency"})";
+
+    public string FxRateHeader =>
+        FxRateDirections.Count > FxRateDirectionIndex
+            ? $"Rate ({FxRateDirections[FxRateDirectionIndex]})"
+            : "Rate";
+
+    partial void OnFxRateDirectionIndexChanged(int value)
+    {
+        var previous = _previousFxRateDirection;
+        _previousFxRateDirection = value;
+        OnPropertyChanged(nameof(FxRateHeader));
+        if (_syncingFxEditor || SelectedFxRow is not { } row || previous == value)
+        {
+            return;
+        }
+
+        // Recompute the displayed rate from the easiest inputs (base and foreign
+        // amount) when possible; otherwise convert the existing rate reciprocal.
+        if (!RecalculateFxRateFromAmounts() &&
+            FxConversion.TryParseRate(row.FxRateInput, out var entered))
+        {
+            var canonical = previous == 0 ? entered : 1m / entered;
+            ApplyCanonicalRateToInput(canonical);
+        }
+
+        UpdateFxPreview();
+    }
+
+    partial void OnFxBaseInputChanged(string value)
+    {
+        if (_syncingFxEditor || SelectedFxRow is not { } row)
+        {
+            return;
+        }
+
+        _syncingFxEditor = true;
+        try
+        {
+            row.AmountInput = value;
+        }
+        finally
+        {
+            _syncingFxEditor = false;
+        }
+
+        RecalculateFxRateFromAmounts();
+        UpdateFxPreview();
+    }
 
     /// <summary>Title of the FX editor panel, naming the line being edited.</summary>
     public string FxEditorTitle => SelectedFxRow is { } row
@@ -724,6 +794,7 @@ public partial class ManualJournalViewModel : ObservableObject
             }
 
             RefreshFeatureSurfaces();
+            await LoadCurrenciesAsync(session);
             if (!IsAvailableEntryType(SelectedType))
             {
                 SelectedType = VoucherType.Journal;
@@ -902,6 +973,33 @@ public partial class ManualJournalViewModel : ObservableObject
         }
     }
 
+    private async Task LoadCurrenciesAsync(BookSession session)
+    {
+        IReadOnlyList<CurrencyInfo> currencies;
+        try
+        {
+            currencies = await new CurrencyRepository(session).GetEnabledCurrenciesAsync();
+        }
+        catch (Exception exception) when (exception is IOException or InvalidOperationException)
+        {
+            currencies = CurrencyCatalog.Defaults;
+        }
+
+        var map = currencies.ToDictionary(currency => currency.Code, StringComparer.OrdinalIgnoreCase);
+        var baseCode = session.Settings.Currency.ToUpperInvariant();
+        if (!map.ContainsKey(baseCode))
+        {
+            map[baseCode] = new CurrencyInfo(
+                baseCode,
+                CurrencyCatalog.DefaultName(baseCode),
+                session.Settings.DecimalPlaces,
+                true);
+        }
+
+        _currencies = map;
+        OnPropertyChanged(nameof(FxBaseHeader));
+    }
+
     private void MarkDirtyIfReady()
     {
         if (!_loading && !_suppressDirty)
@@ -953,18 +1051,247 @@ public partial class ManualJournalViewModel : ObservableObject
             return;
         }
 
-        SelectedFxRow = row;
-        IsFxEditorOpen = true;
-        FxErrorText = string.Empty;
+        _syncingFxEditor = true;
+        try
+        {
+            SelectedFxRow = row;
+            IsFxEditorOpen = true;
+            FxErrorText = string.Empty;
+            FxBaseInput = row.AmountInput;
+            FxRateDirectionIndex = 0;
+            _previousFxRateDirection = 0;
+            UpdateFxRateLabels();
+        }
+        finally
+        {
+            _syncingFxEditor = false;
+        }
+
         UpdateFxPreview();
     }
 
     [RelayCommand]
     private void CloseFxEditor()
     {
-        IsFxEditorOpen = false;
-        SelectedFxRow = null;
-        FxErrorText = string.Empty;
+        _syncingFxEditor = true;
+        try
+        {
+            IsFxEditorOpen = false;
+            SelectedFxRow = null;
+            FxErrorText = string.Empty;
+            FxBaseInput = string.Empty;
+        }
+        finally
+        {
+            _syncingFxEditor = false;
+        }
+    }
+
+    private void UpdateFxRateLabels()
+    {
+        var foreign = SelectedFxRow?.FxCurrency?.Trim().ToUpperInvariant();
+        if (string.IsNullOrEmpty(foreign) || foreign.Length != 3)
+        {
+            foreign = "foreign";
+        }
+
+        var baseCode = _settings?.Currency.ToUpperInvariant() ?? "base";
+        FxRateDirections =
+        [
+            $"1 {foreign} = ? {baseCode}",
+            $"1 {baseCode} = ? {foreign}",
+        ];
+        OnPropertyChanged(nameof(FxRateHeader));
+    }
+
+    private decimal DisplayRate(decimal canonicalRate) =>
+        FxRateDirectionIndex == 0 ? canonicalRate : 1m / canonicalRate;
+
+    private static string FormatEditableRate(decimal rate) =>
+        rate.ToString("0.##########", CultureInfo.InvariantCulture);
+
+    private void ApplyCanonicalRateToInput(decimal canonicalRate)
+    {
+        if (SelectedFxRow is not { } row || canonicalRate <= 0m)
+        {
+            return;
+        }
+
+        var display = DisplayRate(canonicalRate);
+        _syncingFxEditor = true;
+        try
+        {
+            row.FxRateInput = FormatEditableRate(display);
+        }
+        finally
+        {
+            _syncingFxEditor = false;
+        }
+    }
+
+    /// <summary>
+    /// Derives the displayed rate from the foreign and base amounts whenever
+    /// both are valid, so entering the base amount is enough (no manual rate
+    /// arithmetic). Returns true when a rate was set.
+    /// </summary>
+    private bool RecalculateFxRateFromAmounts()
+    {
+        if (SelectedFxRow is not { } row || _settings is null || !IsFxEnabled || !row.HasFx)
+        {
+            return false;
+        }
+
+        if (!int.TryParse(row.FxScaleInput.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var scale) ||
+            scale is < FxConversion.MinScale or > FxConversion.MaxScale)
+        {
+            return false;
+        }
+
+        if (!AmountExpression.TryEvaluateMinor(
+                row.FxAmountInput, scale, CultureInfo.CurrentCulture, out var fxMinor) || fxMinor <= 0)
+        {
+            return false;
+        }
+
+        if (!AmountExpression.TryEvaluateMinor(
+                row.AmountInput, _settings.DecimalPlaces, CultureInfo.CurrentCulture, out var baseMinor) || baseMinor <= 0)
+        {
+            return false;
+        }
+
+        var fxMajor = fxMinor / Money.ScaleFactor(scale);
+        var baseMajor = baseMinor / Money.ScaleFactor(_settings.DecimalPlaces);
+        if (fxMajor <= 0 || baseMajor <= 0)
+        {
+            return false;
+        }
+
+        var canonicalRate = baseMajor / fxMajor;
+        if (canonicalRate <= 0)
+        {
+            return false;
+        }
+
+        try
+        {
+            ApplyCanonicalRateToInput(canonicalRate);
+            return true;
+        }
+        catch (OverflowException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Interprets a currency-prefixed amount such as "USD 100" or base-currency
+    /// "INR 100". A foreign prefix opens the FX panel with the foreign amount
+    /// filled in and leaves the base amount ready to enter; a base prefix simply
+    /// becomes the plain amount.
+    /// </summary>
+    public bool TryInterpretCurrencyPrefix(JournalLineRow row)
+    {
+        if (_settings is null || _interpretingCurrencyPrefix)
+        {
+            return false;
+        }
+
+        var text = row.AmountInput.Trim();
+        if (text.Length < 4)
+        {
+            return false;
+        }
+
+        var letterCount = 0;
+        while (letterCount < text.Length && char.IsLetter(text[letterCount]))
+        {
+            letterCount++;
+        }
+
+        if (letterCount != 3)
+        {
+            return false;
+        }
+
+        var code = text[..3].ToUpperInvariant();
+        if (!CurrencyCatalog.IsValidCode(code))
+        {
+            return false;
+        }
+
+        if (!char.IsWhiteSpace(text[3]) && !char.IsDigit(text[3]) && text[3] is not ('.' or '+' or '-'))
+        {
+            return false;
+        }
+
+        var tail = text[3..].Trim();
+        if (tail.Length == 0)
+        {
+            return false;
+        }
+
+        if (string.Equals(code, _settings.Currency, StringComparison.OrdinalIgnoreCase))
+        {
+            if (!AmountExpression.TryEvaluateMinor(
+                    tail, _settings.DecimalPlaces, CultureInfo.CurrentCulture, out var baseMinor) || baseMinor <= 0)
+            {
+                return false;
+            }
+
+            _interpretingCurrencyPrefix = true;
+            try
+            {
+                row.AmountInput = FormatMinor(baseMinor);
+            }
+            finally
+            {
+                _interpretingCurrencyPrefix = false;
+            }
+
+            return true;
+        }
+
+        if (!IsFxEnabled)
+        {
+            ErrorText = "Forex is turned off for this book (F11). Enable it there to enter a foreign-currency amount.";
+            return true;
+        }
+
+        if (!_currencies.TryGetValue(code, out var currency))
+        {
+            ErrorText = $"Currency {code} is not enabled for this book. Add or enable it from Create \u2192 Currency.";
+            return true;
+        }
+
+        if (!AmountExpression.TryEvaluateMinor(
+                tail, currency.DecimalPlaces, CultureInfo.CurrentCulture, out var fxMinor) || fxMinor <= 0)
+        {
+            ErrorText = $"Enter a positive amount after {code}, for example {code} 100.";
+            return true;
+        }
+
+        ErrorText = string.Empty;
+        _interpretingCurrencyPrefix = true;
+        _syncingFxEditor = true;
+        try
+        {
+            row.FxCurrency = code;
+            row.FxScaleInput = currency.DecimalPlaces.ToString(CultureInfo.InvariantCulture);
+            row.FxAmountInput = new Money(fxMinor, currency.DecimalPlaces, code)
+                .Format(CultureInfo.CurrentCulture);
+            row.FxRateInput = string.Empty;
+            row.AmountInput = string.Empty;
+        }
+        finally
+        {
+            _syncingFxEditor = false;
+            _interpretingCurrencyPrefix = false;
+        }
+
+        OpenFxEditor(row);
+        FxPreviewText = $"Enter the base {_settings.Currency} amount for {code} {row.FxAmountInput}; the rate fills automatically.";
+        FxEditorAutoOpened?.Invoke();
+        return true;
     }
 
     /// <summary>
@@ -999,9 +1326,20 @@ public partial class ManualJournalViewModel : ObservableObject
         }
 
         FxErrorText = string.Empty;
-        row.FxCurrency = fx.Currency;
-        row.FxRateInput = FxConversion.FormatRate(fx.Rate);
-        row.AmountInput = FormatMinor(Math.Abs(computedMinor));
+        _syncingFxEditor = true;
+        try
+        {
+            row.FxCurrency = fx.Currency;
+            row.FxRateInput = FormatEditableRate(DisplayRate(fx.Rate));
+            row.AmountInput = FormatMinor(Math.Abs(computedMinor));
+            FxBaseInput = row.AmountInput;
+            UpdateFxRateLabels();
+        }
+        finally
+        {
+            _syncingFxEditor = false;
+        }
+
         UpdateFxPreview();
     }
 
@@ -1033,8 +1371,19 @@ public partial class ManualJournalViewModel : ObservableObject
         }
 
         FxErrorText = string.Empty;
-        row.FxCurrency = fx.Currency;
-        row.FxRateInput = FxConversion.FormatRate(fx.Rate);
+        _syncingFxEditor = true;
+        try
+        {
+            row.FxCurrency = fx.Currency;
+            row.FxRateInput = FormatEditableRate(DisplayRate(fx.Rate));
+            FxBaseInput = row.AmountInput;
+            UpdateFxRateLabels();
+        }
+        finally
+        {
+            _syncingFxEditor = false;
+        }
+
         UpdateFxPreview();
     }
 
@@ -1049,6 +1398,7 @@ public partial class ManualJournalViewModel : ObservableObject
 
         FxErrorText = string.Empty;
         row.ClearFxFields();
+        UpdateFxRateLabels();
         UpdateFxPreview();
     }
 
@@ -1101,9 +1451,20 @@ public partial class ManualJournalViewModel : ObservableObject
             return false;
         }
 
-        if (!FxConversion.TryParseRate(row.FxRateInput, out var rate))
+        if (!FxConversion.TryParseRate(row.FxRateInput, out var enteredRate))
         {
-            error = "Rate must be a positive decimal number (base units per 1 foreign unit), for example 83.5025.";
+            error = "Rate must be a positive decimal number. Enter 1 foreign = X base or 1 base = X foreign; the pair stays in sync.";
+            return false;
+        }
+
+        decimal rate;
+        try
+        {
+            rate = FxRateDirectionIndex == 0 ? enteredRate : 1m / enteredRate;
+        }
+        catch (OverflowException)
+        {
+            error = "That reciprocal rate is outside the supported range.";
             return false;
         }
 
@@ -1146,20 +1507,22 @@ public partial class ManualJournalViewModel : ObservableObject
         }
 
         var computed = FormatMinor(Math.Abs(computedMinor));
-        var rateText = FxConversion.FormatRate(fx.Rate);
+        var pairText =
+            $"1 {fx.Currency} = {FormatEditableRate(fx.Rate)} {_settings.Currency} \u00b7 " +
+            $"1 {_settings.Currency} = {FormatEditableRate(1m / fx.Rate)} {fx.Currency}";
         if (AmountExpression.TryEvaluateMinor(
                 row.AmountInput, _settings.DecimalPlaces, CultureInfo.CurrentCulture, out var entered) &&
             entered > 0)
         {
             var enteredText = FormatMinor(entered);
             FxPreviewText = entered == Math.Abs(computedMinor)
-                ? $"{fx.Currency} converts to {computed} {_settings.Currency} at {rateText} — the line amount matches."
-                : $"{fx.Currency} converts to {computed} {_settings.Currency} at {rateText}; the line amount is {enteredText}. " +
-                  "“Use entered base amount” keeps the entered amount (effective-rate override); “Apply computed base” replaces it.";
+                ? $"{pairText} \u2014 {fx.Currency} converts to {computed} {_settings.Currency}; the line amount matches."
+                : $"{pairText} \u2014 {fx.Currency} converts to {computed} {_settings.Currency}; the line amount is {enteredText}. " +
+                  "Change either amount or the rate to update the pair; the effective rate follows the base amount.";
         }
         else
         {
-            FxPreviewText = $"{fx.Currency} converts to {computed} {_settings.Currency} at {rateText}. “Apply computed base” puts that on the line.";
+            FxPreviewText = $"{pairText} \u2014 enter the base {_settings.Currency} amount or apply the computed {computed} {_settings.Currency}.";
         }
     }
 
@@ -1611,6 +1974,11 @@ public partial class ManualJournalViewModel : ObservableObject
             return;
         }
 
+        if (TryInterpretCurrencyPrefix(row))
+        {
+            return;
+        }
+
         if (AmountExpression.TryEvaluateMinor(
                 row.AmountInput,
                 _settings.DecimalPlaces,
@@ -1711,6 +2079,32 @@ public partial class ManualJournalViewModel : ObservableObject
             _touchedRows.Add(row);
             row.ShowFxButton = IsFxEnabled || row.HasFx;
             row.ShowBillButton = IsBillByBillEnabled && row.IsBillWiseAccount;
+            if (!_syncingFxEditor && IsFxEditorOpen && ReferenceEquals(row, SelectedFxRow))
+            {
+                _syncingFxEditor = true;
+                try
+                {
+                    if (args.PropertyName == nameof(JournalLineRow.FxCurrency))
+                    {
+                        UpdateFxRateLabels();
+                    }
+                    else if (args.PropertyName == nameof(JournalLineRow.AmountInput))
+                    {
+                        FxBaseInput = row.AmountInput;
+                    }
+                }
+                finally
+                {
+                    _syncingFxEditor = false;
+                }
+
+                if (args.PropertyName is nameof(JournalLineRow.AmountInput)
+                    or nameof(JournalLineRow.FxAmountInput)
+                    or nameof(JournalLineRow.FxScaleInput))
+                {
+                    RecalculateFxRateFromAmounts();
+                }
+            }
         }
 
         MarkDirtyIfReady();
@@ -1738,6 +2132,16 @@ public partial class ManualJournalViewModel : ObservableObject
         SelectedFxRow = null;
         FxErrorText = string.Empty;
         FxPreviewText = string.Empty;
+        _syncingFxEditor = true;
+        try
+        {
+            FxBaseInput = string.Empty;
+        }
+        finally
+        {
+            _syncingFxEditor = false;
+        }
+
         Preview.Clear();
         DrTotalText = CrTotalText = DifferenceText = string.Empty;
         CanPost = false;

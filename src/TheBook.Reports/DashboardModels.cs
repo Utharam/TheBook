@@ -29,9 +29,22 @@ public sealed record DashboardRatios(
     decimal? ReturnOnEquityPercent);
 
 /// <summary>
+/// One foreign currency's net activity on the dashboard: signed foreign major
+/// units (negative = debit, positive = credit), the equivalent signed base
+/// amount, and how many posted lines carried it.
+/// </summary>
+public sealed record DashboardForexCurrency(
+    string Code,
+    string Name,
+    int DecimalPlaces,
+    decimal ForeignNet,
+    long BaseNetMinor,
+    int LineCount);
+
+/// <summary>
 /// A UI-free snapshot of one book as of a date: balance-sheet and fiscal-year-to-date
 /// profit-and-loss totals, a six-month trend, the largest leaf ledgers, the most
-/// recent vouchers, and simple totals-based ratios.
+/// recent vouchers, simple totals-based ratios, and foreign-currency activity.
 /// </summary>
 public sealed record DashboardSnapshot(
     DateOnly AsOf,
@@ -43,4 +56,5 @@ public sealed record DashboardSnapshot(
     IReadOnlyList<DashboardTopLedger> TopLedgers,
     IReadOnlyList<DaybookEntry> RecentVouchers,
     DashboardRatios Ratios,
-    bool HasEntries);
+    bool HasEntries,
+    IReadOnlyList<DashboardForexCurrency>? ForexCurrencies = null);

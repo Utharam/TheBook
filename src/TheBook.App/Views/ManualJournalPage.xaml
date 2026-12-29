@@ -188,8 +188,9 @@
                                             Tag="Amount"
                                             AutomationProperties.Name="Amount"
                                             Text="{Binding AmountInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                            LostFocus="OnAmountTextFieldLostFocus"
                                             Margin="8,0,0,0"
-                                            PlaceholderText="0.00"
+                                            PlaceholderText="0.00 or USD 100"
                                             HorizontalTextAlignment="Right" />
                                         <TextBox
                                             Grid.Column="3"
@@ -330,23 +331,36 @@
                                 AutomationProperties.Name="FX foreign amount"
                                 Text="{Binding SelectedFxRow.FxAmountInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                 PlaceholderText="100.00"
-                                MinWidth="160" />
+                                MinWidth="150" />
                             <TextBox
-                                Header="Rate (base per 1 foreign)"
-                                AutomationProperties.Name="FX rate"
-                                Text="{Binding SelectedFxRow.FxRateInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                PlaceholderText="83.5025"
-                                MinWidth="180" />
+                                x:Name="FxBaseBox"
+                                Header="{Binding FxBaseHeader}"
+                                AutomationProperties.Name="FX base amount"
+                                Text="{Binding FxBaseInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                PlaceholderText="0.00"
+                                MinWidth="160" />
                             <TextBox
                                 Header="Foreign decimals"
                                 AutomationProperties.Name="FX foreign decimal places"
                                 Text="{Binding SelectedFxRow.FxScaleInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                 PlaceholderText="2"
                                 MaxLength="1"
-                                MinWidth="110" />
+                                MinWidth="100" />
+                            <ComboBox
+                                Header="Rate direction"
+                                AutomationProperties.Name="FX rate direction"
+                                ItemsSource="{Binding FxRateDirections}"
+                                SelectedIndex="{Binding FxRateDirectionIndex, Mode=TwoWay}"
+                                MinWidth="190" />
+                            <TextBox
+                                Header="{Binding FxRateHeader}"
+                                AutomationProperties.Name="FX rate"
+                                Text="{Binding SelectedFxRow.FxRateInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                PlaceholderText="83.5025"
+                                MinWidth="180" />
                         </StackPanel>
                         <TextBlock
-                            Text="The rate is in book-currency units per 1 foreign unit. The line amount stays in the book currency; “Apply computed base” converts for you, or keep a bank-statement amount with “Use entered base amount”."
+                            Text="Enter the foreign amount and the base amount; the rate fills automatically in either direction (1 foreign = X base or 1 base = X foreign). You can also type a currency prefix on a line amount, for example USD 100."
                             TextWrapping="Wrap"
                             Style="{StaticResource TheBook.HintTextBlockStyle}" />
                         <TextBlock
