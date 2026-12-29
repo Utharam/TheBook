@@ -24,7 +24,8 @@ public sealed partial class CostAllocationEditRow : ObservableObject
         Options = options;
     }
 
-    public IReadOnlyList<CostCentreChoice> Options { get; }
+    [ObservableProperty]
+    public partial IReadOnlyList<CostCentreChoice> Options { get; set; }
 
     [ObservableProperty]
     public partial CostCentreChoice? SelectedCentre { get; set; }
@@ -59,18 +60,27 @@ public sealed partial class CostCentreAllocationDialog : ContentDialog
         long lineAmountMinor,
         string lineLabel,
         IReadOnlyList<CostCentreInfo> centres,
-        IReadOnlyDictionary<Guid, string> categoryNames,
+        IReadOnlyList<CostCategoryInfo> categories,
         IReadOnlyList<CostCentreAllocationInput> existing)
     {
         InitializeComponent();
         _settings = settings;
         _isDebit = isDebit;
         _lineAmountMinor = lineAmountMinor;
+        var categoryNames = categories.ToDictionary(category => category.Id, category => category.Name);
+        var activeCategoryIds = categories
+            .Where(category => category.IsActive)
+            .Select(category => category.Id)
+            .ToHashSet();
         _refs = centres.ToDictionary(
             centre => centre.Id,
-            centre => new CostCentreRef(centre.Id, centre.IsActive, centre.IsGroup, centre.Name));
+            centre => new CostCentreRef(
+                centre.Id,
+                centre.IsActive && activeCategoryIds.Contains(centre.CategoryId),
+                centre.IsGroup,
+                centre.Name));
         _allOptions = centres
-            .Where(centre => centre.IsActive && !centre.IsGroup)
+            .Where(centre => centre.IsActive && activeCategoryIds.Contains(centre.CategoryId) && !centre.IsGroup)
             .OrderBy(centre => categoryNames.GetValueOrDefault(centre.CategoryId, string.Empty), StringComparer.OrdinalIgnoreCase)
             .ThenBy(centre => centre.SortOrder)
             .ThenBy(centre => centre.Name, StringComparer.OrdinalIgnoreCase)
@@ -134,10 +144,9 @@ public sealed partial class CostCentreAllocationDialog : ContentDialog
         var repository = new CostCentreRepository(session);
         var centres = await repository.GetCentresAsync();
         var categories = await repository.GetCategoriesAsync();
-        var categoryNames = categories.ToDictionary(category => category.Id, category => category.Name);
 
         var dialog = new CostCentreAllocationDialog(
-            session.Settings, isDebit, lineAmountMinor, lineLabel, centres, categoryNames, existing)
+            session.Settings, isDebit, lineAmountMinor, lineLabel, centres, categories, existing)
         {
             XamlRoot = xamlRoot,
         };
@@ -162,20 +171,25 @@ public sealed partial class CostCentreAllocationDialog : ContentDialog
 
     private void OnSearchTextChanged(object sender, TextChangedEventArgs args)
     {
-        var filtered = FilteredOptions(SearchBox.Text);
-        foreach (var row in _rows)
+        if (SearchBox is null || _rows.Count == 0)
         {
-            // Rebind options, keeping any centre that the filter would hide.
-            var replacement = new CostAllocationEditRow(filtered)
+            return;
+        }
+
+        var filtered = FilteredOptions(SearchBox.Text);
+        for (var index = 0; index < _rows.Count; index++)
+        {
+            // Update the row's options in place instead of mutating the
+            // ObservableCollection while it is being enumerated, and keep any
+            // centre already selected on this row even if the filter hides it.
+            var row = _rows[index];
+            IReadOnlyList<CostCentreChoice> options = filtered;
+            if (row.SelectedCentre is { } selected && !filtered.Contains(selected))
             {
-                AmountInput = row.AmountInput,
-                PercentInput = row.PercentInput,
-                SelectedCentre = row.SelectedCentre,
-            };
-            var index = _rows.IndexOf(row);
-            row.PropertyChanged -= OnRowChanged;
-            _rows[index] = replacement;
-            replacement.PropertyChanged += OnRowChanged;
+                options = filtered.Append(selected).ToList();
+            }
+
+            row.Options = options;
         }
 
         RefreshValidation();

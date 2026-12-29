@@ -90,6 +90,12 @@
                     AutomationProperties.Name="Selected category name"
                     Text="{Binding CategoryNameEdit, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                     IsEnabled="{Binding CanEdit}" />
+                <ToggleSwitch
+                    Header="Active"
+                    AutomationProperties.Name="Category is active"
+                    IsOn="{Binding CategoryIsActive, Mode=TwoWay}"
+                    IsEnabled="{Binding CanEdit}"
+                    ToolTipService.ToolTip="Turn Active on, then Save category, to reactivate an inactive category" />
                 <StackPanel Orientation="Horizontal" Spacing="8">
                     <Button Content="Save category" Command="{Binding SaveCategoryCommand}" IsEnabled="{Binding CanEdit}" />
                     <Button Content="Deactivate category" Command="{Binding DeactivateCategoryCommand}" IsEnabled="{Binding CanEdit}" />

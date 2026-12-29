@@ -102,6 +102,34 @@ public sealed class CostCentreRepositoryTests : BookTest
     }
 
     [Fact]
+    public async Task Ensure_primary_category_reactivates_deactivated_primary()
+    {
+        await using var session = await BookSession.CreateAsync(TempBook(), Settings());
+        var repository = new CostCentreRepository(session);
+        var primary = await repository.EnsurePrimaryCategoryAsync();
+        var centre = await repository.InsertCentreAsync(
+            new CostCentreInfo(Guid.NewGuid(), primary.Id, null, "North", "N"));
+        Assert.True(centre.Success, string.Join(" ", centre.Errors));
+
+        await repository.DeactivateCategoryAsync(primary.Id);
+        Assert.False((await repository.GetCategoryAsync(primary.Id))!.IsActive);
+
+        var reactivated = await repository.EnsurePrimaryCategoryAsync();
+
+        Assert.Equal(primary.Id, reactivated.Id);
+        Assert.True(reactivated.IsActive);
+        Assert.True((await repository.GetCategoryAsync(primary.Id))!.IsActive);
+        Assert.Contains(
+            await repository.GetCentresAsync(),
+            row => row.Id == centre.Value!.Id && row.IsActive);
+
+        // The reactivated category accepts new centres again.
+        var added = await repository.InsertCentreAsync(
+            new CostCentreInfo(Guid.NewGuid(), primary.Id, null, "South", "S"));
+        Assert.True(added.Success, string.Join(" ", added.Errors));
+    }
+
+    [Fact]
     public async Task Centres_round_trip_hierarchy_update_and_deactivate()
     {
         await using var session = await BookSession.CreateAsync(TempBook(), Settings());

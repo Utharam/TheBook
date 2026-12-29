@@ -35,10 +35,13 @@ public sealed record BillOutstandingLineRow(
     string OutstandingText,
     string StatusText,
     bool IsOnAccount,
-    bool IsSettled)
+    bool IsSettled,
+    bool IsUnreconciled = false)
 {
     public FontWeight RowFontWeight =>
-        IsOnAccount ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal;
+        IsOnAccount || IsUnreconciled
+            ? Microsoft.UI.Text.FontWeights.SemiBold
+            : Microsoft.UI.Text.FontWeights.Normal;
 
     public double RowOpacity => IsSettled ? 0.65 : 1.0;
 }
@@ -159,6 +162,9 @@ public partial class BillOutstandingViewModel : ObservableObject
 
     [ObservableProperty]
     public partial string GrandOnAccountText { get; set; } = "\u2014";
+
+    [ObservableProperty]
+    public partial string GrandUnreconciledText { get; set; } = "\u2014";
 
     [ObservableProperty]
     public partial string GrandNetOutstandingText { get; set; } = "\u2014";
@@ -407,12 +413,28 @@ public partial class BillOutstandingViewModel : ObservableObject
                 IsSettled: false));
         }
 
+        if (account.UnreconciledMinor != 0)
+        {
+            rows.Add(new BillOutstandingLineRow(
+                BillNumber: "Unreconciled ledger",
+                BillDateText: "\u2014",
+                DueDateText: "\u2014",
+                AgeingText: "Unbucketed",
+                OriginalText: "\u2014",
+                OutstandingText: ReportFormatting.Balance(account.UnreconciledMinor, settings),
+                StatusText: "Unalloc.",
+                IsOnAccount: false,
+                IsSettled: false,
+                IsUnreconciled: true));
+        }
+
         var openText = ReportFormatting.Balance(account.OpenBillsTotalMinor, settings);
         var onAccountText = ReportFormatting.Balance(account.OnAccountMinor, settings);
+        var unreconciledText = ReportFormatting.Balance(account.UnreconciledMinor, settings);
         var netText = ReportFormatting.Balance(account.NetOutstandingMinor, settings);
         var tieOut = bucketFilter is null
-            ? $"Open bills {openText} + On Account {onAccountText} = Net outstanding {netText}"
-            : $"Filtered open bills ({BillAgeingBuckets.DisplayLabel(bucketFilter.Value)}) {openText} + On Account (unbucketed) {onAccountText} = Net {netText}";
+            ? $"Open bills {openText} + On Account {onAccountText} + Unreconciled {unreconciledText} = Net outstanding {netText}"
+            : $"Filtered open bills ({BillAgeingBuckets.DisplayLabel(bucketFilter.Value)}) {openText} + On Account (unbucketed) {onAccountText} + Unreconciled (unbucketed) {unreconciledText} = Net {netText}";
 
         var ageing = account.Ageing;
         var ageingSummary =
@@ -447,15 +469,17 @@ public partial class BillOutstandingViewModel : ObservableObject
     {
         var openText = ReportFormatting.Balance(report.OpenBillsTotalMinor, settings);
         var onAccountText = ReportFormatting.Balance(report.OnAccountTotalMinor, settings);
+        var unreconciledText = ReportFormatting.Balance(report.UnreconciledTotalMinor, settings);
         var netText = ReportFormatting.Balance(report.NetOutstandingTotalMinor, settings);
 
         GrandOpenBillsText = openText;
         GrandOnAccountText = onAccountText;
+        GrandUnreconciledText = unreconciledText;
         GrandNetOutstandingText = netText;
 
         GrandTieOutText = bucketFilter is null
-            ? $"Open bills {openText} + On Account {onAccountText} = Net outstanding {netText}"
-            : $"Filtered open bills ({BillAgeingBuckets.DisplayLabel(bucketFilter.Value)}) {openText} + On Account (unbucketed) {onAccountText} = Net {netText}";
+            ? $"Open bills {openText} + On Account {onAccountText} + Unreconciled {unreconciledText} = Net outstanding {netText}"
+            : $"Filtered open bills ({BillAgeingBuckets.DisplayLabel(bucketFilter.Value)}) {openText} + On Account (unbucketed) {onAccountText} + Unreconciled (unbucketed) {unreconciledText} = Net {netText}";
 
         var ageing = report.AgeingTotals;
         AgeingNotDueText = ReportFormatting.Balance(ageing.NotDueMinor, settings);
@@ -469,6 +493,7 @@ public partial class BillOutstandingViewModel : ObservableObject
     {
         GrandOpenBillsText = "\u2014";
         GrandOnAccountText = "\u2014";
+        GrandUnreconciledText = "\u2014";
         GrandNetOutstandingText = "\u2014";
         GrandTieOutText = string.Empty;
         AgeingNotDueText = "\u2014";
@@ -525,6 +550,20 @@ public partial class BillOutstandingViewModel : ObservableObject
                     .Append("On Account,,,Unbucketed,0,,,")
                     .Append(CsvFormatting.Amount(onAccMag, settings.DecimalPlaces)).Append(',')
                     .Append(CsvFormatting.Field(onAccSide)).Append(',')
+                    .Append("Unallocated")
+                    .Append(CsvFormatting.NewLine);
+            }
+
+            if (account.UnreconciledMinor != 0)
+            {
+                var (unrecMag, unrecSide) = BalanceSide.FromSigned(account.UnreconciledMinor);
+                builder
+                    .Append(CsvFormatting.Field(account.AccountCode)).Append(',')
+                    .Append(CsvFormatting.Field(account.AccountName)).Append(',')
+                    .Append(CsvFormatting.Field(account.AccountType.ToString())).Append(',')
+                    .Append("Unreconciled ledger,,,Unbucketed,0,,,")
+                    .Append(CsvFormatting.Amount(unrecMag, settings.DecimalPlaces)).Append(',')
+                    .Append(CsvFormatting.Field(unrecSide)).Append(',')
                     .Append("Unallocated")
                     .Append(CsvFormatting.NewLine);
             }

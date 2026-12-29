@@ -396,4 +396,75 @@ public sealed class BillOutstandingServiceTests : ReportTestBase
         Assert.Equal(await LedgerClosingAsync(book.Session, book.CustomerId, asOf),
             report.NetOutstandingTotalMinor);
     }
+
+    [Fact]
+    public async Task Plain_line_posted_while_bill_wise_is_off_surfaces_as_unreconciled_and_ties_to_ledger()
+    {
+        await using var book = await CreateBookAsync(TempBook());
+        await PostInvoiceAsync(book, new DateOnly(2026, 4, 5), 1000, "INV-1");
+        await new BookFeaturesRepository(book.Session).SetAsync(
+            BookFeatures.Default with { BillByBillEnabled = false });
+        var plain = await new PostingService(book.Session).PostManualAsync(new VoucherDraft(
+            VoucherType.Receipt,
+            new DateOnly(2026, 4, 10),
+            "Plain receipt while bill-wise is off",
+            null,
+            [
+                new VoucherLineDraft(book.CashId, -400, null),
+                new VoucherLineDraft(book.CustomerId, 400, null),
+            ]));
+        Assert.True(plain.Success, string.Join(" ", plain.Errors));
+        await new BookFeaturesRepository(book.Session).SetAsync(
+            BookFeatures.Default with { BillByBillEnabled = true });
+
+        var asOf = new DateOnly(2026, 4, 30);
+        var report = await new BillOutstandingService().BuildAsync(book.Session, asOf);
+
+        var row = Assert.Single(report.Accounts);
+        Assert.Equal(book.CustomerId, row.AccountId);
+        Assert.Equal(-1000, row.OpenBillsTotalMinor);
+        Assert.Equal(0, row.OnAccountMinor);
+        Assert.Equal(400, row.UnreconciledMinor);
+        Assert.Equal(-600, row.NetOutstandingMinor);
+        Assert.Equal(400, report.UnreconciledTotalMinor);
+        Assert.Equal(-600, report.NetOutstandingTotalMinor);
+        Assert.Equal(
+            await LedgerClosingAsync(book.Session, book.CustomerId, asOf),
+            report.NetOutstandingTotalMinor);
+    }
+
+    [Fact]
+    public async Task Enabling_bill_wise_on_account_with_history_surfaces_unreconciled_ledger()
+    {
+        await using var book = await CreateBookAsync(TempBook());
+        var accounts = new AccountRepository(book.Session);
+        var legacyId = (await accounts.InsertAsync(new Account(
+            Guid.NewGuid(), null, "1300", "Legacy Customer", AccountType.Asset, false, true, null))).Id;
+        var posted = await new PostingService(book.Session).PostManualAsync(new VoucherDraft(
+            VoucherType.Journal,
+            new DateOnly(2026, 4, 5),
+            "Plain legacy invoice",
+            null,
+            [
+                new VoucherLineDraft(legacyId, -500, null),
+                new VoucherLineDraft(book.SalesId, 500, null),
+            ]));
+        Assert.True(posted.Success, string.Join(" ", posted.Errors));
+        var legacy = (await accounts.GetAsync(legacyId))!;
+        await accounts.UpdateAsync(legacy with { IsBillWise = true });
+
+        var asOf = new DateOnly(2026, 4, 30);
+        var report = await new BillOutstandingService().BuildAsync(book.Session, asOf);
+
+        var row = Assert.Single(report.Accounts);
+        Assert.Equal(legacyId, row.AccountId);
+        Assert.Equal(0, row.OpenBillsTotalMinor);
+        Assert.Equal(0, row.OnAccountMinor);
+        Assert.Equal(-500, row.UnreconciledMinor);
+        Assert.Equal(-500, row.NetOutstandingMinor);
+        Assert.Equal(-500, report.UnreconciledTotalMinor);
+        Assert.Equal(
+            await LedgerClosingAsync(book.Session, legacyId, asOf),
+            row.NetOutstandingMinor);
+    }
 }

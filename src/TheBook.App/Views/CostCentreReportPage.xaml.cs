@@ -43,7 +43,14 @@ public sealed partial class CostCentreReportPage : Page, IFocusLanding, IShortcu
     protected override void OnNavigatedTo(NavigationEventArgs args)
     {
         base.OnNavigatedTo(args);
+        _viewModel.AttachFeatures();
         _ = _viewModel.LoadAsync();
+    }
+
+    protected override void OnNavigatedFrom(NavigationEventArgs args)
+    {
+        _viewModel.DetachFeatures();
+        base.OnNavigatedFrom(args);
     }
 
     private void OnExportAccelerator(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)

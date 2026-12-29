@@ -222,6 +222,24 @@ public sealed class CostCentreRepository(BookSession session)
                         cancellationToken: cancellationToken));
                 if (existing is not null)
                 {
+                    if (existing.is_active == 0)
+                    {
+                        // Re-enabling Cost Centres after the primary category was
+                        // deactivated must make it usable again without deleting
+                        // any centres or allocations.
+                        await session.Connection.ExecuteAsync(
+                            new CommandDefinition(
+                                """
+                                UPDATE cost_categories
+                                SET is_active = 1, updated_at = @now
+                                WHERE id = @id;
+                                """,
+                                new { id = existing.id, now = Timestamp() },
+                                transaction,
+                                cancellationToken: cancellationToken));
+                        return existing.ToInfo() with { IsActive = true };
+                    }
+
                     return existing.ToInfo();
                 }
 

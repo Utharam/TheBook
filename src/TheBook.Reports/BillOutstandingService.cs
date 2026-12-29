@@ -31,8 +31,10 @@ public sealed class BillOutstandingService
             ? new BillOutstandingFilter(asOf)
             : filter with { AsOf = asOf };
 
-        var accounts = (await new AccountRepository(session).GetAllAsync(
+        var accountRecords = (await new AccountRepository(session).GetAllAsync(
                 cancellationToken: ct))
+            .ToList();
+        var accounts = accountRecords
             .Select(account => new BillAccountInfo(
                 account.Id,
                 account.Code,
@@ -60,10 +62,25 @@ public sealed class BillOutstandingService
             asOf: asOf,
             ct: ct);
 
+        // Ledger tie-out applies only to accounts with bill-by-bill activity or
+        // the bill-wise flag; ordinary ledger accounts are not part of this report.
+        var billActivityAccounts = bills.Select(bill => bill.AccountId)
+            .Concat(allocations.Select(allocation => allocation.AccountId))
+            .ToHashSet();
+        var relevantAccountIds = accountRecords
+            .Where(account => account.IsBillWise || billActivityAccounts.Contains(account.Id))
+            .Select(account => account.Id)
+            .ToHashSet();
+        var ledgerClosings = (await billRepository.GetLedgerClosingsAsync(
+                asOf, ct: ct))
+            .Where(pair => relevantAccountIds.Contains(pair.Key))
+            .ToDictionary(pair => pair.Key, pair => pair.Value);
+
         return BillOutstandingReportBuilder.Build(
             accounts,
             bills,
             allocations,
-            effectiveFilter);
+            effectiveFilter,
+            ledgerClosings);
     }
 }

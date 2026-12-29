@@ -23,7 +23,7 @@
         <StackPanel>
             <TextBlock Text="Reports — Bill Outstanding" Style="{StaticResource TheBook.PageTitleTextBlockStyle}" />
             <TextBlock
-                Text="Open bills, On Account amounts, and ageing buckets as of a date. Negative balances show as Dr; positive balances show as Cr."
+                Text="Open bills, On Account amounts, unreconciled ledger movement, and ageing buckets as of a date. Negative balances show as Dr; positive balances show as Cr."
                 Margin="0,4,0,0"
                 TextWrapping="Wrap"
                 Style="{StaticResource TheBook.HintTextBlockStyle}" />
@@ -113,8 +113,9 @@
                         CornerRadius="6"
                         Padding="14,10,14,10">
                         <StackPanel Spacing="10">
-                            <Grid ColumnSpacing="24">
+                            <Grid ColumnSpacing="18">
                                 <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="Auto" />
@@ -133,13 +134,19 @@
                                         FontSize="15" FontWeight="SemiBold" />
                                 </StackPanel>
                                 <StackPanel Grid.Column="2" Spacing="2">
+                                    <TextBlock Text="UNRECONCILED" Style="{StaticResource TheBook.HintTextBlockStyle}" />
+                                    <TextBlock Text="{Binding GrandUnreconciledText}"
+                                        FontFamily="{StaticResource TheBook.MonoFontFamily}"
+                                        FontSize="15" FontWeight="SemiBold" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="3" Spacing="2">
                                     <TextBlock Text="NET OUTSTANDING" Style="{StaticResource TheBook.HintTextBlockStyle}" />
                                     <TextBlock Text="{Binding GrandNetOutstandingText}"
                                         FontFamily="{StaticResource TheBook.MonoFontFamily}"
                                         FontSize="15" FontWeight="Bold"
                                         Foreground="{ThemeResource TheBook.AccentInkBrush}" />
                                 </StackPanel>
-                                <TextBlock Grid.Column="3"
+                                <TextBlock Grid.Column="4"
                                     Text="{Binding GrandTieOutText}"
                                     VerticalAlignment="Bottom"
                                     HorizontalAlignment="Right"
@@ -270,7 +277,8 @@
 
                     <TextBlock
                         Visibility="{Binding SummaryVisibility}"
-                        Text="* No explicit due date set; ageing is measured from the bill date."
+                        Text="* No explicit due date set; ageing is measured from the bill date. Unreconciled is ledger movement on bill-wise accounts not tagged to bills or On Account (for example entries posted while Bill-wise was off)."
+                        TextWrapping="Wrap"
                         Style="{StaticResource TheBook.HintTextBlockStyle}" />
                 </StackPanel>
             </StackPanel>

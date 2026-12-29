@@ -28,7 +28,10 @@ public sealed record BillOutstandingFilter(
     bool IncludeSettled = false);
 
 /// <summary>
-/// Per-account outstanding bills, On Account balance, and ageing totals.
+/// Per-account outstanding bills, On Account balance, unreconciled ledger
+/// movement, and ageing totals. <see cref="NetOutstandingMinor"/> includes
+/// unreconciled ledger movement so it equals the ledger closing balance of the
+/// bill-wise account when the caller supplies ledger closings.
 /// </summary>
 public sealed record AccountBillOutstandingReportRow(
     Guid AccountId,
@@ -39,13 +42,22 @@ public sealed record AccountBillOutstandingReportRow(
     long OpenBillsTotalMinor,
     long OnAccountMinor,
     long NetOutstandingMinor,
-    BillAgeingTotals Ageing);
+    BillAgeingTotals Ageing,
+    long UnreconciledMinor = 0)
+{
+    /// <summary>Ledger closing balance implied by bills, On Account, and unreconciled movement.</summary>
+    public long LedgerClosingMinor => checked((long)(
+        (Int128)OpenBillsTotalMinor + OnAccountMinor + UnreconciledMinor));
+}
 
 /// <summary>
 /// Complete pure bill-by-bill outstanding report across all matching accounts.
-/// When <see cref="BillOutstandingFilter.Bucket"/> is null, the invariant
-/// <c>OpenBillsTotalMinor + OnAccountTotalMinor == NetOutstandingTotalMinor</c>
-/// equals the sum of all bill allocations for the included accounts on or before <paramref name="AsOf"/>.
+/// When <see cref="BillOutstandingFilter.Bucket"/> is null,
+/// <c>OpenBillsTotalMinor + OnAccountTotalMinor + UnreconciledTotalMinor == NetOutstandingTotalMinor</c>,
+/// which equals the ledger closing balance of included bill-wise accounts when
+/// ledger closings are supplied to the builder. Without ledger closings,
+/// unreconciled movement is zero and net outstanding equals the sum of bill
+/// allocations on or before <paramref name="AsOf"/>.
 /// </summary>
 public sealed record BillOutstandingReport(
     DateOnly AsOf,
@@ -53,7 +65,8 @@ public sealed record BillOutstandingReport(
     long OpenBillsTotalMinor,
     long OnAccountTotalMinor,
     long NetOutstandingTotalMinor,
-    BillAgeingTotals AgeingTotals);
+    BillAgeingTotals AgeingTotals,
+    long UnreconciledTotalMinor = 0);
 
 /// <summary>
 /// Pure, database-free report builder for Receivables/Payables bill-by-bill outstanding and ageing totals.
@@ -68,7 +81,8 @@ public static class BillOutstandingReportBuilder
         IReadOnlyList<BillAccountInfo> accounts,
         IReadOnlyList<BillInfo> bills,
         IReadOnlyList<BillAllocationEntry> allocations,
-        BillOutstandingFilter filter)
+        BillOutstandingFilter filter,
+        IReadOnlyDictionary<Guid, long>? ledgerClosings = null)
     {
         ArgumentNullException.ThrowIfNull(accounts);
         ArgumentNullException.ThrowIfNull(bills);
@@ -106,6 +120,7 @@ public static class BillOutstandingReportBuilder
         var accountRows = new List<AccountBillOutstandingReportRow>();
         Int128 grandOpen = 0;
         Int128 grandOnAccount = 0;
+        Int128 grandUnreconciled = 0;
         Int128 grandNotDue = 0;
         Int128 grand0To30 = 0;
         Int128 grand31To60 = 0;
@@ -121,6 +136,16 @@ public static class BillOutstandingReportBuilder
                 allocations,
                 filter.IncludeSettled);
 
+            // Unreconciled ledger movement is the difference between the
+            // account's ledger closing balance and what bills/On Account
+            // already account for. It is computed before bucket filtering so
+            // a bucket view still ties out to the ledger via this unbucketed
+            // line. Callers that do not supply ledger closings keep the old
+            // allocations-only report unchanged.
+            var unreconciled = ledgerClosings is not null
+                ? checked((long)((Int128)ledgerClosings.GetValueOrDefault(account.AccountId) - calc.NetOutstandingMinor))
+                : 0;
+
             var billRows = calc.Bills;
             var openTotal = calc.OpenBillsTotalMinor;
             var ageing = calc.Ageing;
@@ -128,7 +153,7 @@ public static class BillOutstandingReportBuilder
             if (filter.Bucket is BillAgeingBucket bucket)
             {
                 var filtered = billRows.Where(r => r.AgeingBucket == bucket).ToList();
-                if (filtered.Count == 0 && !filter.IncludeSettled)
+                if (filtered.Count == 0 && unreconciled == 0 && !filter.IncludeSettled)
                     continue;
 
                 Int128 filteredOpen = 0;
@@ -147,12 +172,13 @@ public static class BillOutstandingReportBuilder
                     _ => throw new ArgumentOutOfRangeException(nameof(filter), bucket, "Unknown ageing bucket.")
                 };
             }
-            else if (billRows.Count == 0 && calc.OnAccountMinor == 0 && !filter.IncludeSettled)
+            else if (billRows.Count == 0 && calc.OnAccountMinor == 0 && unreconciled == 0 && !filter.IncludeSettled)
             {
                 continue;
             }
 
-            var netOutstanding = checked((long)((Int128)openTotal + calc.OnAccountMinor));
+            var netOutstanding = checked((long)(
+                (Int128)openTotal + calc.OnAccountMinor + unreconciled));
 
             accountRows.Add(new AccountBillOutstandingReportRow(
                 account.AccountId,
@@ -163,10 +189,12 @@ public static class BillOutstandingReportBuilder
                 openTotal,
                 calc.OnAccountMinor,
                 netOutstanding,
-                ageing));
+                ageing,
+                unreconciled));
 
             grandOpen += openTotal;
             grandOnAccount += calc.OnAccountMinor;
+            grandUnreconciled += unreconciled;
             grandNotDue += ageing.NotDueMinor;
             grand0To30 += ageing.Days0To30Minor;
             grand31To60 += ageing.Days31To60Minor;
@@ -186,7 +214,8 @@ public static class BillOutstandingReportBuilder
             accountRows,
             checked((long)grandOpen),
             checked((long)grandOnAccount),
-            checked((long)(grandOpen + grandOnAccount)),
-            grandAgeing);
+            checked((long)(grandOpen + grandOnAccount + grandUnreconciled)),
+            grandAgeing,
+            checked((long)grandUnreconciled));
     }
 }

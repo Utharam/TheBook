@@ -98,6 +98,44 @@ public sealed class BillOutstandingReportBuilderTests
     }
 
     [Fact]
+    public void Unreconciled_ledger_closings_are_surfaced_and_net_outstanding_ties_to_ledger()
+    {
+        var asOf = new DateOnly(2026, 6, 30);
+        var accounts = new[]
+        {
+            new BillAccountInfo(CustA, "1201", "Alpha Corp", AccountType.Asset),
+        };
+        var billId = Guid.NewGuid();
+        var bills = new[]
+        {
+            new BillInfo(billId, CustA, "INV-1", new(2026, 6, 1), new(2026, 6, 15), -1000),
+        };
+        var allocations = new[]
+        {
+            new BillAllocationEntry(
+                Guid.NewGuid(), Guid.NewGuid(), CustA, new(2026, 6, 1),
+                BillAllocationType.NewRef, -1000, billId),
+        };
+        var ledgerClosings = new Dictionary<Guid, long> { [CustA] = -600 };
+
+        var report = BillOutstandingReportBuilder.Build(
+            accounts,
+            bills,
+            allocations,
+            new BillOutstandingFilter(asOf),
+            ledgerClosings);
+
+        var row = Assert.Single(report.Accounts);
+        Assert.Equal(-1000, row.OpenBillsTotalMinor);
+        Assert.Equal(0, row.OnAccountMinor);
+        Assert.Equal(400, row.UnreconciledMinor);
+        Assert.Equal(-600, row.NetOutstandingMinor);
+        Assert.Equal(-600, row.LedgerClosingMinor);
+        Assert.Equal(400, report.UnreconciledTotalMinor);
+        Assert.Equal(-600, report.NetOutstandingTotalMinor);
+    }
+
+    [Fact]
     public void DuplicateAccountId_ThrowsInvalidOperation()
     {
         var acc = new BillAccountInfo(CustA, "1201", "Alpha", AccountType.Asset);

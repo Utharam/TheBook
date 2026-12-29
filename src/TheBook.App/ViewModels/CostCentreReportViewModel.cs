@@ -55,14 +55,39 @@ public partial class CostCentreReportViewModel : ObservableObject
     private readonly ShellViewModel _shell;
     private int _generation;
     private bool _ready;
-    private CostCentreSummary? _summary;
-    private (DateOnly From, DateOnly To) _window;
+    private bool _featuresAttached;
+    private bool _populatingCategoryOptions;
+    private CostCentreSummary? _exportSummary;
+    private (DateOnly From, DateOnly To) _exportWindow;
 
     public CostCentreReportViewModel(ShellViewModel shell)
     {
         ArgumentNullException.ThrowIfNull(shell);
         _shell = shell;
+    }
+
+    /// <summary>Subscribes to live F11 changes while the cost-centre report page is on screen.</summary>
+    public void AttachFeatures()
+    {
+        if (_featuresAttached)
+        {
+            return;
+        }
+
         _shell.FeaturesChanged += OnFeaturesChanged;
+        _featuresAttached = true;
+    }
+
+    /// <summary>Detaches from the singleton shell when the page leaves the frame.</summary>
+    public void DetachFeatures()
+    {
+        if (!_featuresAttached)
+        {
+            return;
+        }
+
+        _shell.FeaturesChanged -= OnFeaturesChanged;
+        _featuresAttached = false;
     }
 
     public ObservableCollection<CostCentreCategoryOption> CategoryOptions { get; } = [];
@@ -126,13 +151,20 @@ public partial class CostCentreReportViewModel : ObservableObject
     {
         OnPropertyChanged(nameof(IsRefreshEnabled));
         OnPropertyChanged(nameof(NoDataVisibility));
+        ExportCsvCommand.NotifyCanExecuteChanged();
     }
 
     partial void OnFromDateChanged(DateTimeOffset value) => RequestReload();
 
     partial void OnToDateChanged(DateTimeOffset value) => RequestReload();
 
-    partial void OnSelectedCategoryChanged(CostCentreCategoryOption? value) => RequestReload();
+    partial void OnSelectedCategoryChanged(CostCentreCategoryOption? value)
+    {
+        if (!_populatingCategoryOptions)
+        {
+            RequestReload();
+        }
+    }
 
     partial void OnHideZeroChanged(bool value) => RequestReload();
 
@@ -164,6 +196,7 @@ public partial class CostCentreReportViewModel : ObservableObject
         if (session is null)
         {
             Sections.Clear();
+            _exportSummary = null;
             NotifyState();
             return;
         }
@@ -194,6 +227,8 @@ public partial class CostCentreReportViewModel : ObservableObject
         var session = _shell.Session;
         if (session is null)
         {
+            Sections.Clear();
+            _exportSummary = null;
             NotifyState();
             return;
         }
@@ -201,8 +236,9 @@ public partial class CostCentreReportViewModel : ObservableObject
         if (!_shell.CostCentresEnabled)
         {
             Sections.Clear();
-            _summary = null;
+            _exportSummary = null;
             StatusText = string.Empty;
+            ErrorText = string.Empty;
             NotifyState();
             return;
         }
@@ -210,10 +246,21 @@ public partial class CostCentreReportViewModel : ObservableObject
         var generation = ++_generation;
         var from = DateOnly.FromDateTime(FromDate.Date);
         var to = DateOnly.FromDateTime(ToDate.Date);
-        _window = (from, to);
         IsLoading = true;
         ErrorText = string.Empty;
         StatusText = "Loading cost centre summary…";
+        _exportSummary = null;
+        Sections.Clear();
+        NotifyState();
+
+        if (to < from)
+        {
+            IsLoading = false;
+            ErrorText = "The period end date cannot be before the start date.";
+            StatusText = string.Empty;
+            NotifyState();
+            return;
+        }
 
         try
         {
@@ -239,16 +286,10 @@ public partial class CostCentreReportViewModel : ObservableObject
                 return;
             }
 
-            if (to < from)
-            {
-                ErrorText = "The period end date cannot be before the start date.";
-                Sections.Clear();
-                _summary = null;
-                StatusText = string.Empty;
-                return;
-            }
-
-            _summary = summary;
+            // Publish the export snapshot and visible rows together only after a
+            // successful build for the current generation.
+            _exportSummary = summary;
+            _exportWindow = (from, to);
             Sections.Clear();
             foreach (var category in summary.Categories)
             {
@@ -257,7 +298,7 @@ public partial class CostCentreReportViewModel : ObservableObject
 
             StatusText =
                 $"{summary.LineCount} line(s) · {summary.AllocationCount} allocation(s) · " +
-                $"{from.ToString("yyyy-MM-dd", CultureInfo.CurrentCulture)} to {to.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}";
+                $"{from.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)} to {to.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}";
         }
         catch (Exception exception) when (exception is IOException or InvalidOperationException or ArgumentException)
         {
@@ -265,6 +306,8 @@ public partial class CostCentreReportViewModel : ObservableObject
             {
                 ErrorText = "The cost centre summary could not be built: " + exception.Message;
                 StatusText = string.Empty;
+                _exportSummary = null;
+                Sections.Clear();
             }
         }
         finally
@@ -281,15 +324,23 @@ public partial class CostCentreReportViewModel : ObservableObject
     private void PopulateCategoryOptions(IReadOnlyList<CostCategoryInfo> categories)
     {
         var selectedId = SelectedCategory?.CategoryId;
-        CategoryOptions.Clear();
-        CategoryOptions.Add(new CostCentreCategoryOption("All categories", null));
-        foreach (var category in categories)
+        _populatingCategoryOptions = true;
+        try
         {
-            CategoryOptions.Add(new CostCentreCategoryOption(category.Name, category.Id));
-        }
+            CategoryOptions.Clear();
+            CategoryOptions.Add(new CostCentreCategoryOption("All categories", null));
+            foreach (var category in categories)
+            {
+                CategoryOptions.Add(new CostCentreCategoryOption(category.Name, category.Id));
+            }
 
-        SelectedCategory = CategoryOptions.FirstOrDefault(option => option.CategoryId == selectedId)
-            ?? CategoryOptions[0];
+            SelectedCategory = CategoryOptions.FirstOrDefault(option => option.CategoryId == selectedId)
+                ?? CategoryOptions[0];
+        }
+        finally
+        {
+            _populatingCategoryOptions = false;
+        }
     }
 
     private static CostCentreCategorySection ToSection(CostCentreCategorySummary category, BookSettings settings)
@@ -323,11 +374,15 @@ public partial class CostCentreReportViewModel : ObservableObject
             $"Total {ReportFormatting.Balance(category.TotalMinor, settings)}");
     }
 
-    /// <summary>Builds the CSV export (Ctrl+E) for the loaded summary.</summary>
-    [RelayCommand]
+    private bool CanExportCsv() => !IsLoading && _exportSummary is not null && _shell.Session is not null;
+
+    /// <summary>Builds the CSV export (Ctrl+E) for the loaded summary snapshot.</summary>
+    [RelayCommand(CanExecute = nameof(CanExportCsv))]
     private async Task ExportCsvAsync()
     {
-        if (_summary is null || _shell.Session is null)
+        var summary = _exportSummary;
+        var window = _exportWindow;
+        if (IsLoading || summary is null || _shell.Session is null)
         {
             return;
         }
@@ -335,7 +390,7 @@ public partial class CostCentreReportViewModel : ObservableObject
         var settings = _shell.Session.Settings;
         var builder = new StringBuilder();
         builder.AppendLine("Category,Cost Centre,Code,Debit,Credit,Net,Group,Unallocated,Active");
-        foreach (var category in _summary.Categories)
+        foreach (var category in summary.Categories)
         {
             foreach (var row in category.Rows)
             {
@@ -343,8 +398,8 @@ public partial class CostCentreReportViewModel : ObservableObject
                     .Append(Csv(category.CategoryName)).Append(',')
                     .Append(Csv(row.Name)).Append(',')
                     .Append(Csv(row.Code ?? string.Empty)).Append(',')
-                    .Append(ReportFormatting.Amount(row.DebitMinor, settings)).Append(',')
-                    .Append(ReportFormatting.Amount(row.CreditMinor, settings)).Append(',')
+                    .Append(Csv(ReportFormatting.Amount(row.DebitMinor, settings))).Append(',')
+                    .Append(Csv(ReportFormatting.Amount(row.CreditMinor, settings))).Append(',')
                     .Append(Csv(ReportFormatting.Balance(row.NetSignedMinor, settings))).Append(',')
                     .Append(row.IsGroup ? "yes" : "no").Append(',')
                     .Append(row.IsUnallocated ? "yes" : "no").Append(',')
@@ -354,22 +409,24 @@ public partial class CostCentreReportViewModel : ObservableObject
         }
 
         builder.AppendLine();
-        foreach (var category in _summary.Categories)
+        foreach (var category in summary.Categories)
         {
-            builder.AppendLine(
-                $"{Csv(category.CategoryName)} tie-out,Allocated {ReportFormatting.Balance(category.AllocatedTotalMinor, settings)}," +
-                $"Unallocated {ReportFormatting.Balance(category.UnallocatedMinor, settings)}," +
-                $"Total {ReportFormatting.Balance(category.TotalMinor, settings)}");
+            var allocated = ReportFormatting.Balance(category.AllocatedTotalMinor, settings);
+            var unallocated = ReportFormatting.Balance(category.UnallocatedMinor, settings);
+            var total = ReportFormatting.Balance(category.TotalMinor, settings);
+            builder
+                .Append(Csv(category.CategoryName + " tie-out")).Append(',')
+                .AppendLine(Csv($"Allocated {allocated} + Unallocated {unallocated} = Total {total}"));
         }
 
         await ReportExport.ExportAsync(
-            $"cost-centre-summary-{_window.From.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}" +
-            $"-to-{_window.To.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}",
+            $"cost-centre-summary-{window.From.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}" +
+            $"-to-{window.To.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}",
             [new ReportExportFormat("CSV files", ".csv", builder.ToString())]);
     }
 
     private static string Csv(string value) =>
-        value.Contains(',') || value.Contains('"') || value.Contains('\n')
+        value.Contains(',') || value.Contains('"') || value.Contains('\n') || value.Contains('\r')
             ? $"\"{value.Replace("\"", "\"\"")}\""
             : value;
 
@@ -382,6 +439,7 @@ public partial class CostCentreReportViewModel : ObservableObject
         OnPropertyChanged(nameof(EmptyVisibility));
         OnPropertyChanged(nameof(NoDataVisibility));
         OnPropertyChanged(nameof(IsRefreshEnabled));
+        ExportCsvCommand.NotifyCanExecuteChanged();
     }
 
     private static DateTimeOffset ToOffset(DateOnly date) => new(

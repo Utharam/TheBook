@@ -354,6 +354,50 @@ public sealed class BillRepository(BookSession session)
                 cancellationToken: ct));
     }
 
+    /// <summary>
+    /// Returns each account's ledger closing balance (sum of posted voucher-line
+    /// amounts on or before <paramref name="asOf"/>) keyed by account id. Used by
+    /// bill reporting to surface unallocated ledger movement on bill-wise accounts
+    /// so the report still ties out to the ledger after Bill-wise was disabled or
+    /// turned on for an account with existing history.
+    /// </summary>
+    public async Task<IReadOnlyDictionary<Guid, long>> GetLedgerClosingsAsync(
+        DateOnly asOf,
+        SqliteTransaction? tx = null,
+        CancellationToken ct = default)
+    {
+        var totals = new Dictionary<Guid, Int128>();
+        await using var command = session.Connection.CreateCommand();
+        command.Transaction = tx;
+        command.CommandText =
+            """
+            SELECT vl.account_id AS account_id, vl.amount_minor AS amount_minor
+            FROM voucher_lines vl
+            INNER JOIN vouchers v ON v.id = vl.voucher_id
+            WHERE v.date <= @asOf;
+            """;
+        command.Parameters.AddWithValue("@asOf", DateText(asOf));
+        await using var reader = await command.ExecuteReaderAsync(ct);
+        while (await reader.ReadAsync(ct))
+        {
+            if (reader.IsDBNull(0) || reader.IsDBNull(1))
+            {
+                continue;
+            }
+
+            var accountId = Guid.ParseExact(reader.GetString(0), "N");
+            totals[accountId] = totals.GetValueOrDefault(accountId) + reader.GetInt64(1);
+        }
+
+        var result = new Dictionary<Guid, long>(totals.Count);
+        foreach (var (accountId, total) in totals)
+        {
+            result[accountId] = checked((long)total);
+        }
+
+        return result;
+    }
+
     private async Task<Dictionary<string, long>> GetOpenBalancesAsync(
         DateOnly? asOf,
         string? billId,

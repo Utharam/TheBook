@@ -35,12 +35,37 @@ public partial class CostCentresViewModel : ObservableObject
     private readonly ShellViewModel _shell;
     private int _generation;
     private bool _loaded;
+    private bool _featuresAttached;
+    private bool _syncingSelection;
 
     public CostCentresViewModel(ShellViewModel shell)
     {
         ArgumentNullException.ThrowIfNull(shell);
         _shell = shell;
+    }
+
+    /// <summary>Subscribes to live F11 changes while the cost-centres page is on screen.</summary>
+    public void AttachFeatures()
+    {
+        if (_featuresAttached)
+        {
+            return;
+        }
+
         _shell.FeaturesChanged += OnFeaturesChanged;
+        _featuresAttached = true;
+    }
+
+    /// <summary>Detaches from the singleton shell when the page leaves the frame.</summary>
+    public void DetachFeatures()
+    {
+        if (!_featuresAttached)
+        {
+            return;
+        }
+
+        _shell.FeaturesChanged -= OnFeaturesChanged;
+        _featuresAttached = false;
     }
 
     public ObservableCollection<CostCategoryInfo> Categories { get; } = [];
@@ -78,15 +103,15 @@ public partial class CostCentresViewModel : ObservableObject
     [ObservableProperty]
     public partial CostCentreListRow? SelectedCentreRow { get; set; }
 
-    partial void OnSelectedCentreRowChanged(CostCentreListRow? value) =>
-        SelectedCentre = value?.Centre;
-
     // Category editor fields
     [ObservableProperty]
     public partial string NewCategoryName { get; set; } = string.Empty;
 
     [ObservableProperty]
     public partial string CategoryNameEdit { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial bool CategoryIsActive { get; set; } = true;
 
     // Centre editor fields
     [ObservableProperty]
@@ -112,20 +137,94 @@ public partial class CostCentresViewModel : ObservableObject
     partial void OnSelectedCategoryChanged(CostCategoryInfo? value)
     {
         CategoryNameEdit = value?.Name ?? string.Empty;
-        RefreshParentOptions();
-        if (value is not null)
+        CategoryIsActive = value?.IsActive ?? true;
+        if (_syncingSelection)
         {
-            // Creating a centre defaults to the selected category.
-            LoadCentreEditor(null);
+            return;
         }
+
+        // Switching category starts a new centre in that category. Clear any
+        // previously selected centre so Save cannot update a centre that belongs
+        // to another category.
+        _syncingSelection = true;
+        try
+        {
+            SelectedCentreRow = null;
+            SelectedCentre = null;
+        }
+        finally
+        {
+            _syncingSelection = false;
+        }
+
+        RefreshParentOptions();
+        // Creating a centre defaults to the selected category.
+        LoadCentreEditor(null);
+    }
+
+    partial void OnSelectedCentreRowChanged(CostCentreListRow? value)
+    {
+        if (_syncingSelection)
+        {
+            return;
+        }
+
+        ApplyCentreSelection(value?.Centre, fromRow: true);
     }
 
     partial void OnSelectedCentreChanged(CostCentreInfo? value)
     {
-        if (value is not null)
+        if (_syncingSelection)
         {
-            LoadCentreEditor(value);
+            return;
         }
+
+        ApplyCentreSelection(value, fromRow: false);
+    }
+
+    private void ApplyCentreSelection(CostCentreInfo? centre, bool fromRow)
+    {
+        _syncingSelection = true;
+        try
+        {
+            if (fromRow)
+            {
+                SelectedCentre = centre;
+            }
+            else
+            {
+                SelectedCentreRow = centre is null
+                    ? null
+                    : Centres.FirstOrDefault(row => row.Centre.Id == centre.Id);
+            }
+
+            if (centre is not null)
+            {
+                var category = Categories.FirstOrDefault(candidate => candidate.Id == centre.CategoryId);
+                if (category is not null)
+                {
+                    // Selecting a centre from another category must also switch
+                    // the editor's category context before parent options load.
+                    SelectedCategory = category;
+                    CategoryNameEdit = category.Name;
+                    CategoryIsActive = category.IsActive;
+                }
+            }
+        }
+        finally
+        {
+            _syncingSelection = false;
+        }
+
+        if (centre is null)
+        {
+            RefreshParentOptions();
+            LoadCentreEditor(null);
+            return;
+        }
+
+        RefreshParentOptions(centre.CategoryId);
+        LoadCentreEditor(centre);
     }
 
     private void OnFeaturesChanged()
@@ -133,7 +232,7 @@ public partial class CostCentresViewModel : ObservableObject
         OnPropertyChanged(nameof(IsCostCentresEnabled));
         OnPropertyChanged(nameof(CanEdit));
         OnPropertyChanged(nameof(DisabledBannerVisibility));
-        if (_loaded)
+        if (_loaded && !IsLoading)
         {
             _ = LoadAsync();
         }
@@ -204,22 +303,39 @@ public partial class CostCentresViewModel : ObservableObject
                     centre.Description ?? string.Empty));
             }
 
-            if (SelectedCentreRow is not null)
+            var selectedCentreId = SelectedCentreRow?.Centre.Id ?? SelectedCentre?.Id;
+            var selectedCategoryId = SelectedCategory?.Id;
+            _syncingSelection = true;
+            try
             {
-                SelectedCentreRow = Centres.FirstOrDefault(row => row.Centre.Id == SelectedCentreRow.Centre.Id);
-            }
+                var matchingRow = selectedCentreId is Guid centreId
+                    ? Centres.FirstOrDefault(row => row.Centre.Id == centreId)
+                    : null;
+                SelectedCentreRow = matchingRow;
+                SelectedCentre = matchingRow?.Centre;
 
-            if (SelectedCategory is null || Categories.All(c => c.Id != SelectedCategory.Id))
-            {
-                SelectedCategory = Categories.FirstOrDefault();
+                var matchingCategory = selectedCategoryId is Guid categoryId
+                    ? Categories.FirstOrDefault(category => category.Id == categoryId)
+                    : null;
+                matchingCategory ??= Categories.FirstOrDefault();
+                SelectedCategory = matchingCategory;
+                CategoryNameEdit = matchingCategory?.Name ?? string.Empty;
+                CategoryIsActive = matchingCategory?.IsActive ?? true;
             }
-            else
+            finally
             {
-                SelectedCategory = Categories.First(c => c.Id == SelectedCategory.Id);
-                CategoryNameEdit = SelectedCategory.Name;
+                _syncingSelection = false;
             }
 
             RefreshParentOptions();
+            if (SelectedCentre is { } selectedCentre)
+            {
+                LoadCentreEditor(selectedCentre);
+            }
+            else if (selectedCategoryId != SelectedCategory?.Id)
+            {
+                LoadCentreEditor(null);
+            }
             StatusText = IsCostCentresEnabled
                 ? $"{Categories.Count} categor{(Categories.Count == 1 ? "y" : "ies")} · {Centres.Count} cost centre(s)."
                 : "Cost Centres is off for this book (F11). Masters below are read-only; posted allocations stay visible on vouchers.";
@@ -259,10 +375,10 @@ public partial class CostCentresViewModel : ObservableObject
         return depth;
     }
 
-    private void RefreshParentOptions()
+    private void RefreshParentOptions(Guid? categoryIdOverride = null)
     {
         ParentOptions.Clear();
-        var categoryId = SelectedCentre?.CategoryId ?? SelectedCategory?.Id;
+        var categoryId = categoryIdOverride ?? SelectedCentre?.CategoryId ?? SelectedCategory?.Id;
         if (categoryId is not { } id)
         {
             return;
@@ -324,7 +440,7 @@ public partial class CostCentresViewModel : ObservableObject
         }
 
         var result = await new CostCentreRepository(session).UpdateCategoryAsync(
-            category with { Name = CategoryNameEdit.Trim() });
+            category with { Name = CategoryNameEdit.Trim(), IsActive = CategoryIsActive });
         if (!result.Success)
         {
             StatusText = string.Join(" ", result.Errors);
@@ -401,8 +517,17 @@ public partial class CostCentresViewModel : ObservableObject
     [RelayCommand]
     private void NewCentre()
     {
-        SelectedCentreRow = null;
-        SelectedCentre = null;
+        _syncingSelection = true;
+        try
+        {
+            SelectedCentreRow = null;
+            SelectedCentre = null;
+        }
+        finally
+        {
+            _syncingSelection = false;
+        }
+
         RefreshParentOptions();
         LoadCentreEditor(null);
     }
