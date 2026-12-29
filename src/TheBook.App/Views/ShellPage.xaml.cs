@@ -1231,6 +1231,18 @@ public sealed partial class ShellPage : Page
             VirtualKey.Number8 => 8,
             _ => 0,
         };
+        if (digit == 2)
+        {
+            if (!_layout.Profile.IsBindingEnabled("Alt+2") || !_shell.HasBook)
+            {
+                return;
+            }
+
+            args.Handled = true;
+            CopyCurrentTransaction();
+            return;
+        }
+
         var tag = _layout.Profile.TryResolveRailTag(digit);
         if (tag is null || (!_shell.HasBook && tag is not ("Home" or "Settings")))
         {
@@ -1239,6 +1251,23 @@ public sealed partial class ShellPage : Page
 
         args.Handled = true;
         await NavigateToAsync(tag);
+    }
+
+    /// <summary>Alt+2: duplicate the current transaction from a voucher, daybook row, or ledger row.</summary>
+    private void CopyCurrentTransaction()
+    {
+        switch (ContentFrame.Content)
+        {
+            case VoucherDetailPage detail:
+                detail.CopyCurrentVoucher();
+                break;
+            case DaybookPage daybook:
+                daybook.CopySelectedVoucher();
+                break;
+            case LedgerPage ledger:
+                ledger.CopySelectedVoucher();
+                break;
+        }
     }
 
     private async Task ShowShortcutCheatSheetAsync()

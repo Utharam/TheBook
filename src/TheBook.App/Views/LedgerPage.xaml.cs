@@ -55,7 +55,20 @@ public sealed partial class LedgerPage : Page, IFocusLanding, IShortcutHints, IP
     }
 
     public string ShortcutHints =>
-        "Ctrl+F Search    Enter Open    Alt+F2 Period    Ctrl+E Export CSV    Alt+N Audit note";
+        "Ctrl+F Search    Enter Open    Alt+2 Copy voucher    Alt+F2 Period    Ctrl+E Export CSV    Alt+N Audit note";
+
+    /// <summary>Alt+2 shell hook: duplicate the selected ledger voucher as a Journal draft.</summary>
+    public bool CopySelectedVoucher()
+    {
+        if (StatementTable.SelectedRow is not { } row ||
+            !_viewModel.RowVouchers.TryGetValue(row, out var voucherId))
+        {
+            return false;
+        }
+
+        _shell.RequestManualJournal(new ManualEntryRequest(VoucherType.Journal, voucherId));
+        return true;
+    }
 
     public void FocusPeriod() => PeriodFilter.FocusPreset();
 

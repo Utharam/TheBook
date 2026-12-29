@@ -54,7 +54,19 @@ public sealed partial class VoucherDetailPage : Page, IFocusLanding, IShortcutHi
     }
 
     public string ShortcutHints =>
-        "Select line    Enter Open ledger    PgUp / PgDn Voucher    Ctrl+D Duplicate    Alt+R Reverse    Alt+N Audit note    Esc Back";
+        "Select line    Enter Open ledger    PgUp / PgDn Voucher    Alt+2 / Ctrl+D Duplicate    Alt+R Reverse    Alt+N Audit note    Esc Back";
+
+    /// <summary>Alt+2 shell hook: duplicate the voucher currently on this page as a Journal draft.</summary>
+    public bool CopyCurrentVoucher()
+    {
+        if (!_viewModel.DuplicateAsJournalCommand.CanExecute(null))
+        {
+            return false;
+        }
+
+        _viewModel.DuplicateAsJournalCommand.Execute(null);
+        return true;
+    }
 
     private void OnReverseAccelerator(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
     {

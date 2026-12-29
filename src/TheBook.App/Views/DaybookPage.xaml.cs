@@ -40,7 +40,19 @@ public sealed partial class DaybookPage : Page, IFocusLanding, IShortcutHints, I
     }
 
     public string ShortcutHints =>
-        "Vouchers    Enter Open    Space Lines    Ctrl+F Search    Alt+F2 Period    Alt+N Audit note";
+        "Vouchers    Enter Open    Space Lines    Alt+2 Copy transaction    Ctrl+F Search    Alt+F2 Period    Alt+N Audit note";
+
+    /// <summary>Alt+2 shell hook: duplicate the selected daybook voucher as a Journal draft.</summary>
+    public bool CopySelectedVoucher()
+    {
+        if (RowsList.SelectedItem is not DaybookVoucherRow row)
+        {
+            return false;
+        }
+
+        _shell.RequestManualJournal(new ManualEntryRequest(VoucherType.Journal, row.VoucherId));
+        return true;
+    }
 
     public void FocusPeriod() => PeriodFilter.FocusPreset();
 
