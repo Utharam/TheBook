@@ -58,6 +58,12 @@ public sealed partial class DashboardPage : Page, IFocusLanding, IShortcutHints
     private void OnFeaturesChanged() =>
         _ = DispatcherQueue.TryEnqueue(() => _viewModel.RefreshForexState());
 
+    private void OnOverviewTabClick(object sender, RoutedEventArgs args) =>
+        VisualStateManager.GoToState(this, "Overview", false);
+
+    private void OnWealthTabClick(object sender, RoutedEventArgs args) =>
+        VisualStateManager.GoToState(this, "Wealth", false);
+
     private void OnRecentEntryClick(object sender, RoutedEventArgs args)
     {
         if ((sender as FrameworkElement)?.DataContext is HomeRecentEntry entry)

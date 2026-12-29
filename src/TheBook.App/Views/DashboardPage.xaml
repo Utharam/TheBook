@@ -10,9 +10,76 @@
 
     <Page.Resources>
         <local:BoolToVisibilityConverter x:Key="BoolToVisibility" />
+
+        <Style x:Key="DashboardTabButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="MinWidth" Value="0" />
+            <Setter Property="MinHeight" Value="0" />
+            <Setter Property="UseSystemFocusVisuals" Value="True" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Grid Background="Transparent">
+                            <VisualStateManager.VisualStateGroups>
+                                <VisualStateGroup x:Name="CommonStates">
+                                    <VisualState x:Name="Normal" />
+                                    <VisualState x:Name="PointerOver">
+                                        <VisualState.Setters>
+                                            <Setter Target="ContentPresenter.Opacity" Value="0.8" />
+                                        </VisualState.Setters>
+                                    </VisualState>
+                                    <VisualState x:Name="Pressed">
+                                        <VisualState.Setters>
+                                            <Setter Target="ContentPresenter.Opacity" Value="0.62" />
+                                        </VisualState.Setters>
+                                    </VisualState>
+                                    <VisualState x:Name="Disabled">
+                                        <VisualState.Setters>
+                                            <Setter Target="ContentPresenter.Opacity" Value="0.4" />
+                                        </VisualState.Setters>
+                                    </VisualState>
+                                </VisualStateGroup>
+                            </VisualStateManager.VisualStateGroups>
+                            <ContentPresenter
+                                x:Name="ContentPresenter"
+                                Content="{TemplateBinding Content }"
+                                ContentTemplate="{TemplateBinding ContentTemplate }"
+                                HorizontalContentAlignment="Left"
+                                VerticalContentAlignment="Bottom" />
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
     </Page.Resources>
 
-    <Grid Background="{ThemeResource TheBook.PaperBrush}">
+    <Grid x:Name="DashboardRoot" Background="{ThemeResource TheBook.PaperBrush}">
+        <VisualStateManager.VisualStateGroups>
+            <VisualStateGroup x:Name="DashboardTabStates">
+                <VisualState x:Name="Overview">
+                    <VisualState.Setters>
+                        <Setter Target="OverviewTabLabel.Foreground" Value="{ThemeResource TheBook.InkBrush}" />
+                        <Setter Target="OverviewTabUnderline.Visibility" Value="Visible" />
+                        <Setter Target="WealthTabLabel.Foreground" Value="{ThemeResource TheBook.InkSecondaryBrush}" />
+                        <Setter Target="WealthTabUnderline.Visibility" Value="Collapsed" />
+                        <Setter Target="OverviewContent.Visibility" Value="Visible" />
+                        <Setter Target="WealthContent.Visibility" Value="Collapsed" />
+                    </VisualState.Setters>
+                </VisualState>
+                <VisualState x:Name="Wealth">
+                    <VisualState.Setters>
+                        <Setter Target="OverviewTabLabel.Foreground" Value="{ThemeResource TheBook.InkSecondaryBrush}" />
+                        <Setter Target="OverviewTabUnderline.Visibility" Value="Collapsed" />
+                        <Setter Target="WealthTabLabel.Foreground" Value="{ThemeResource TheBook.InkBrush}" />
+                        <Setter Target="WealthTabUnderline.Visibility" Value="Visible" />
+                        <Setter Target="OverviewContent.Visibility" Value="Collapsed" />
+                        <Setter Target="WealthContent.Visibility" Value="Visible" />
+                    </VisualState.Setters>
+                </VisualState>
+            </VisualStateGroup>
+        </VisualStateManager.VisualStateGroups>
         <ScrollViewer
             HorizontalScrollMode="Disabled"
             HorizontalScrollBarVisibility="Disabled"
@@ -77,6 +144,72 @@
                         Foreground="{ThemeResource TheBook.DangerBrush}"
                         Margin="0,12,0,0" />
 
+                    <!-- Dashboard tabs -->
+                    <StackPanel Margin="0,18,0,0">
+                        <StackPanel Orientation="Horizontal" Spacing="28">
+                            <Button
+                                x:Name="OverviewTab"
+                                Style="{StaticResource DashboardTabButtonStyle}"
+                                Click="OnOverviewTabClick"
+                                AutomationProperties.Name="Overview">
+                                <Grid>
+                                    <TextBlock
+                                        x:Name="OverviewTabLabel"
+                                        Text="Overview"
+                                        FontSize="14"
+                                        FontWeight="SemiBold"
+                                        Foreground="{ThemeResource TheBook.InkBrush}"
+                                        Margin="0,0,0,10" />
+                                    <Border
+                                        x:Name="OverviewTabUnderline"
+                                        Height="2"
+                                        VerticalAlignment="Bottom"
+                                        Background="{ThemeResource TheBook.AccentFillBrush}" />
+                                </Grid>
+                            </Button>
+                            <Button
+                                x:Name="WealthTab"
+                                Style="{StaticResource DashboardTabButtonStyle}"
+                                Click="OnWealthTabClick"
+                                AutomationProperties.Name="Wealth management, coming soon">
+                                <Grid>
+                                    <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,0,0,10">
+                                        <TextBlock
+                                            x:Name="WealthTabLabel"
+                                            Text="Wealth management"
+                                            FontSize="14"
+                                            FontWeight="SemiBold"
+                                            Foreground="{ThemeResource TheBook.InkSecondaryBrush}"
+                                            VerticalAlignment="Center" />
+                                        <Border
+                                            Background="{ThemeResource TheBook.AccentSoftBrush}"
+                                            BorderBrush="{ThemeResource TheBook.LineBrush}"
+                                            BorderThickness="1"
+                                            CornerRadius="2"
+                                            Padding="6,2"
+                                            VerticalAlignment="Center">
+                                            <TextBlock
+                                                Text="COMING SOON"
+                                                FontFamily="{StaticResource TheBook.MonoFontFamily}"
+                                                FontSize="9"
+                                                FontWeight="SemiBold"
+                                                CharacterSpacing="60"
+                                                Foreground="{ThemeResource TheBook.AccentInkBrush}" />
+                                        </Border>
+                                    </StackPanel>
+                                    <Border
+                                        x:Name="WealthTabUnderline"
+                                        Height="2"
+                                        VerticalAlignment="Bottom"
+                                        Background="{ThemeResource TheBook.AccentFillBrush}"
+                                        Visibility="Collapsed" />
+                                </Grid>
+                            </Button>
+                        </StackPanel>
+                        <Border Height="1" Background="{ThemeResource TheBook.LineBrush}" Margin="0,-1,0,0" />
+                    </StackPanel>
+
+                    <StackPanel x:Name="OverviewContent">
                     <!-- Balance badge -->
                     <StackPanel Orientation="Horizontal" Margin="0,20,0,0">
                         <Border
@@ -470,6 +603,170 @@
                     <Border Height="1" Margin="0,32,0,0" Background="{ThemeResource TheBook.LineBrush}" />
                     <TextBlock Text="Esc goes to the Gateway &#183; F4&#x2013;F7 new entry &#183; Alt+1 dashboard" FontSize="11"
                         Foreground="{ThemeResource TheBook.InkSecondaryBrush}" Margin="0,10,0,0" TextWrapping="Wrap" />
+                    </StackPanel>
+
+                    <!-- Wealth management coming-soon provision -->
+                    <StackPanel x:Name="WealthContent" Visibility="Collapsed" Margin="0,26,0,0" Spacing="18">
+                        <Border
+                            Background="{ThemeResource TheBook.SurfaceBrush}"
+                            BorderBrush="{ThemeResource TheBook.LineBrush}"
+                            BorderThickness="1"
+                            CornerRadius="12"
+                            Padding="28,26">
+                            <Grid ColumnSpacing="36">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="1.1*" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Spacing="10">
+                                    <TextBlock Text="COMING SOON" Style="{StaticResource TheBook.KickerTextBlockStyle}" />
+                                    <TextBlock
+                                        Text="Wealth management"
+                                        Style="{StaticResource TheBook.PageTitleTextBlockStyle}"
+                                        FontSize="28" />
+                                    <TextBlock
+                                        Text="A portfolio subledger for long-term holdings, valuations, income and statement reconciliation &#x2014; kept separate from day-to-day bookkeeping until its accounting policy is finalised."
+                                        FontSize="14"
+                                        Foreground="{ThemeResource TheBook.InkSecondaryBrush}"
+                                        TextWrapping="Wrap"
+                                        LineHeight="22" />
+                                    <StackPanel Orientation="Horizontal" Spacing="10" Margin="0,6,0,0">
+                                        <Border
+                                            Background="{ThemeResource TheBook.AccentSoftBrush}"
+                                            CornerRadius="2"
+                                            Padding="10,4"
+                                            VerticalAlignment="Center">
+                                            <TextBlock
+                                                Text="PROVISION ONLY"
+                                                FontFamily="{StaticResource TheBook.MonoFontFamily}"
+                                                FontSize="10"
+                                                FontWeight="SemiBold"
+                                                CharacterSpacing="60"
+                                                Foreground="{ThemeResource TheBook.AccentInkBrush}" />
+                                        </Border>
+                                        <TextBlock
+                                            Text="No portfolio data is collected in this build."
+                                            Style="{StaticResource TheBook.HintTextBlockStyle}"
+                                            VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </StackPanel>
+
+                                <StackPanel Grid.Column="1">
+                                    <TextBlock Text="PLANNED ASSET CLASSES" Style="{StaticResource TheBook.KickerTextBlockStyle}" />
+                                    <Grid Margin="0,10,0,0" ColumnSpacing="10" RowSpacing="10">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" />
+                                        </Grid.RowDefinitions>
+                                        <Border Background="{ThemeResource TheBook.SurfaceAltBrush}" CornerRadius="8" Padding="14,11">
+                                            <StackPanel Orientation="Horizontal" Spacing="10">
+                                                <Border Width="3" Height="18" CornerRadius="1.5" Background="{ThemeResource TheBook.AccentFillBrush}" VerticalAlignment="Center" />
+                                                <TextBlock Text="Short-term deposits" FontSize="13" FontWeight="SemiBold" Foreground="{ThemeResource TheBook.InkBrush}" VerticalAlignment="Center" />
+                                            </StackPanel>
+                                        </Border>
+                                        <Border Grid.Column="1" Background="{ThemeResource TheBook.SurfaceAltBrush}" CornerRadius="8" Padding="14,11">
+                                            <StackPanel Orientation="Horizontal" Spacing="10">
+                                                <Border Width="3" Height="18" CornerRadius="1.5" Background="{ThemeResource TheBook.AccentFillBrush}" VerticalAlignment="Center" />
+                                                <TextBlock Text="Daily rollover deposits" FontSize="13" FontWeight="SemiBold" Foreground="{ThemeResource TheBook.InkBrush}" VerticalAlignment="Center" />
+                                            </StackPanel>
+                                        </Border>
+                                        <Border Grid.Row="1" Background="{ThemeResource TheBook.SurfaceAltBrush}" CornerRadius="8" Padding="14,11">
+                                            <StackPanel Orientation="Horizontal" Spacing="10">
+                                                <Border Width="3" Height="18" CornerRadius="1.5" Background="{ThemeResource TheBook.AccentFillBrush}" VerticalAlignment="Center" />
+                                                <TextBlock Text="Managed funds" FontSize="13" FontWeight="SemiBold" Foreground="{ThemeResource TheBook.InkBrush}" VerticalAlignment="Center" />
+                                            </StackPanel>
+                                        </Border>
+                                        <Border Grid.Row="1" Grid.Column="1" Background="{ThemeResource TheBook.SurfaceAltBrush}" CornerRadius="8" Padding="14,11">
+                                            <StackPanel Orientation="Horizontal" Spacing="10">
+                                                <Border Width="3" Height="18" CornerRadius="1.5" Background="{ThemeResource TheBook.AccentFillBrush}" VerticalAlignment="Center" />
+                                                <TextBlock Text="Bonds" FontSize="13" FontWeight="SemiBold" Foreground="{ThemeResource TheBook.InkBrush}" VerticalAlignment="Center" />
+                                            </StackPanel>
+                                        </Border>
+                                        <Border Grid.Row="2" Background="{ThemeResource TheBook.SurfaceAltBrush}" CornerRadius="8" Padding="14,11">
+                                            <StackPanel Orientation="Horizontal" Spacing="10">
+                                                <Border Width="3" Height="18" CornerRadius="1.5" Background="{ThemeResource TheBook.AccentFillBrush}" VerticalAlignment="Center" />
+                                                <TextBlock Text="ETFs" FontSize="13" FontWeight="SemiBold" Foreground="{ThemeResource TheBook.InkBrush}" VerticalAlignment="Center" />
+                                            </StackPanel>
+                                        </Border>
+                                        <Border Grid.Row="2" Grid.Column="1" Background="{ThemeResource TheBook.SurfaceAltBrush}" CornerRadius="8" Padding="14,11">
+                                            <StackPanel Orientation="Horizontal" Spacing="10">
+                                                <Border Width="3" Height="18" CornerRadius="1.5" Background="{ThemeResource TheBook.AccentFillBrush}" VerticalAlignment="Center" />
+                                                <TextBlock Text="Equities" FontSize="13" FontWeight="SemiBold" Foreground="{ThemeResource TheBook.InkBrush}" VerticalAlignment="Center" />
+                                            </StackPanel>
+                                        </Border>
+                                    </Grid>
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+
+                        <StackPanel>
+                            <TextBlock Text="PLANNED WORKFLOWS" Style="{StaticResource TheBook.KickerTextBlockStyle}" />
+                            <Grid Margin="0,8,0,0" ColumnSpacing="12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Border Background="{ThemeResource TheBook.SurfaceBrush}" BorderBrush="{ThemeResource TheBook.LineBrush}" BorderThickness="1" CornerRadius="10" Padding="16,14">
+                                    <StackPanel Spacing="5">
+                                        <TextBlock Text="01" FontFamily="{StaticResource TheBook.MonoFontFamily}" FontSize="10" FontWeight="SemiBold" Foreground="{ThemeResource TheBook.AccentInkBrush}" />
+                                        <TextBlock Text="Valuation snapshots" FontSize="14" FontWeight="SemiBold" Foreground="{ThemeResource TheBook.InkBrush}" />
+                                        <TextBlock Text="Record quantity, price and FX at period end. Preview before posting." FontSize="12" Foreground="{ThemeResource TheBook.InkSecondaryBrush}" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                </Border>
+                                <Border Grid.Column="1" Background="{ThemeResource TheBook.SurfaceBrush}" BorderBrush="{ThemeResource TheBook.LineBrush}" BorderThickness="1" CornerRadius="10" Padding="16,14">
+                                    <StackPanel Spacing="5">
+                                        <TextBlock Text="02" FontFamily="{StaticResource TheBook.MonoFontFamily}" FontSize="10" FontWeight="SemiBold" Foreground="{ThemeResource TheBook.AccentInkBrush}" />
+                                        <TextBlock Text="Revaluation runs" FontSize="14" FontWeight="SemiBold" Foreground="{ThemeResource TheBook.InkBrush}" />
+                                        <TextBlock Text="FVTPL by default through P&amp;L; a separate revaluation reserve later for FVOCI." FontSize="12" Foreground="{ThemeResource TheBook.InkSecondaryBrush}" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                </Border>
+                                <Border Grid.Column="2" Background="{ThemeResource TheBook.SurfaceBrush}" BorderBrush="{ThemeResource TheBook.LineBrush}" BorderThickness="1" CornerRadius="10" Padding="16,14">
+                                    <StackPanel Spacing="5">
+                                        <TextBlock Text="03" FontFamily="{StaticResource TheBook.MonoFontFamily}" FontSize="10" FontWeight="SemiBold" Foreground="{ThemeResource TheBook.AccentInkBrush}" />
+                                        <TextBlock Text="Dividend workflow" FontSize="14" FontWeight="SemiBold" Foreground="{ThemeResource TheBook.InkBrush}" />
+                                        <TextBlock Text="Gross dividend, withholding tax and net receipt, with an optional receivable." FontSize="12" Foreground="{ThemeResource TheBook.InkSecondaryBrush}" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                </Border>
+                                <Border Grid.Column="3" Background="{ThemeResource TheBook.SurfaceBrush}" BorderBrush="{ThemeResource TheBook.LineBrush}" BorderThickness="1" CornerRadius="10" Padding="16,14">
+                                    <StackPanel Spacing="5">
+                                        <TextBlock Text="04" FontFamily="{StaticResource TheBook.MonoFontFamily}" FontSize="10" FontWeight="SemiBold" Foreground="{ThemeResource TheBook.AccentInkBrush}" />
+                                        <TextBlock Text="Statement reconciler" FontSize="14" FontWeight="SemiBold" Foreground="{ThemeResource TheBook.InkBrush}" />
+                                        <TextBlock Text="Compare custodian positions and values to the book; post only on confirmation." FontSize="12" Foreground="{ThemeResource TheBook.InkSecondaryBrush}" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                </Border>
+                            </Grid>
+                        </StackPanel>
+
+                        <Border Background="{ThemeResource TheBook.AccentSoftBrush}" CornerRadius="10" Padding="18,14">
+                            <Grid ColumnSpacing="14">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock
+                                    Text="SCOPE"
+                                    FontFamily="{StaticResource TheBook.MonoFontFamily}"
+                                    FontSize="10"
+                                    FontWeight="SemiBold"
+                                    CharacterSpacing="60"
+                                    Foreground="{ThemeResource TheBook.AccentInkBrush}"
+                                    VerticalAlignment="Center" />
+                                <TextBlock
+                                    Grid.Column="1"
+                                    Text="Planned for a later phase: manual valuations only &#x2014; no live market prices, broker feeds or brokerage execution. FX revaluation will apply to monetary items only, so fair-valued investments are not revalued twice."
+                                    FontSize="12"
+                                    Foreground="{ThemeResource TheBook.InkBrush}"
+                                    TextWrapping="Wrap" />
+                            </Grid>
+                        </Border>
+                    </StackPanel>
                 </StackPanel>
             </Grid>
         </ScrollViewer>

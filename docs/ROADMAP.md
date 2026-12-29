@@ -181,6 +181,20 @@ Sources: **T** = TallyPrime report research; **F** = FlowBook review; **B** = bo
 - JSON exports for P&L/BS (TB already has JSON).
 - Optional approval/token flow if a local MCP/assistant integration is ever added.
 
+### Phase 5 — Wealth Management (provision only; later phase)
+
+**Current provision:** a **Wealth management — Coming soon** tab on the Dashboard. It is informational only; no schema, ledger postings or portfolio data are collected yet.
+
+**Scope when built:** offline portfolio subledger and statement reconciler for a personal book, not a trading platform:
+- **Asset classes:** short-term deposits, daily rollover deposits, managed funds (BlackRock-style), bonds, ETFs, equities.
+- **Asset register:** identifier, class, currency, quantity, cost basis, custodian/provider, linked investment and income ledgers, valuation policy.
+- **Manual period-end valuations:** quantity, price and FX snapshot; preview a valuation run and post one controlled, reversible revaluation journal per run.
+- **Accounting policy:** default **FVTPL** — unrealised fair-value changes through P&L (Indirect Income/Expense). An optional **FVOCI** election needs a separate OCI / Revaluation Reserve presentation; it must not be mixed into Owner's Capital. **FX revaluation** applies only to monetary items (foreign cash, bank balances, deposits, receivables/payables), never on top of fair-valued non-monetary investments, to avoid double counting.
+- **Dividend workflow:** gross dividend, withholding tax and net receipt, with optional dividend receivable.
+- **Statement reconciler:** compare custodian statement snapshots (positions and values) with the book by asset, class and currency; adjustments post only after explicit confirmation. Snapshots are append-only.
+- **Dashboard panel:** total wealth, allocation by asset class, unrealised/realised gains, dividends YTD and currency exposure.
+- **Boundaries:** no live market prices, broker feeds, brokerage execution, inventory module or statutory tax engine. Feature hidden behind a per-book F11 flag like other optional modules.
+
 ## 6. Skip / do not build (now or at all)
 
 - **Inventory/stock module** (item masters, godowns, batches, FIFO/LIFO/weighted-average valuation, stock summary, COGS automation) — accounting-only option instead.
