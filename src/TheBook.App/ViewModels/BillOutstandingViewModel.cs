@@ -452,7 +452,7 @@ public partial class BillOutstandingViewModel : ObservableObject
         };
 
         return new BillOutstandingAccountSection(
-            AccountHeader: $"{account.AccountCode}  {account.AccountName}",
+            AccountHeader: account.AccountName,
             AccountTypeLabel: typeLabel,
             Rows: rows,
             OpenBillsText: openText,

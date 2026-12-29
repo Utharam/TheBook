@@ -22,6 +22,17 @@
     <SolidColorBrush x:Key="TheBook.AccentForegroundBrush" Color="#FFFFFF" />
     <SolidColorBrush x:Key="TheBook.AccentSoftBrush" Color="#ECFDF5" />
 
+    <!-- Tactile surfaces: raised button faces with a crisp lower lip that
+         compresses on press. Kept within the Utharam palette. -->
+    <SolidColorBrush x:Key="TheBook.ButtonFaceBrush" Color="#FFFFFF" />
+    <SolidColorBrush x:Key="TheBook.ButtonFaceHoverBrush" Color="#F8FAFC" />
+    <SolidColorBrush x:Key="TheBook.ButtonFacePressedBrush" Color="#EEF2F6" />
+    <SolidColorBrush x:Key="TheBook.ButtonEdgeBrush" Color="#CBD5E1" />
+    <SolidColorBrush x:Key="TheBook.ButtonEdgePressedBrush" Color="#94A3B8" />
+    <SolidColorBrush x:Key="TheBook.AccentHoverBrush" Color="#047857" />
+    <SolidColorBrush x:Key="TheBook.AccentPressedBrush" Color="#065F46" />
+    <SolidColorBrush x:Key="TheBook.AccentEdgeBrush" Color="#065F46" />
+
     <!-- Utharam emerald overrides for WinUI's system accent surfaces so
          navigation, hyperlinks, focus borders, list selection and accent
          buttons never fall back to the Windows default blue. -->

@@ -38,6 +38,8 @@ public sealed partial class ManualJournalPage : Page, INavigationGuard, IShortcu
         _viewModel = new ManualJournalViewModel(_shell);
         DataContext = _viewModel;
         _viewModel.Posted += OnPosted;
+        DraftDateBox.EnterPressed += OnDateEnterPressed;
+        ReferenceBox.KeyDown += OnReferenceKeyDown;
         Loaded += (_, _) => UpdateSheetWidth();
         SizeChanged += (_, _) => UpdateSheetWidth();
     }
@@ -148,7 +150,22 @@ public sealed partial class ManualJournalPage : Page, INavigationGuard, IShortcu
     private async Task OpenAndFocusAsync(ManualEntryRequest request)
     {
         await _viewModel.OpenAsync(request);
-        FocusCell(_viewModel.Lines.FirstOrDefault(), "Account");
+        _ = DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+        {
+            DraftDateBox.FocusInput();
+        });
+    }
+
+    private void OnDateEnterPressed(object? sender, EventArgs args) =>
+        ReferenceBox.Focus(FocusState.Keyboard);
+
+    private void OnReferenceKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key == VirtualKey.Enter)
+        {
+            e.Handled = true;
+            FocusCell(_viewModel.Lines.FirstOrDefault(), "Account");
+        }
     }
 
     private void OnPosted(Voucher voucher) =>

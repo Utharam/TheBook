@@ -62,7 +62,135 @@
         <Setter Property="Margin" Value="0,0,0,8" />
     </Style>
 
-    <Style x:Key="TheBook.AccentButtonStyle" TargetType="Button" BasedOn="{StaticResource AccentButtonStyle}">
+    <!-- Raised, pressable button with a lower lip that compresses on press. -->
+    <Style x:Key="TheBook.TactileButtonStyle" TargetType="Button">
+        <Setter Property="Background" Value="{ThemeResource TheBook.ButtonFaceBrush}" />
+        <Setter Property="Foreground" Value="{ThemeResource TheBook.InkBrush}" />
+        <Setter Property="BorderBrush" Value="{ThemeResource TheBook.LineBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="9" />
+        <Setter Property="Padding" Value="14,7,14,7" />
+        <Setter Property="HorizontalContentAlignment" Value="Center" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="UseSystemFocusVisuals" Value="True" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Grid x:Name="Root">
+                        <VisualStateManager.VisualStateGroups>
+                            <VisualStateGroup x:Name="CommonStates">
+                                <VisualState x:Name="Normal" />
+                                <VisualState x:Name="PointerOver">
+                                    <VisualState.Setters>
+                                        <Setter Target="Face.Background" Value="{ThemeResource TheBook.ButtonFaceHoverBrush}" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                                <VisualState x:Name="Pressed">
+                                    <VisualState.Setters>
+                                        <Setter Target="Face.Background" Value="{ThemeResource TheBook.ButtonFacePressedBrush}" />
+                                        <Setter Target="Face.Margin" Value="0,2,0,0" />
+                                        <Setter Target="Edge.Margin" Value="0,0,0,0" />
+                                        <Setter Target="Edge.Background" Value="{ThemeResource TheBook.ButtonEdgePressedBrush}" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                                <VisualState x:Name="Disabled">
+                                    <VisualState.Setters>
+                                        <Setter Target="Root.Opacity" Value="0.45" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                            </VisualStateGroup>
+                        </VisualStateManager.VisualStateGroups>
+                        <Border
+                            x:Name="Edge"
+                            Background="{ThemeResource TheBook.ButtonEdgeBrush}"
+                            CornerRadius="{TemplateBinding CornerRadius}"
+                            Margin="0,2,0,0" />
+                        <Border
+                            x:Name="Face"
+                            Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="{TemplateBinding CornerRadius}"
+                            Padding="{TemplateBinding Padding}"
+                            Margin="0,0,0,2">
+                            <ContentPresenter
+                                x:Name="ContentHost"
+                                Content="{TemplateBinding Content}"
+                                ContentTemplate="{TemplateBinding ContentTemplate}"
+                                HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}"
+                                Foreground="{TemplateBinding Foreground}" />
+                        </Border>
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style x:Key="TheBook.TactileAccentButtonStyle" TargetType="Button">
+        <Setter Property="Background" Value="{ThemeResource TheBook.AccentFillBrush}" />
+        <Setter Property="Foreground" Value="{ThemeResource TheBook.AccentForegroundBrush}" />
+        <Setter Property="BorderBrush" Value="{ThemeResource TheBook.AccentFillBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="9" />
+        <Setter Property="Padding" Value="14,7,14,7" />
+        <Setter Property="HorizontalContentAlignment" Value="Center" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="UseSystemFocusVisuals" Value="True" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Grid x:Name="Root">
+                        <VisualStateManager.VisualStateGroups>
+                            <VisualStateGroup x:Name="CommonStates">
+                                <VisualState x:Name="Normal" />
+                                <VisualState x:Name="PointerOver">
+                                    <VisualState.Setters>
+                                        <Setter Target="Face.Background" Value="{ThemeResource TheBook.AccentHoverBrush}" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                                <VisualState x:Name="Pressed">
+                                    <VisualState.Setters>
+                                        <Setter Target="Face.Background" Value="{ThemeResource TheBook.AccentPressedBrush}" />
+                                        <Setter Target="Face.Margin" Value="0,2,0,0" />
+                                        <Setter Target="Edge.Margin" Value="0,0,0,0" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                                <VisualState x:Name="Disabled">
+                                    <VisualState.Setters>
+                                        <Setter Target="Root.Opacity" Value="0.45" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                            </VisualStateGroup>
+                        </VisualStateManager.VisualStateGroups>
+                        <Border
+                            x:Name="Edge"
+                            Background="{ThemeResource TheBook.AccentEdgeBrush}"
+                            CornerRadius="{TemplateBinding CornerRadius}"
+                            Margin="0,2,0,0" />
+                        <Border
+                            x:Name="Face"
+                            Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="{TemplateBinding CornerRadius}"
+                            Padding="{TemplateBinding Padding}"
+                            Margin="0,0,0,2">
+                            <ContentPresenter
+                                x:Name="ContentHost"
+                                Content="{TemplateBinding Content}"
+                                ContentTemplate="{TemplateBinding ContentTemplate}"
+                                HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}"
+                                Foreground="{TemplateBinding Foreground}" />
+                        </Border>
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style x:Key="TheBook.AccentButtonStyle" TargetType="Button" BasedOn="{StaticResource TheBook.TactileAccentButtonStyle}">
         <Setter Property="Background" Value="{ThemeResource TheBook.AccentFillBrush}" />
         <Setter Property="Foreground" Value="{ThemeResource TheBook.AccentForegroundBrush}" />
         <Setter Property="BorderBrush" Value="{ThemeResource TheBook.AccentFillBrush}" />

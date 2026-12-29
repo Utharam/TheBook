@@ -52,8 +52,7 @@ public sealed partial class VoucherLineRow : ObservableObject
 
     public string AccountName { get; }
 
-    public string AccountLabel =>
-        string.IsNullOrEmpty(AccountCode) ? AccountName : $"{AccountCode} {AccountName}";
+    public string AccountLabel => AccountName;
 
     public string DebitText { get; }
 

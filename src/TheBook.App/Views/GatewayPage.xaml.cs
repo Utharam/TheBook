@@ -33,7 +33,19 @@ public sealed partial class GatewayPage : Page, IFocusLanding, IShortcutHints
         _viewModel = AppHost.Services.GetRequiredService<FamiliarGatewayViewModel>();
         DataContext = _viewModel;
         _viewModel.PropertyChanged += OnViewModelPropertyChanged;
+        Loaded += (_, _) => UpdateGatewayWidth();
+        SizeChanged += (_, _) => UpdateGatewayWidth();
         RebuildPanel();
+    }
+
+    private void UpdateGatewayWidth()
+    {
+        if (GatewayFrame is null || ActualWidth <= 0)
+        {
+            return;
+        }
+
+        GatewayFrame.Width = Math.Min(940, Math.Max(360, ActualWidth));
     }
 
     public string ShortcutHints =>
@@ -112,13 +124,20 @@ public sealed partial class GatewayPage : Page, IFocusLanding, IShortcutHints
                 {
                     Text = group.Title,
                     Style = (Style)Application.Current.Resources["TheBook.KickerTextBlockStyle"],
-                    Margin = new Thickness(8, 4, 0, 1),
+                    Margin = new Thickness(4, 12, 0, 5),
                 });
             }
 
             foreach (var item in group.Items)
             {
-                var label = new TextBlock { FontSize = 14, VerticalAlignment = VerticalAlignment.Center };
+                var label = new TextBlock
+                {
+                    FontFamily = (FontFamily)Application.Current.Resources["TheBook.DisplayFontFamily"],
+                    FontSize = 17,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    TextWrapping = TextWrapping.NoWrap,
+                    TextTrimming = TextTrimming.CharacterEllipsis,
+                };
                 foreach (var (text, emphasised) in item.Segments)
                 {
                     label.Inlines.Add(new Run
@@ -130,18 +149,34 @@ public sealed partial class GatewayPage : Page, IFocusLanding, IShortcutHints
                     });
                 }
 
+                var chevron = new FontIcon
+                {
+                    Glyph = item.Kind is GatewayActionKind.Back or GatewayActionKind.Exit
+                        ? "\uE72B"
+                        : "\uE76C",
+                    FontSize = 12,
+                    Foreground = (Brush)Application.Current.Resources["TheBook.InkSecondaryBrush"],
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Opacity = 0.75,
+                };
+                var content = new Grid { ColumnSpacing = 12 };
+                content.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                content.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                content.Children.Add(label);
+                Grid.SetColumn(chevron, 1);
+                content.Children.Add(chevron);
+
                 var button = new Button
                 {
-                    Style = (Style)Application.Current.Resources["TheBook.IndexRowButtonStyle"],
-                    Content = label,
+                    Style = (Style)Application.Current.Resources["TheBook.TactileButtonStyle"],
+                    Content = content,
                     IsEnabled = item.IsEnabled,
                     Tag = item.Id,
-                    Height = 31,
-                    MinHeight = 0,
-                    Padding = new Thickness(10, 0, 10, 0),
+                    Height = 46,
+                    Padding = new Thickness(18, 6, 14, 6),
                     HorizontalAlignment = HorizontalAlignment.Stretch,
-                    HorizontalContentAlignment = HorizontalAlignment.Left,
-                    Margin = new Thickness(0),
+                    HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                    Margin = new Thickness(0, 0, 0, 5),
                 };
                 AutomationProperties.SetName(button, item.Label);
                 if (!item.IsEnabled)

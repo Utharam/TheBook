@@ -87,18 +87,22 @@
                                 AutomationProperties.Name="Entry type"
                                 ItemsSource="{Binding AvailableTypes}"
                                 SelectedItem="{Binding SelectedType, Mode=TwoWay}"
+                                TabIndex="0"
                                 MinWidth="180" />
                             <controls:SmartDateBox
                                 x:Name="DraftDateBox"
                                 Header="Date"
                                 AutomationProperties.Name="Date"
                                 Date="{Binding Date, Mode=TwoWay}"
+                                TabIndex="1"
                                 MinWidth="180" />
                             <TextBox
+                                x:Name="ReferenceBox"
                                 Header="Reference"
                                 AutomationProperties.Name="Reference"
                                 Text="{Binding Reference, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                 PlaceholderText="Optional"
+                                TabIndex="2"
                                 MinWidth="220" />
                         </StackPanel>
                     </StackPanel>

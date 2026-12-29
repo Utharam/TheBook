@@ -110,6 +110,129 @@
                             VerticalAlignment="Center" />
                     </StackPanel>
 
+                    <!-- Workspace essentials (Flows, Settings, masters, reports) -->
+                    <StackPanel Margin="0,26,0,0">
+                        <TextBlock Text="WORKSPACE" Style="{StaticResource TheBook.KickerTextBlockStyle}" />
+                        <Grid Margin="0,8,0,0" ColumnSpacing="12" RowSpacing="12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+                            <Button
+                                Style="{StaticResource TheBook.TactileButtonStyle}"
+                                HorizontalAlignment="Stretch"
+                                HorizontalContentAlignment="Stretch"
+                                Padding="16,12"
+                                Command="{Binding OpenFlowsCommand}"
+                                AutomationProperties.Name="Flows">
+                                <StackPanel Spacing="2">
+                                    <TextBlock Text="Flows" FontSize="15" FontWeight="SemiBold" Foreground="{ThemeResource TheBook.InkBrush}" />
+                                    <TextBlock Text="Launch a saved flow" FontSize="12" Foreground="{ThemeResource TheBook.InkSecondaryBrush}" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </Button>
+                            <Button
+                                Grid.Column="1"
+                                Style="{StaticResource TheBook.TactileButtonStyle}"
+                                HorizontalAlignment="Stretch"
+                                HorizontalContentAlignment="Stretch"
+                                Padding="16,12"
+                                Command="{Binding OpenFlowDesignerCommand}"
+                                AutomationProperties.Name="Design a flow">
+                                <StackPanel Spacing="2">
+                                    <TextBlock Text="Design a flow" FontSize="15" FontWeight="SemiBold" Foreground="{ThemeResource TheBook.InkBrush}" />
+                                    <TextBlock Text="Build a reusable entry sequence" FontSize="12" Foreground="{ThemeResource TheBook.InkSecondaryBrush}" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </Button>
+                            <Button
+                                Grid.Column="2"
+                                Style="{StaticResource TheBook.TactileButtonStyle}"
+                                HorizontalAlignment="Stretch"
+                                HorizontalContentAlignment="Stretch"
+                                Padding="16,12"
+                                Command="{Binding OpenBookSettingsCommand}"
+                                AutomationProperties.Name="Book settings">
+                                <StackPanel Spacing="2">
+                                    <TextBlock Text="Book settings" FontSize="15" FontWeight="SemiBold" Foreground="{ThemeResource TheBook.InkBrush}" />
+                                    <TextBlock Text="Identity, backup, import &amp; export" FontSize="12" Foreground="{ThemeResource TheBook.InkSecondaryBrush}" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </Button>
+                            <Button
+                                Grid.Column="3"
+                                Style="{StaticResource TheBook.TactileButtonStyle}"
+                                HorizontalAlignment="Stretch"
+                                HorizontalContentAlignment="Stretch"
+                                Padding="16,12"
+                                Command="{Binding OpenSettingsCommand}"
+                                AutomationProperties.Name="App settings">
+                                <StackPanel Spacing="2">
+                                    <TextBlock Text="App settings" FontSize="15" FontWeight="SemiBold" Foreground="{ThemeResource TheBook.InkBrush}" />
+                                    <TextBlock Text="Theme, layout and preferences" FontSize="12" Foreground="{ThemeResource TheBook.InkSecondaryBrush}" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </Button>
+                            <Button
+                                Grid.Row="1"
+                                Style="{StaticResource TheBook.TactileButtonStyle}"
+                                HorizontalAlignment="Stretch"
+                                HorizontalContentAlignment="Stretch"
+                                Padding="16,12"
+                                Command="{Binding OpenAccountsCommand}"
+                                AutomationProperties.Name="Chart of accounts">
+                                <StackPanel Spacing="2">
+                                    <TextBlock Text="Chart of accounts" FontSize="15" FontWeight="SemiBold" Foreground="{ThemeResource TheBook.InkBrush}" />
+                                    <TextBlock Text="Groups, ledgers and bill-wise flags" FontSize="12" Foreground="{ThemeResource TheBook.InkSecondaryBrush}" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </Button>
+                            <Button
+                                Grid.Row="1"
+                                Grid.Column="1"
+                                Style="{StaticResource TheBook.TactileButtonStyle}"
+                                HorizontalAlignment="Stretch"
+                                HorizontalContentAlignment="Stretch"
+                                Padding="16,12"
+                                Command="{Binding SetOpeningBalancesCommand}"
+                                AutomationProperties.Name="Opening balances">
+                                <StackPanel Spacing="2">
+                                    <TextBlock Text="Opening balances" FontSize="15" FontWeight="SemiBold" Foreground="{ThemeResource TheBook.InkBrush}" />
+                                    <TextBlock Text="Set starting ledger balances" FontSize="12" Foreground="{ThemeResource TheBook.InkSecondaryBrush}" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </Button>
+                            <Button
+                                Grid.Row="1"
+                                Grid.Column="2"
+                                Style="{StaticResource TheBook.TactileButtonStyle}"
+                                HorizontalAlignment="Stretch"
+                                HorizontalContentAlignment="Stretch"
+                                Padding="16,12"
+                                Command="{Binding OpenReportsCommand}"
+                                AutomationProperties.Name="Reports hub">
+                                <StackPanel Spacing="2">
+                                    <TextBlock Text="Reports" FontSize="15" FontWeight="SemiBold" Foreground="{ThemeResource TheBook.InkBrush}" />
+                                    <TextBlock Text="Statements, ratios and audit scan" FontSize="12" Foreground="{ThemeResource TheBook.InkSecondaryBrush}" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </Button>
+                            <Button
+                                Grid.Row="1"
+                                Grid.Column="3"
+                                Style="{StaticResource TheBook.TactileButtonStyle}"
+                                HorizontalAlignment="Stretch"
+                                HorizontalContentAlignment="Stretch"
+                                Padding="16,12"
+                                Command="{Binding OpenDaybookCommand}"
+                                AutomationProperties.Name="Daybook">
+                                <StackPanel Spacing="2">
+                                    <TextBlock Text="Daybook" FontSize="15" FontWeight="SemiBold" Foreground="{ThemeResource TheBook.InkBrush}" />
+                                    <TextBlock Text="Browse vouchers by date and type" FontSize="12" Foreground="{ThemeResource TheBook.InkSecondaryBrush}" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </Button>
+                        </Grid>
+                    </StackPanel>
+
                     <!-- Financial snapshot -->
                     <Grid Margin="0,28,0,0">
                         <Grid.ColumnDefinitions>

@@ -354,7 +354,7 @@ public partial class DaybookViewModel : ReportViewModelBase
                 foreach (var line in entry.Lines)
                 {
                     var label = _accountsById.TryGetValue(line.AccountId, out var account)
-                        ? $"{account.Code} {account.Name}"
+                        ? account.Name
                         : "(unknown account)";
                     Rows.Add(new DaybookLineRow(
                         label,

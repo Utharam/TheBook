@@ -412,6 +412,7 @@ public sealed partial class ShellPage : Page
         // The rail stays on Ledger; Esc goes back to the Gateway.
         "SelectLedger" => (typeof(SelectLedgerPage), "Ledger"),
         "Flows" => (typeof(FlowLauncherPage), "Flows"),
+        "FlowDesigner" => (typeof(FlowDesignerPage), "Flows"),
         "Accounts" => (typeof(ChartOfAccountsPage), "Accounts"),
         "Settings" => (typeof(SettingsPage), "Settings"),
         "BookSettings" => (typeof(BookSettingsPage), "Settings"),
@@ -674,7 +675,7 @@ public sealed partial class ShellPage : Page
                 {
                     all.Add(new AppCommand(
                         $"go.account:{account.Id}",
-                        $"Ledger: {account.Code} {account.Name}",
+                        $"Ledger: {account.Name}",
                         "Open this account's ledger statement",
                         CommandGroup.Accounts,
                         CommandScope.Report,
@@ -813,6 +814,7 @@ public sealed partial class ShellPage : Page
         "Dashboard" => "Dashboard",
         "Ratios" => "Ratio analysis",
         "Flows" => "Flows",
+        "FlowDesigner" => "Design a flow",
         "Daybook" => "Daybook",
         "Ledger" => "Ledger",
         "SelectLedger" => "Select ledger",

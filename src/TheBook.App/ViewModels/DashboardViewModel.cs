@@ -301,6 +301,24 @@ public partial class DashboardViewModel : ObservableObject
     private void OpenDaybook() => _shell.RequestDaybook();
 
     [RelayCommand]
+    private void OpenFlows() => _shell.RequestNavigation("Flows");
+
+    [RelayCommand]
+    private void OpenFlowDesigner() => _shell.RequestNavigation("FlowDesigner");
+
+    [RelayCommand]
+    private void OpenBookSettings() => _shell.RequestNavigation("BookSettings");
+
+    [RelayCommand]
+    private void OpenSettings() => _shell.RequestNavigation("Settings");
+
+    [RelayCommand]
+    private void OpenAccounts() => _shell.RequestNavigation("Accounts");
+
+    [RelayCommand]
+    private void OpenReports() => _shell.RequestNavigation("Reports");
+
+    [RelayCommand]
     private void WriteEntry() => _shell.RequestManualJournal();
 
     [RelayCommand]

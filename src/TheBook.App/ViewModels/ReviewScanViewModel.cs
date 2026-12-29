@@ -205,7 +205,7 @@ public partial class ReviewScanViewModel : ObservableObject
             foreach (var finding in findings)
             {
                 var accountLabel = accountsById.TryGetValue(finding.AccountId, out var account)
-                    ? $"{account.Code} {account.Name}"
+                    ? account.Name
                     : finding.AccountId.ToString("N");
                 var key = ReviewDismissalStore.KeyFor(finding);
                 var row = new ReviewFindingRow(

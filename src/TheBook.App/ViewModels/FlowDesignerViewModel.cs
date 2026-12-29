@@ -84,7 +84,7 @@ public sealed partial class FlowVariableRow : ObservableObject
         ParentAccountId = account?.Id;
         ParentAccountLabel = account is null
             ? "(no parent constraint)"
-            : $"{account.Code} {account.Name}";
+            : account.Name;
         OnPropertyChanged(nameof(ParentAccountId));
         OnPropertyChanged(nameof(ParentAccountLabel));
     }
@@ -214,7 +214,7 @@ public sealed partial class FlowLegRow : ObservableObject
         FixedAccountId = account?.Id;
         FixedAccountLabel = account is null
             ? "(choose account)"
-            : $"{account.Code} {account.Name}";
+            : account.Name;
         OnPropertyChanged(nameof(FixedAccountId));
         OnPropertyChanged(nameof(FixedAccountLabel));
     }
@@ -870,7 +870,7 @@ public partial class FlowDesignerViewModel : ObservableObject
                 .Select(line =>
                 {
                     var account = _accounts.TryGetValue(line.AccountId, out var found)
-                        ? $"{found.Code} {found.Name}"
+                        ? found.Name
                         : "(unknown account)";
                     return new DesignerPreviewLine(
                         account,

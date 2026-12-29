@@ -117,7 +117,7 @@ public sealed partial class AuditNoteDialog : ContentDialog
                 .OrderBy(account => account.Code, StringComparer.OrdinalIgnoreCase)
                 .Select(account => new AccountChoice(
                     account,
-                    $"{account.Code} {account.Name}",
+                    account.Name,
                     account.ParentId is Guid parentId && byId.TryGetValue(parentId, out var parent)
                         ? parent.Name
                         : string.Empty,

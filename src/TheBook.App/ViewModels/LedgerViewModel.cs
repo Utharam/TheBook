@@ -59,6 +59,16 @@ public partial class LedgerViewModel : ReportViewModelBase
     /// <summary>True only when a posting account (not a group) is selected for a statement.</summary>
     public bool HasStatementAccount => SelectedAccountItem is { Account.IsGroup: false };
 
+    /// <summary>Page heading: the open ledger's name, or "Ledger" before one is chosen.</summary>
+    public string LedgerTitle => SelectedAccountItem is { Account.IsGroup: false } item
+        ? item.Account.Name
+        : "Ledger";
+
+    /// <summary>Small subtitle under the ledger heading that explains the selection state.</summary>
+    public string LedgerSubtitle => SelectedAccountItem is { Account.IsGroup: false }
+        ? "Ledger statement"
+        : "Choose a ledger account from the list to view its statement.";
+
     public ObservableCollection<LedgerAccountItem> AccountRoots { get; } = [];
 
     [ObservableProperty]
@@ -243,6 +253,8 @@ public partial class LedgerViewModel : ReportViewModelBase
     partial void OnSelectedAccountItemChanged(LedgerAccountItem? value)
     {
         OnPropertyChanged(nameof(HasStatementAccount));
+        OnPropertyChanged(nameof(LedgerTitle));
+        OnPropertyChanged(nameof(LedgerSubtitle));
         AddAuditNoteCommand.NotifyCanExecuteChanged();
         if (value is null || _suppressPreferenceWrites)
         {
@@ -405,7 +417,7 @@ public partial class LedgerViewModel : ReportViewModelBase
 
         if (account.IsGroup)
         {
-            StatusText = $"{account.Code} {account.Name} is a group; groups have no postings. " +
+            StatusText = $"{account.Name} is a group; groups have no postings. " +
                 "Select a posting account for its statement.";
             _notes = [];
             RowNotes = new Dictionary<TreeTableRow, AuditNote>();
@@ -452,7 +464,7 @@ public partial class LedgerViewModel : ReportViewModelBase
         ClosingText = ReportFormatting.Balance(_report.ClosingMinor, session.Settings);
         BuildStatementRows(session.Settings);
         StatusText = _report.Lines.Count == 0
-            ? $"No vouchers touch {account.Code} {account.Name} in this window."
+            ? $"No vouchers touch {account.Name} in this window."
             : $"{_report.Lines.Count} entr{(_report.Lines.Count == 1 ? "y" : "ies")} " +
               DatePresets.FormatWindow(start, end) + ". " +
               "Enter a row to open its voucher.";

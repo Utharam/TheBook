@@ -36,7 +36,7 @@ public sealed partial class JournalLineRow : ObservableObject
 
     public Guid? AccountId => _account?.Id;
 
-    public string AccountLabel => _account is null ? string.Empty : $"{_account.Code} {_account.Name}";
+    public string AccountLabel => _account?.Name ?? string.Empty;
 
     /// <summary>The posting-account choices shared by every row of this draft.</summary>
     public IReadOnlyList<AccountChoice> Choices { get; init; } = [];
@@ -765,7 +765,7 @@ public partial class ManualJournalViewModel : ObservableObject
                         : "\u2014";
                     return new AccountChoice(
                         account,
-                        $"{account.Code} {account.Name}",
+                        account.Name,
                         groupName,
                         balanceText);
                 })
@@ -1439,7 +1439,7 @@ public partial class ManualJournalViewModel : ObservableObject
         foreach (var draft in drafts)
         {
             var label = _accounts.TryGetValue(draft.AccountId, out var account)
-                ? $"{account.Code} {account.Name}"
+                ? account.Name
                 : "(unknown account)";
 
             // Bill inputs lose the Against Ref bill number (only the id is

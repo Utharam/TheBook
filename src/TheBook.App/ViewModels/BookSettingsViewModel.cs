@@ -172,7 +172,7 @@ public partial class BookSettingsViewModel : ObservableObject
             {
                 var accountLabel = note.AccountId is Guid accountId &&
                     accountsById.TryGetValue(accountId, out var account)
-                    ? $"{account.Code} {account.Name}"
+                    ? account.Name
                     : string.Empty;
                 var voucherLabel = string.Empty;
                 if (note.VoucherId is Guid voucherId)

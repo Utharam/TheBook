@@ -116,7 +116,7 @@ public sealed partial class FlowInputRow : ObservableObject
 
     public string AccountLabel => _account is null
         ? "Choose account..."
-        : $"{_account.Code} {_account.Name}";
+        : _account.Name;
 
     [ObservableProperty]
     public partial string TextValue { get; set; } = string.Empty;
@@ -709,7 +709,7 @@ public partial class FlowLauncherViewModel : ObservableObject
                     .Select(line =>
                     {
                         var account = _accounts.TryGetValue(line.AccountId, out var found)
-                            ? $"{found.Code} {found.Name}"
+                            ? found.Name
                             : "(unknown account)";
                         return new LauncherPreviewLine(
                             account,

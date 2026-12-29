@@ -79,7 +79,7 @@ public partial class SelectLedgerViewModel : ObservableObject
                     : string.Empty;
                 return new SelectLedgerItem(
                     account,
-                    $"{account.Code} {account.Name}",
+                    account.Name,
                     groupName);
             })
             .ToList();

@@ -56,6 +56,9 @@ public sealed partial class SmartDateBox : UserControl
     /// <summary>Raised only when the user committed a new date through typing.</summary>
     public event EventHandler? DateCommitted;
 
+    /// <summary>Raised when Enter is pressed in the date field after commit/revert.</summary>
+    public event EventHandler? EnterPressed;
+
     /// <summary>Moves keyboard focus into the editable text and selects it.</summary>
     public void FocusInput()
     {
@@ -94,6 +97,7 @@ public sealed partial class SmartDateBox : UserControl
             e.Handled = true;
             CommitOrRevert();
             Input.SelectAll();
+            EnterPressed?.Invoke(this, EventArgs.Empty);
         }
         else if (e.Key == VirtualKey.Escape)
         {
