@@ -12,6 +12,7 @@
         <KeyboardAccelerator Key="P" Invoked="OnProfitAndLossAccelerator" />
         <KeyboardAccelerator Key="B" Invoked="OnBalanceSheetAccelerator" />
         <KeyboardAccelerator Key="R" Invoked="OnRatioAnalysisAccelerator" />
+        <KeyboardAccelerator Key="S" Invoked="OnReviewScanAccelerator" />
     </Page.KeyboardAccelerators>
 
     <Grid Background="{ThemeResource TheBook.PaperBrush}" Padding="{StaticResource TheBook.PagePadding}">
@@ -85,6 +86,20 @@
                         Click="OnRatioAnalysisClick" />
                     <TextBlock
                         Text="Profitability, leverage, and liquidity ratios with plain reasons when detail is missing."
+                        Style="{StaticResource TheBook.HintTextBlockStyle}" />
+                </StackPanel>
+
+                <StackPanel Spacing="2">
+                    <HyperlinkButton
+                        Content="Review scan"
+                        HorizontalAlignment="Left"
+                        Padding="0"
+                        FontSize="16"
+                        FontWeight="SemiBold"
+                        Foreground="{ThemeResource TheBook.AccentInkBrush}"
+                        Click="OnReviewScanClick" />
+                    <TextBlock
+                        Text="Dormant accounts, stopped recurring items, and sharp pattern changes. Attestations never change balances."
                         Style="{StaticResource TheBook.HintTextBlockStyle}" />
                 </StackPanel>
             </StackPanel>

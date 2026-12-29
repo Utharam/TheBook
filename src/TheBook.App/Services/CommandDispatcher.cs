@@ -35,6 +35,18 @@ public sealed class CommandDispatcher
             return;
         }
 
+        if (string.Equals(command.Id, "audit.new-note", StringComparison.Ordinal))
+        {
+            _shell.RequestAuditNote();
+            return;
+        }
+
+        if (string.Equals(command.Id, "audit.log", StringComparison.Ordinal))
+        {
+            _shell.RequestAuditLog();
+            return;
+        }
+
         if (string.Equals(command.Target, "ManualJournal", StringComparison.Ordinal))
         {
             var type = command.Id switch

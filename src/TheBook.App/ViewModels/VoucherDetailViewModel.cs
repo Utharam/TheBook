@@ -3,7 +3,9 @@ using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using TheBook.Core;
+using TheBook.Core.Audit;
 using TheBook.Data;
+using TheBook.Data.Audit;
 
 namespace TheBook_App.ViewModels;
 
@@ -58,6 +60,18 @@ public sealed partial class VoucherLineRow : ObservableObject
 /// <summary>Another voucher from the same flow run.</summary>
 public sealed record VoucherSummaryRow(Guid VoucherId, string Number, string DateText, string Type);
 
+/// <summary>One audit note recorded on this voucher, shown read-only.</summary>
+public sealed record VoucherAuditNoteRow(
+    AuditNote Note,
+    string Number,
+    string DateText,
+    string ReasonLabel,
+    string Narrative,
+    string CreatedText)
+{
+    public override string ToString() => $"{Number} [{ReasonLabel}] {Narrative}";
+}
+
 /// <summary>A reversal request captured by the page's dialog.</summary>
 public sealed record ReversalRequest(DateOnly Date, string Narration);
 
@@ -79,6 +93,9 @@ public partial class VoucherDetailViewModel : ObservableObject
     /// <summary>Raised so the page navigates to the duplicate pre-filled journal.</summary>
     public event Action<Guid>? DuplicateRequested;
 
+    /// <summary>Raised by the page to record an audit note on this voucher; returns the saved note.</summary>
+    public event Func<Task<AuditNote?>>? AddNoteRequested;
+
     public VoucherDetailViewModel(ShellViewModel shell)
     {
         ArgumentNullException.ThrowIfNull(shell);
@@ -90,6 +107,59 @@ public partial class VoucherDetailViewModel : ObservableObject
     public ObservableCollection<VoucherLineRow> Lines { get; } = [];
 
     public ObservableCollection<VoucherSummaryRow> SiblingVouchers { get; } = [];
+
+    /// <summary>Audit notes recorded on this voucher (append-only, read-only here).</summary>
+    public ObservableCollection<VoucherAuditNoteRow> AuditNotes { get; } = [];
+
+    public bool HasAuditNotes => AuditNotes.Count > 0;
+
+    public bool ShowNoAuditNotes => !HasAuditNotes;
+
+    /// <summary>Reloads this voucher's audit notes after one was added.</summary>
+    public async Task ReloadAuditNotesAsync()
+    {
+        if (Voucher is null || _shell.Session is null)
+        {
+            return;
+        }
+
+        await LoadAuditNotesAsync(Voucher.Id, _shell.Session);
+    }
+
+    private async Task LoadAuditNotesAsync(Guid voucherId, BookSession session)
+    {
+        AuditNotes.Clear();
+        foreach (var note in await new AuditNoteRepository(session).GetByVoucherAsync(voucherId))
+        {
+            AuditNotes.Add(new VoucherAuditNoteRow(
+                note,
+                note.Number,
+                note.Date.ToString("yyyy-MM-dd", CultureInfo.CurrentCulture),
+                AuditReasonCodes.DisplayLabel(note.Reason),
+                note.Narrative,
+                note.CreatedAt.ToLocalTime().ToString("dd MMM yyyy HH:mm", CultureInfo.CurrentCulture)));
+        }
+
+        OnPropertyChanged(nameof(HasAuditNotes));
+        OnPropertyChanged(nameof(ShowNoAuditNotes));
+    }
+
+    /// <summary>Adds an audit note on this voucher through the page dialog.</summary>
+    [RelayCommand(CanExecute = nameof(CanDuplicate))]
+    public async Task AddAuditNoteAsync()
+    {
+        if (Voucher is null || AddNoteRequested is null)
+        {
+            return;
+        }
+
+        var note = await AddNoteRequested();
+        if (note is not null)
+        {
+            await ReloadAuditNotesAsync();
+            StatusText = $"Audit note {note.Number} added. Notes never affect balances.";
+        }
+    }
 
     [ObservableProperty]
     public partial bool NotFound { get; set; }
@@ -363,9 +433,12 @@ public partial class VoucherDetailViewModel : ObservableObject
             }
         }
 
+        await LoadAuditNotesAsync(voucher.Id, session);
+
         NotifyAll();
         ReverseCommand.NotifyCanExecuteChanged();
         DuplicateAsJournalCommand.NotifyCanExecuteChanged();
+        AddAuditNoteCommand.NotifyCanExecuteChanged();
         PreviousCommand.NotifyCanExecuteChanged();
         NextCommand.NotifyCanExecuteChanged();
     }
@@ -538,6 +611,9 @@ public partial class VoucherDetailViewModel : ObservableObject
         OriginalVoucher = null;
         Lines.Clear();
         SiblingVouchers.Clear();
+        AuditNotes.Clear();
+        OnPropertyChanged(nameof(HasAuditNotes));
+        OnPropertyChanged(nameof(ShowNoAuditNotes));
         _selectedLineIndex = -1;
         TotalDebitText = string.Empty;
         TotalCreditText = string.Empty;
@@ -548,6 +624,7 @@ public partial class VoucherDetailViewModel : ObservableObject
         NotifyAll();
         ReverseCommand.NotifyCanExecuteChanged();
         DuplicateAsJournalCommand.NotifyCanExecuteChanged();
+        AddAuditNoteCommand.NotifyCanExecuteChanged();
         PreviousCommand.NotifyCanExecuteChanged();
         NextCommand.NotifyCanExecuteChanged();
     }
@@ -578,6 +655,8 @@ public partial class VoucherDetailViewModel : ObservableObject
         OnPropertyChanged(nameof(ReversalVoucherId));
         OnPropertyChanged(nameof(OriginalVoucherId));
         OnPropertyChanged(nameof(ShowSiblings));
+        OnPropertyChanged(nameof(HasAuditNotes));
+        OnPropertyChanged(nameof(ShowNoAuditNotes));
         OnPropertyChanged(nameof(CanDuplicate));
         OnPropertyChanged(nameof(CanGoPrevious));
         OnPropertyChanged(nameof(CanGoNext));

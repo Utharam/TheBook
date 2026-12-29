@@ -4,6 +4,7 @@ using Microsoft.UI.Xaml.Controls;
 using TheBook.Data.ImportExport;
 using TheBook_App.Services;
 using TheBook_App.ViewModels;
+using TheBook_App.Views.Dialogs;
 
 namespace TheBook_App.Views;
 
@@ -14,19 +15,82 @@ namespace TheBook_App.Views;
 public sealed partial class BookSettingsPage : Page
 {
     private readonly BookSettingsViewModel _viewModel;
+    private readonly ShellViewModel _shell;
 
     public BookSettingsPage()
     {
         InitializeComponent();
 
-        _viewModel = new BookSettingsViewModel(
-            AppHost.Services.GetRequiredService<ShellViewModel>());
+        _shell = AppHost.Services.GetRequiredService<ShellViewModel>();
+        _viewModel = new BookSettingsViewModel(_shell);
+        DataContext = _viewModel;
+        _viewModel.AddGeneralNoteRequested += OnAddGeneralNoteRequested;
     }
 
     protected override async void OnNavigatedTo(Microsoft.UI.Xaml.Navigation.NavigationEventArgs args)
     {
         base.OnNavigatedTo(args);
         await LoadAsync();
+        if (args.Parameter is string parameter &&
+            string.Equals(parameter, "AuditLog", StringComparison.Ordinal))
+        {
+            AuditLogPivot.SelectedIndex = 0;
+            _ = DispatcherQueue.TryEnqueue(() =>
+            {
+                try
+                {
+                    AuditLogSection.StartBringIntoView();
+                }
+                catch (InvalidOperationException)
+                {
+                    // The section may not be laid out yet when the book is unchanged.
+                }
+            });
+        }
+    }
+
+    private async Task<TheBook.Core.Audit.AuditNote?> OnAddGeneralNoteRequested()
+    {
+        if (XamlRoot is null || _shell.Session is null)
+        {
+            return null;
+        }
+
+        var today = DateOnly.FromDateTime(DateTime.Now);
+        return await AuditNoteDialog.ShowAsync(XamlRoot, _shell.Session, today);
+    }
+
+    private async void OnAddGeneralNoteClick(object sender, RoutedEventArgs args)
+    {
+        await _viewModel.AddGeneralNoteAsync();
+        ShowStatus();
+    }
+
+    private async void OnLoadMoreAuditClick(object sender, RoutedEventArgs args)
+    {
+        await _viewModel.LoadMoreAuditAsync();
+        ShowStatus();
+    }
+
+    private async void OnOpenAuditLogNote(object sender, RoutedEventArgs args)
+    {
+        if ((sender as FrameworkElement)?.DataContext is AuditNoteLogRow row && XamlRoot is not null)
+        {
+            await AuditNoteDetailDialog.ShowAsync(
+                XamlRoot,
+                row.Note,
+                string.IsNullOrWhiteSpace(row.AccountLabel) ? null : row.AccountLabel,
+                row.HasVoucher ? row.VoucherLabel : null);
+        }
+    }
+
+    private void OnOpenNoteVoucher(object sender, RoutedEventArgs args)
+    {
+        if ((sender as FrameworkElement)?.DataContext is AuditNoteLogRow row &&
+            row.Note.VoucherId is Guid voucherId)
+        {
+            _shell.RequestVoucher(voucherId);
+        }
     }
 
     private async Task LoadAsync()

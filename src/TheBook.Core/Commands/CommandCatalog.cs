@@ -66,6 +66,16 @@ public static class CommandCatalog
             CommandGroup.Accounts, CommandScope.List, null,
             ["opening", "balances"], RequiresBook: true, "OpeningBalances"),
 
+        new("audit.new-note", "Add audit note", "Record an append-only audit note; it never affects balances",
+            CommandGroup.Audit, CommandScope.Global, "Alt+N",
+            ["audit", "note", "attestation", "att", "new"], RequiresBook: true, "AuditNote"),
+        new("audit.review", "Review scan", "Find dormant accounts, stopped recurring items, and sharp pattern changes",
+            CommandGroup.Audit, CommandScope.Report, null,
+            ["review", "scan", "dormant", "exception", "audit"], RequiresBook: true, "ReviewScan"),
+        new("audit.log", "Audit log", "Browse audit notes and events for this book",
+            CommandGroup.Audit, CommandScope.Global, null,
+            ["audit", "log", "events", "notes", "history"], RequiresBook: true, "BookSettings"),
+
         new("settings.settings", "Settings", "Preferences, theme and data",
             CommandGroup.Settings, CommandScope.Global, null,
             ["preferences", "theme", "backup", "import", "export"], RequiresBook: false, "Settings")
@@ -84,6 +94,7 @@ public static class CommandCatalog
         CommandGroup.Entries => "Entries",
         CommandGroup.Reports => "Reports",
         CommandGroup.Accounts => "Accounts",
+        CommandGroup.Audit => "Audit",
         CommandGroup.Settings => "Settings",
         _ => group.ToString()
     };

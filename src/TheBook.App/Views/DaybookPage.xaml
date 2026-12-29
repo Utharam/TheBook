@@ -11,6 +11,7 @@
 
     <Page.KeyboardAccelerators>
         <KeyboardAccelerator Key="F" Modifiers="Control" Invoked="OnFindAccelerator" />
+        <KeyboardAccelerator Key="N" Modifiers="Menu" Invoked="OnAddAuditNoteAccelerator" />
     </Page.KeyboardAccelerators>
 
     <Page.Resources>
@@ -149,13 +150,67 @@
             </Grid>
         </DataTemplate>
 
+        <DataTemplate x:Key="NoteTemplate">
+            <Grid MinHeight="28" Opacity="0.85">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="44" />
+                    <ColumnDefinition Width="120" />
+                    <ColumnDefinition Width="90" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="130" />
+                    <ColumnDefinition Width="110" />
+                    <ColumnDefinition Width="110" />
+                </Grid.ColumnDefinitions>
+                <HyperlinkButton
+                    Grid.Column="1"
+                    Content="{Binding Number}"
+                    Padding="0"
+                    Margin="0"
+                    Foreground="{ThemeResource TheBook.InkSecondaryBrush}"
+                    Click="OnOpenNote"
+                    ToolTipService.ToolTip="View audit note" />
+                <TextBlock
+                    Grid.Column="2"
+                    Text="{Binding TypeText}"
+                    Foreground="{ThemeResource TheBook.InkSecondaryBrush}"
+                    VerticalAlignment="Center" />
+                <TextBlock
+                    Grid.Column="3"
+                    Text="{Binding NarrationText}"
+                    TextTrimming="CharacterEllipsis"
+                    Foreground="{ThemeResource TheBook.InkSecondaryBrush}"
+                    VerticalAlignment="Center" />
+                <TextBlock
+                    Grid.Column="4"
+                    Text="{Binding ReferenceText}"
+                    TextTrimming="CharacterEllipsis"
+                    VerticalAlignment="Center"
+                    Style="{StaticResource TheBook.HintTextBlockStyle}" />
+                <TextBlock
+                    Grid.Column="5"
+                    Text="{Binding DebitText}"
+                    Foreground="{ThemeResource TheBook.InkSecondaryBrush}"
+                    HorizontalAlignment="Right"
+                    Margin="0,0,12,0"
+                    VerticalAlignment="Center" />
+                <TextBlock
+                    Grid.Column="6"
+                    Text="{Binding CreditText}"
+                    Foreground="{ThemeResource TheBook.InkSecondaryBrush}"
+                    HorizontalAlignment="Right"
+                    Margin="0,0,12,0"
+                    VerticalAlignment="Center" />
+            </Grid>
+        </DataTemplate>
+
         <local:BoolToVisibilityConverter x:Key="BoolToVisibility" />
         <local:ExpandedToChevronConverter x:Key="ExpandedToChevron" />
         <local:DaybookRowTemplateSelector
             x:Key="RowSelector"
             HeaderTemplate="{StaticResource HeaderTemplate}"
             VoucherTemplate="{StaticResource VoucherTemplate}"
-            LineTemplate="{StaticResource LineTemplate}" />
+            LineTemplate="{StaticResource LineTemplate}"
+            NoteTemplate="{StaticResource NoteTemplate}" />
     </Page.Resources>
 
     <Grid Background="{ThemeResource TheBook.PaperBrush}" Padding="{StaticResource TheBook.PagePadding}">
@@ -198,6 +253,12 @@
                 Margin="8,0,0,0"
                 VerticalAlignment="Bottom"
                 Command="{Binding ExportCsvCommand}" />
+            <Button
+                Content="+ Note"
+                Margin="8,0,0,0"
+                VerticalAlignment="Bottom"
+                ToolTipService.ToolTip="Alt+N"
+                Click="OnAddAuditNoteClick" />
         </StackPanel>
 
         <StackPanel Grid.Row="2" Margin="0,0,0,8">
@@ -264,6 +325,10 @@
                         x:Name="ShowThisFiscalYearButton"
                         Content="Show this fiscal year"
                         Click="OnShowThisFiscalYearClick" />
+                    <Button
+                        Content="Add audit note..."
+                        ToolTipService.ToolTip="Alt+N"
+                        Click="OnAddAuditNoteClick" />
                 </StackPanel>
             </StackPanel>
         </Border>

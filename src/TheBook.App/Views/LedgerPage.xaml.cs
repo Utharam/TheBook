@@ -7,6 +7,7 @@ using TheBook.Core;
 using TheBook_App.Controls;
 using TheBook_App.Services;
 using TheBook_App.ViewModels;
+using TheBook_App.Views.Dialogs;
 using Windows.System;
 
 namespace TheBook_App.Views;
@@ -32,6 +33,7 @@ public sealed partial class LedgerPage : Page, IFocusLanding, IShortcutHints, IP
     ];
 
     private readonly LedgerViewModel _viewModel;
+    private readonly ShellViewModel _shell;
     private bool _focusStatementWhenLoaded;
     private bool _landedWithRequest;
     private LedgerNavigationRequest? _pendingRequest;
@@ -41,7 +43,9 @@ public sealed partial class LedgerPage : Page, IFocusLanding, IShortcutHints, IP
         InitializeComponent();
 
         _viewModel = AppHost.Services.GetRequiredService<LedgerViewModel>();
+        _shell = AppHost.Services.GetRequiredService<ShellViewModel>();
         DataContext = _viewModel;
+        _viewModel.AddNoteRequested += OnAddNoteRequested;
 
         StatementTable.Columns = Columns;
         StatementTable.RowClicked += OnStatementRowActivated;
@@ -51,7 +55,7 @@ public sealed partial class LedgerPage : Page, IFocusLanding, IShortcutHints, IP
     }
 
     public string ShortcutHints =>
-        "Ctrl+F Search    ↓ Results    Enter Open    Alt+F2 Period    Ctrl+E Export CSV";
+        "Ctrl+F Search    Enter Open    Alt+F2 Period    Ctrl+E Export CSV    Alt+N Audit note";
 
     public void FocusPeriod() => PeriodFilter.FocusPreset();
 
@@ -137,12 +141,52 @@ public sealed partial class LedgerPage : Page, IFocusLanding, IShortcutHints, IP
 
     private void OnStatementRowActivated(TreeTableRow row)
     {
+        if (_viewModel.RowNotes.TryGetValue(row, out var note))
+        {
+            // Note rows open the read-only detail dialog, never a voucher.
+            if (XamlRoot is not null)
+            {
+                _ = AuditNoteDetailDialog.ShowAsync(
+                    XamlRoot,
+                    note,
+                    _viewModel.SelectedAccountItem?.Label);
+            }
+
+            return;
+        }
+
         if (_viewModel.RowVouchers.TryGetValue(row, out var voucherId))
         {
             NavigationFocus.Remember("Ledger.Row", voucherId.ToString());
         }
 
         _viewModel.OpenVoucher(row);
+    }
+
+    private async Task<TheBook.Core.Audit.AuditNote?> OnAddNoteRequested(DateOnly date, Guid accountId)
+    {
+        if (XamlRoot is null || _shell.Session is null)
+        {
+            return null;
+        }
+
+        return await AuditNoteDialog.ShowAsync(XamlRoot, _shell.Session, date, accountId);
+    }
+
+    private async void OnAddAuditNoteClick(object sender, RoutedEventArgs args) =>
+        await _viewModel.AddAuditNoteAsync();
+
+    private void OnAddAuditNoteAccelerator(
+        KeyboardAccelerator sender,
+        KeyboardAcceleratorInvokedEventArgs args)
+    {
+        if (!_viewModel.HasStatementAccount)
+        {
+            return;
+        }
+
+        args.Handled = true;
+        _ = _viewModel.AddAuditNoteAsync();
     }
 
     private void OnAccountSearchPreviewKeyDown(object sender, KeyRoutedEventArgs e)

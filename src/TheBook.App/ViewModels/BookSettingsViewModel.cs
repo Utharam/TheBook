@@ -1,12 +1,42 @@
+using System.Collections.ObjectModel;
 using System.Globalization;
+using System.Text.Json;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using TheBook.Core.Audit;
 using TheBook.Data;
+using TheBook.Data.Audit;
 using TheBook.Data.ImportExport;
 using TheBook.Data.ImportExport.Tally;
 using TheBook_App.Services;
 
 namespace TheBook_App.ViewModels;
+
+/// <summary>One audit note in the Book Settings audit log (read-only).</summary>
+public sealed record AuditNoteLogRow(
+    AuditNote Note,
+    string Number,
+    string DateText,
+    string ReasonLabel,
+    string Narrative,
+    string AccountLabel,
+    string VoucherLabel,
+    bool HasVoucher)
+{
+    public override string ToString() => $"{Number} [{ReasonLabel}] {Narrative}";
+}
+
+/// <summary>One audit event in the Book Settings event log (read-only).</summary>
+public sealed record AuditEventLogRow(
+    AuditEvent Event,
+    string TimeText,
+    string EventType,
+    string EntityText,
+    string Summary,
+    string DetailsText)
+{
+    public override string ToString() => $"{TimeText} {EventType}: {Summary}";
+}
 
 /// <summary>
 /// The Book settings page: book identity, the locked core properties, and the
@@ -68,6 +98,206 @@ public partial class BookSettingsViewModel : ObservableObject
 
     public bool CanSaveCore => IsBookOpen && !IsCoreLocked;
 
+    // ---- Audit log (read-only; notes/events are append-only) ----
+
+    private IReadOnlyList<AuditNoteLogRow> _allAuditNotes = [];
+    private IReadOnlyList<AuditEventLogRow> _allAuditEvents = [];
+    private int _auditLimit = 200;
+
+    /// <summary>Raised by the page to record a general audit note.</summary>
+    public event Func<Task<AuditNote?>>? AddGeneralNoteRequested;
+
+    public ObservableCollection<AuditNoteLogRow> AuditNotes { get; } = [];
+
+    public ObservableCollection<AuditEventLogRow> AuditEvents { get; } = [];
+
+    public bool HasNoAuditNotes => AuditNotes.Count == 0;
+
+    public bool HasNoAuditEvents => AuditEvents.Count == 0;
+
+    public IReadOnlyList<string> AuditEventTypeOptions { get; } =
+    [
+        "All",
+        AuditEventTypes.VoucherPosted,
+        AuditEventTypes.OpeningPosted,
+        AuditEventTypes.VoucherReversed,
+        AuditEventTypes.FlowPosted,
+        AuditEventTypes.AuditNoteAdded,
+    ];
+
+    [ObservableProperty]
+    public partial string AuditNoteSearchText { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string AuditEventSearchText { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string SelectedAuditEventType { get; set; } = "All";
+
+    [ObservableProperty]
+    public partial AuditEventLogRow? SelectedAuditEventRow { get; set; }
+
+    [ObservableProperty]
+    public partial string SelectedAuditEventDetails { get; set; } = string.Empty;
+
+    partial void OnAuditNoteSearchTextChanged(string value) => ApplyAuditFilters();
+
+    partial void OnAuditEventSearchTextChanged(string value) => ApplyAuditFilters();
+
+    partial void OnSelectedAuditEventTypeChanged(string value) => ApplyAuditFilters();
+
+    partial void OnSelectedAuditEventRowChanged(AuditEventLogRow? value) =>
+        SelectedAuditEventDetails = value?.DetailsText ?? string.Empty;
+
+    /// <summary>Loads the recent audit notes and events for the open book.</summary>
+    public async Task LoadAuditLogAsync()
+    {
+        var session = _shell.Session;
+        if (session is null)
+        {
+            _allAuditNotes = [];
+            _allAuditEvents = [];
+            ApplyAuditFilters();
+            return;
+        }
+
+        try
+        {
+            var accountsById = (await new AccountRepository(session).GetAllAsync())
+                .ToDictionary(account => account.Id);
+            var voucherNumbers = new Dictionary<Guid, string>();
+            var noteRows = new List<AuditNoteLogRow>();
+            var voucherRepository = new VoucherRepository(session);
+            foreach (var note in await new AuditNoteRepository(session).GetRecentAsync(_auditLimit))
+            {
+                var accountLabel = note.AccountId is Guid accountId &&
+                    accountsById.TryGetValue(accountId, out var account)
+                    ? $"{account.Code} {account.Name}"
+                    : string.Empty;
+                var voucherLabel = string.Empty;
+                if (note.VoucherId is Guid voucherId)
+                {
+                    if (!voucherNumbers.TryGetValue(voucherId, out var number))
+                    {
+                        number = (await voucherRepository.GetAsync(voucherId))?.Number ?? string.Empty;
+                        voucherNumbers[voucherId] = number;
+                    }
+
+                    voucherLabel = number;
+                }
+
+                noteRows.Add(new AuditNoteLogRow(
+                    note,
+                    note.Number,
+                    note.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                    AuditReasonCodes.DisplayLabel(note.Reason),
+                    note.Narrative,
+                    accountLabel,
+                    voucherLabel,
+                    note.VoucherId is not null));
+            }
+
+            _allAuditNotes = noteRows;
+            _allAuditEvents = (await new AuditEventRepository(session).GetRecentAsync(_auditLimit))
+                .Select(auditEvent => new AuditEventLogRow(
+                    auditEvent,
+                    auditEvent.OccurredAt.ToLocalTime().ToString(
+                        "dd MMM yyyy HH:mm", CultureInfo.InvariantCulture),
+                    auditEvent.EventType,
+                    auditEvent.EntityId is null
+                        ? auditEvent.EntityType
+                        : $"{auditEvent.EntityType} {auditEvent.EntityId}",
+                    auditEvent.Summary,
+                    PrettyJson(auditEvent.DetailsJson)))
+                .ToList();
+            ApplyAuditFilters();
+        }
+        catch (Exception exception) when (exception is IOException or InvalidOperationException)
+        {
+            Fail($"The audit log could not be read: {exception.Message}");
+        }
+    }
+
+    /// <summary>Loads the next page of audit notes and events.</summary>
+    public async Task LoadMoreAuditAsync()
+    {
+        _auditLimit += 200;
+        await LoadAuditLogAsync();
+    }
+
+    /// <summary>Records a general audit note through the page dialog, then reloads the log.</summary>
+    public async Task AddGeneralNoteAsync()
+    {
+        if (AddGeneralNoteRequested is null)
+        {
+            return;
+        }
+
+        var note = await AddGeneralNoteRequested();
+        if (note is not null)
+        {
+            await LoadAuditLogAsync();
+            Succeed($"Audit note {note.Number} added. Notes never affect balances.");
+        }
+    }
+
+    private void ApplyAuditFilters()
+    {
+        AuditNotes.Clear();
+        foreach (var row in _allAuditNotes)
+        {
+            if (string.IsNullOrWhiteSpace(AuditNoteSearchText) ||
+                row.Number.Contains(AuditNoteSearchText, StringComparison.OrdinalIgnoreCase) ||
+                row.Narrative.Contains(AuditNoteSearchText, StringComparison.OrdinalIgnoreCase) ||
+                row.ReasonLabel.Contains(AuditNoteSearchText, StringComparison.OrdinalIgnoreCase) ||
+                row.AccountLabel.Contains(AuditNoteSearchText, StringComparison.OrdinalIgnoreCase))
+            {
+                AuditNotes.Add(row);
+            }
+        }
+
+        AuditEvents.Clear();
+        foreach (var row in _allAuditEvents)
+        {
+            var typeMatches = SelectedAuditEventType == "All" ||
+                string.Equals(row.EventType, SelectedAuditEventType, StringComparison.Ordinal);
+            var searchMatches = string.IsNullOrWhiteSpace(AuditEventSearchText) ||
+                row.EventType.Contains(AuditEventSearchText, StringComparison.OrdinalIgnoreCase) ||
+                row.Summary.Contains(AuditEventSearchText, StringComparison.OrdinalIgnoreCase) ||
+                row.EntityText.Contains(AuditEventSearchText, StringComparison.OrdinalIgnoreCase);
+            if (typeMatches && searchMatches)
+            {
+                AuditEvents.Add(row);
+            }
+        }
+
+        if (SelectedAuditEventRow is not null && !AuditEvents.Contains(SelectedAuditEventRow))
+        {
+            SelectedAuditEventRow = null;
+        }
+
+        OnPropertyChanged(nameof(HasNoAuditNotes));
+        OnPropertyChanged(nameof(HasNoAuditEvents));
+    }
+
+    private static string PrettyJson(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            return string.Empty;
+        }
+
+        try
+        {
+            using var document = JsonDocument.Parse(json);
+            return JsonSerializer.Serialize(document.RootElement, new JsonSerializerOptions { WriteIndented = true });
+        }
+        catch (JsonException)
+        {
+            return json;
+        }
+    }
+
     public async Task LoadAsync()
     {
         var session = _shell.Session;
@@ -100,6 +330,7 @@ public partial class BookSettingsViewModel : ObservableObject
 
         OnPropertyChanged(nameof(LockExplanation));
         OnPropertyChanged(nameof(CanSaveCore));
+        await LoadAuditLogAsync();
     }
 
     [RelayCommand]

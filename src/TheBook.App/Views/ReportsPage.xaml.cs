@@ -23,7 +23,7 @@ public sealed partial class ReportsPage : Page, IFocusLanding, IShortcutHints
     }
 
     public string ShortcutHints =>
-        "T Trial balance    P Profit & loss    B Balance sheet    R Ratio analysis    Tab Choose report";
+        "T Trial balance    P Profit & loss    B Balance sheet    R Ratio analysis    S Review scan    Tab Choose report";
 
     public void FocusOnEntered(NavigationMode mode)
     {
@@ -41,6 +41,8 @@ public sealed partial class ReportsPage : Page, IFocusLanding, IShortcutHints
 
     private void OnRatioAnalysisClick(object sender, RoutedEventArgs args) => OpenRatioAnalysis();
 
+    private void OnReviewScanClick(object sender, RoutedEventArgs args) => OpenReviewScan();
+
     private void OpenTrialBalance() => Frame?.Navigate(typeof(TrialBalancePage));
 
     private void OpenProfitAndLoss() => Frame?.Navigate(typeof(ProfitAndLossPage));
@@ -48,6 +50,8 @@ public sealed partial class ReportsPage : Page, IFocusLanding, IShortcutHints
     private void OpenBalanceSheet() => Frame?.Navigate(typeof(BalanceSheetPage));
 
     private void OpenRatioAnalysis() => Frame?.Navigate(typeof(RatioAnalysisPage));
+
+    private void OpenReviewScan() => Frame?.Navigate(typeof(ReviewScanPage));
 
     private void OnTrialBalanceAccelerator(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
     {
@@ -71,5 +75,11 @@ public sealed partial class ReportsPage : Page, IFocusLanding, IShortcutHints
     {
         args.Handled = true;
         OpenRatioAnalysis();
+    }
+
+    private void OnReviewScanAccelerator(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        args.Handled = true;
+        OpenReviewScan();
     }
 }

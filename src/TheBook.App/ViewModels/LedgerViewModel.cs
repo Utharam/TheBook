@@ -4,7 +4,9 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using TheBook.Contracts;
 using TheBook.Core;
+using TheBook.Core.Audit;
 using TheBook.Data;
+using TheBook.Data.Audit;
 using TheBook.Reports;
 using TheBook_App.Services;
 
@@ -36,6 +38,24 @@ public partial class LedgerViewModel : ReportViewModelBase
     /// <summary>Raised after the statement was rebuilt so the page can refresh its tree table.</summary>
     public event Action? StatementChanged;
 
+    /// <summary>Raised by the page to record an audit note; returns the saved note, or null on cancel.</summary>
+    public event Func<DateOnly, Guid, Task<AuditNote?>>? AddNoteRequested;
+
+    private IReadOnlyList<AuditNote> _notes = [];
+
+    /// <summary>Shows audit-note rows interleaved in the statement; on by default.</summary>
+    [ObservableProperty]
+    public partial bool ShowNotes { get; set; } = true;
+
+    partial void OnShowNotesChanged(bool value)
+    {
+        if (_shell.Session is not null && HasStatementAccount)
+        {
+            BuildStatementRows(_shell.Session.Settings);
+            StatementChanged?.Invoke();
+        }
+    }
+
     /// <summary>True only when a posting account (not a group) is selected for a statement.</summary>
     public bool HasStatementAccount => SelectedAccountItem is { Account.IsGroup: false };
 
@@ -65,6 +85,10 @@ public partial class LedgerViewModel : ReportViewModelBase
     /// <summary>Row-to-voucher mapping so a row click opens the voucher detail page.</summary>
     public IReadOnlyDictionary<TreeTableRow, Guid> RowVouchers { get; private set; } =
         new Dictionary<TreeTableRow, Guid>();
+
+    /// <summary>Row-to-audit-note mapping; note rows open the read-only detail dialog.</summary>
+    public IReadOnlyDictionary<TreeTableRow, AuditNote> RowNotes { get; private set; } =
+        new Dictionary<TreeTableRow, AuditNote>();
 
     [ObservableProperty]
     public partial string OpeningText { get; set; } = string.Empty;
@@ -219,6 +243,7 @@ public partial class LedgerViewModel : ReportViewModelBase
     partial void OnSelectedAccountItemChanged(LedgerAccountItem? value)
     {
         OnPropertyChanged(nameof(HasStatementAccount));
+        AddAuditNoteCommand.NotifyCanExecuteChanged();
         if (value is null || _suppressPreferenceWrites)
         {
             return;
@@ -369,6 +394,8 @@ public partial class LedgerViewModel : ReportViewModelBase
         if (account is null)
         {
             StatusText = "Select an account from the tree to see its statement.";
+            _notes = [];
+            RowNotes = new Dictionary<TreeTableRow, AuditNote>();
             StatementRoots = null;
             OpeningText = string.Empty;
             ClosingText = string.Empty;
@@ -380,6 +407,8 @@ public partial class LedgerViewModel : ReportViewModelBase
         {
             StatusText = $"{account.Code} {account.Name} is a group; groups have no postings. " +
                 "Select a posting account for its statement.";
+            _notes = [];
+            RowNotes = new Dictionary<TreeTableRow, AuditNote>();
             StatementRoots = null;
             OpeningText = string.Empty;
             ClosingText = string.Empty;
@@ -389,9 +418,18 @@ public partial class LedgerViewModel : ReportViewModelBase
 
         var (start, end) = ResolveWindow();
         LedgerReport report;
+        IReadOnlyList<AuditNote> notes;
         try
         {
             report = await new LedgerService().GetAsync(session, account.Id, start, end);
+            // Notes have zero ledger impact; they are fetched only to interleave
+            // read-only rows in the statement window.
+            notes = (await new AuditNoteRepository(session).GetByAccountAsync(account.Id))
+                .Where(note => note.Date >= start && note.Date <= end)
+                .OrderBy(note => note.Date)
+                .ThenBy(note => note.CreatedAt)
+                .ThenBy(note => note.Number, StringComparer.Ordinal)
+                .ToList();
         }
         catch (Exception exception) when (exception is IOException or InvalidOperationException)
         {
@@ -409,6 +447,7 @@ public partial class LedgerViewModel : ReportViewModelBase
         }
 
         _report = report;
+        _notes = notes;
         OpeningText = ReportFormatting.Balance(_report.OpeningMinor, session.Settings);
         ClosingText = ReportFormatting.Balance(_report.ClosingMinor, session.Settings);
         BuildStatementRows(session.Settings);
@@ -421,7 +460,7 @@ public partial class LedgerViewModel : ReportViewModelBase
     }
     private void BuildStatementRows(BookSettings settings)
     {
-        var rows = new List<TreeTableRow>(_report.Lines.Count);
+        var voucherRows = new List<(DateOnly Date, TreeTableRow Row)>(_report.Lines.Count);
         var vouchers = new Dictionary<TreeTableRow, Guid>();
         foreach (var line in _report.Lines)
         {
@@ -439,12 +478,72 @@ public partial class LedgerViewModel : ReportViewModelBase
                     line.CreditMinor == 0 ? "\u2014" : ReportFormatting.Amount(line.CreditMinor, settings),
                     ReportFormatting.Balance(line.RunningMinor, settings),
                 ]);
-            rows.Add(row);
+            voucherRows.Add((line.Date, row));
             vouchers[row] = line.VoucherId;
+        }
+
+        var rows = new List<TreeTableRow>(voucherRows.Select(entry => entry.Row));
+        var rowNotes = new Dictionary<TreeTableRow, AuditNote>();
+        if (ShowNotes)
+        {
+            // Interleave notes chronologically, after voucher rows on the same
+            // date. Amount cells stay dashed: a note never moves a balance.
+            var index = 0;
+            foreach (var note in _notes)
+            {
+                while (index < voucherRows.Count && voucherRows[index].Date <= note.Date)
+                {
+                    index++;
+                }
+
+                var row = new TreeTableRow(
+                    Level: 0,
+                    IsGroup: false,
+                    IsExpanded: false,
+                    Cells:
+                    [
+                        note.Date.ToString("yyyy-MM-dd", CultureInfo.CurrentCulture),
+                        "Note",
+                        note.Number,
+                        "\u2022 [" + AuditReasonCodes.DisplayLabel(note.Reason) + "] " + note.Narrative,
+                        "\u2014",
+                        "\u2014",
+                        "\u2014",
+                    ]);
+                rows.Insert(index, row);
+                voucherRows.Insert(index, (note.Date, row));
+                index++;
+                rowNotes[row] = note;
+            }
         }
 
         StatementRoots = rows;
         RowVouchers = vouchers;
+        RowNotes = rowNotes;
+    }
+
+    /// <summary>Opens the audit-note dialog for the selected account; returns the saved note.</summary>
+    [RelayCommand(CanExecute = nameof(HasStatementAccount))]
+    public async Task<AuditNote?> AddAuditNoteAsync()
+    {
+        var account = SelectedAccountItem?.Account;
+        if (account is null || account.IsGroup || AddNoteRequested is null)
+        {
+            return null;
+        }
+
+        var (start, end) = ResolveWindow();
+        var today = DateOnly.FromDateTime(DateTime.Now);
+        var date = today < start ? start : today > end ? end : today;
+        var note = await AddNoteRequested(date, account.Id);
+        if (note is not null)
+        {
+            await LoadStatementAsync();
+            StatusText = $"Audit note {note.Number} added. Notes never affect balances.";
+            StatementChanged?.Invoke();
+        }
+
+        return note;
     }
 
     public void OpenVoucher(TreeTableRow row)

@@ -4,7 +4,9 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using TheBook.Contracts;
 using TheBook.Core;
+using TheBook.Core.Audit;
 using TheBook.Data;
+using TheBook.Data.Audit;
 using TheBook.Reports;
 using TheBook_App.Services;
 
@@ -40,6 +42,19 @@ public sealed record DaybookVoucherRow(
         : $"{Number} · {TypeText} · {NarrationText}";
 }
 
+/// <summary>One audit note merged into the daybook (read-only; never affects balances).</summary>
+public sealed record DaybookAuditNoteRow(
+    AuditNote Note,
+    string Number,
+    string TypeText,
+    string NarrationText,
+    string ReferenceText,
+    string DebitText,
+    string CreditText)
+{
+    public override string ToString() => $"{Number} · Note · {NarrationText}";
+}
+
 /// <summary>One expanded voucher line with natural Dr/Cr amounts.</summary>
 public sealed record DaybookLineRow(string AccountLabel, string MemoText, string DebitText, string CreditText)
 {
@@ -56,6 +71,10 @@ public sealed record DaybookLineRow(string AccountLabel, string MemoText, string
 public partial class DaybookViewModel : ReportViewModelBase
 {
     private IReadOnlyList<DaybookEntry> _entries = [];
+    private IReadOnlyList<AuditNote> _notes = [];
+
+    /// <summary>Raised by the page to record an audit note; voucher id and date are the prefill.</summary>
+    public event Func<Guid?, DateOnly, Task<AuditNote?>>? AddNoteRequested;
     private Dictionary<Guid, Account> _accountsById = new();
     private readonly HashSet<Guid> _expanded = new();
 
@@ -91,10 +110,34 @@ public partial class DaybookViewModel : ReportViewModelBase
     [RelayCommand]
     private void ShowThisFiscalYear() => PresetIndex = (int)DatePreset.ThisFiscalYear;
 
+    // "Notes" is appended at index 8 so the saved DaybookType values 0..7 and
+    // DaybookNavigationRequest mappings stay valid.
     public IReadOnlyList<string> TypeLabels { get; } =
     [
-        "All types", "Opening", "Journal", "Receipt", "Payment", "Contra", "Sales", "Purchase",
+        "All types", "Opening", "Journal", "Receipt", "Payment", "Contra", "Sales", "Purchase", "Notes",
     ];
+
+    public const int NotesTypeIndex = 8;
+
+    public bool IsNotesOnly => TypeIndex == NotesTypeIndex;
+
+    /// <summary>Records an audit note through the page dialog, then reloads.</summary>
+    public async Task<AuditNote?> AddAuditNoteAsync(Guid? voucherId, DateOnly date)
+    {
+        if (AddNoteRequested is null || _shell.Session is null)
+        {
+            return null;
+        }
+
+        var note = await AddNoteRequested(voucherId, date);
+        if (note is not null)
+        {
+            await ReloadAsync();
+            StatusText = $"Audit note {note.Number} added. Notes never affect balances.";
+        }
+
+        return note;
+    }
 
     protected override int SectionPreset(ReportPreferences preferences) => preferences.DaybookPreset;
 
@@ -170,14 +213,27 @@ public partial class DaybookViewModel : ReportViewModelBase
 
         var (start, end) = ResolveWindow();
         // Index 0 is the "All types" entry; the remaining indexes map to the
-        // VoucherType values in enum order.
-        VoucherType? type = TypeIndex <= 0 ? null : (VoucherType)(TypeIndex - 1);
+        // VoucherType values in enum order, with "Notes" appended at index 8.
+        var notesOnly = IsNotesOnly;
+        var includeNotes = TypeIndex == 0 || notesOnly;
+        VoucherType? type = TypeIndex <= 0 || notesOnly ? null : (VoucherType)(TypeIndex - 1);
 
         IReadOnlyList<DaybookEntry> entries;
+        IReadOnlyList<AuditNote> notes;
         Dictionary<Guid, Account> accountsById;
         try
         {
-            entries = await new DaybookService().GetAsync(session, start, end, type, SearchText);
+            entries = notesOnly
+                ? []
+                : await new DaybookService().GetAsync(session, start, end, type, SearchText);
+            notes = includeNotes
+                ? (await new AuditNoteRepository(session).GetAllAsync())
+                    .Where(note => note.Date >= start && note.Date <= end &&
+                        MatchesSearch(note))
+                    .OrderBy(note => note.Date)
+                    .ThenBy(note => note.CreatedAt)
+                    .ToList()
+                : [];
             accountsById = (await new AccountRepository(session).GetAllAsync())
                 .ToDictionary(account => account.Id);
         }
@@ -197,15 +253,35 @@ public partial class DaybookViewModel : ReportViewModelBase
         }
 
         _entries = entries;
+        _notes = notes;
         _accountsById = accountsById;
         RebuildRows();
+        if (notesOnly)
+        {
+            StatusText = _notes.Count == 0
+                ? $"No audit notes {DatePresets.FormatWindow(start, end)}."
+                : $"{_notes.Count} audit note{(_notes.Count == 1 ? string.Empty : "s")} · " +
+                  DatePresets.FormatWindow(start, end) + ".";
+            HasNoVouchers = _notes.Count == 0;
+            EmptyStateText = _notes.Count == 0
+                ? $"No audit notes in this period. Add one with + Note (Alt+N)."
+                : string.Empty;
+            return;
+        }
+
         StatusText = _entries.Count == 0
-            ? $"No vouchers {DatePresets.FormatWindow(start, end)}."
+            ? _notes.Count == 0
+                ? $"No vouchers {DatePresets.FormatWindow(start, end)}."
+                : $"{_notes.Count} audit note{(_notes.Count == 1 ? string.Empty : "s")} · " +
+                  DatePresets.FormatWindow(start, end) + "."
             : $"{_entries.Count} voucher{(_entries.Count == 1 ? string.Empty : "s")} · " +
               DatePresets.FormatWindow(start, end) +
-              (type is null ? string.Empty : $" of type {type}");
-        HasNoVouchers = _entries.Count == 0;
-        EmptyStateText = _entries.Count == 0
+              (type is null ? string.Empty : $" of type {type}") +
+              (_notes.Count == 0
+                  ? string.Empty
+                  : $" · {_notes.Count} audit note{(_notes.Count == 1 ? string.Empty : "s")}");
+        HasNoVouchers = _entries.Count == 0 && _notes.Count == 0;
+        EmptyStateText = HasNoVouchers
             ? $"No vouchers {DatePresets.FormatWindow(start, end)}" +
               (type is null ? string.Empty : $" of type {type}") +
               (string.IsNullOrWhiteSpace(SearchText) ? "." : $" matching “{SearchText.Trim()}”.") +
@@ -213,13 +289,37 @@ public partial class DaybookViewModel : ReportViewModelBase
             : string.Empty;
     }
 
+    private bool MatchesSearch(AuditNote note)
+    {
+        if (string.IsNullOrWhiteSpace(SearchText))
+        {
+            return true;
+        }
+
+        var query = SearchText.Trim();
+        return note.Number.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+            note.Narrative.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+            AuditReasonCodes.DisplayLabel(note.Reason)
+                .Contains(query, StringComparison.OrdinalIgnoreCase);
+    }
+
     private void RebuildRows()
     {
         var settings = _shell.Session!.Settings;
         Rows.Clear();
 
-        foreach (var day in _entries.GroupBy(entry => entry.Date))
+        var entriesByDay = _entries.GroupBy(entry => entry.Date)
+            .ToDictionary(group => group.Key, group => group.ToList());
+        var notesByDay = _notes.GroupBy(note => note.Date)
+            .ToDictionary(group => group.Key, group => group.ToList());
+        var days = entriesByDay.Keys.Concat(notesByDay.Keys)
+            .Distinct()
+            .OrderByDescending(date => date)
+            .ToList();
+
+        foreach (var date in days)
         {
+            var day = entriesByDay.GetValueOrDefault(date) ?? [];
             long dayDebit = 0;
             long dayCredit = 0;
             foreach (var entry in day)
@@ -229,7 +329,7 @@ public partial class DaybookViewModel : ReportViewModelBase
             }
 
             Rows.Add(new DaybookHeaderRow(
-                day.Key.ToString("yyyy-MM-dd", CultureInfo.CurrentCulture),
+                date.ToString("yyyy-MM-dd", CultureInfo.CurrentCulture),
                 ReportFormatting.Amount(dayDebit, settings),
                 ReportFormatting.Amount(dayCredit, settings)));
 
@@ -263,6 +363,18 @@ public partial class DaybookViewModel : ReportViewModelBase
                         line.AmountMinor > 0 ? ReportFormatting.Amount(line.AmountMinor, settings) : string.Empty));
                 }
             }
+
+            foreach (var note in notesByDay.GetValueOrDefault(date) ?? [])
+            {
+                Rows.Add(new DaybookAuditNoteRow(
+                    note,
+                    note.Number,
+                    "Note",
+                    $"[{AuditReasonCodes.DisplayLabel(note.Reason)}] {note.Narrative}",
+                    AuditReasonCodes.DisplayLabel(note.Reason),
+                    "\u2014",
+                    "\u2014"));
+            }
         }
 
         RowsReloaded?.Invoke();
@@ -282,6 +394,10 @@ public partial class DaybookViewModel : ReportViewModelBase
 
         RebuildRows();
     }
+
+    /// <summary>The date of a loaded voucher, for audit-note prefill.</summary>
+    public DateOnly? DateForVoucher(Guid voucherId) =>
+        _entries.FirstOrDefault(entry => entry.VoucherId == voucherId)?.Date;
 
     public void OpenVoucher(DaybookVoucherRow row)
     {

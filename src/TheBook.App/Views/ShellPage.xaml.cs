@@ -30,6 +30,7 @@ public sealed partial class ShellPage : Page
     private bool _agentConsoleOpen;
     private AgentConsoleDialog? _agentConsoleDialog;
     private bool _shortcutSheetOpen;
+    private bool _auditNoteOpen;
 
     public ShellPage()
     {
@@ -49,6 +50,8 @@ public sealed partial class ShellPage : Page
         _shell.NavigationRequested += OnNavigationRequested;
         _shell.DaybookRequested += OnDaybookRequested;
         _shell.LedgerRequested += OnLedgerRequested;
+        _shell.AuditNoteRequested += OnAuditNoteRequested;
+        _shell.AuditLogRequested += OnAuditLogRequested;
         _shell.ExitRequested += OnExitRequested;
         _shell.VoucherRequested += OnVoucherRequested;
         _shell.CommandPaletteRequested += OnCommandPaletteRequested;
@@ -110,6 +113,34 @@ public sealed partial class ShellPage : Page
         _ = DispatcherQueue.TryEnqueue(() => _ = NavigateToAsync(
             "Daybook",
             type is { } voucherType ? new DaybookNavigationRequest(voucherType) : null));
+
+    private void OnAuditNoteRequested() =>
+        _ = DispatcherQueue.TryEnqueue(() => _ = OpenAuditNoteAsync());
+
+    private void OnAuditLogRequested() =>
+        _ = DispatcherQueue.TryEnqueue(() => _ = NavigateToAsync("BookSettings", "AuditLog"));
+
+    /// <summary>Opens a general audit note over the current page, without navigating away.</summary>
+    private async Task OpenAuditNoteAsync()
+    {
+        if (_auditNoteOpen || XamlRoot is null || _shell.Session is null)
+        {
+            return;
+        }
+
+        _auditNoteOpen = true;
+        try
+        {
+            await AuditNoteDialog.ShowAsync(
+                XamlRoot,
+                _shell.Session,
+                DateOnly.FromDateTime(DateTime.Now));
+        }
+        finally
+        {
+            _auditNoteOpen = false;
+        }
+    }
 
     private void OnLedgerRequested(Guid accountId) =>
         _ = DispatcherQueue.TryEnqueue(() => _ = NavigateToAsync(
@@ -288,6 +319,7 @@ public sealed partial class ShellPage : Page
         Type t when t == typeof(DaybookPage) => "Daybook",
         Type t when t == typeof(LedgerPage) || t == typeof(SelectLedgerPage) => "Ledger",
         Type t when t == typeof(ReportsPage)
+            || t == typeof(ReviewScanPage)
             || t == typeof(TrialBalancePage)
             || t == typeof(ProfitAndLossPage)
             || t == typeof(BalanceSheetPage)
@@ -307,6 +339,7 @@ public sealed partial class ShellPage : Page
         "Ratios" => (typeof(RatioAnalysisPage), "Reports"),
         "CompanyLibrary" => (typeof(CompanyLibraryPage), null),
         "Reports" => (typeof(ReportsPage), "Reports"),
+        "ReviewScan" => (typeof(ReviewScanPage), "Reports"),
         "TrialBalance" => (typeof(TrialBalancePage), "Reports"),
         "ProfitAndLoss" => (typeof(ProfitAndLossPage), "Reports"),
         "BalanceSheet" => (typeof(BalanceSheetPage), "Reports"),
@@ -671,6 +704,7 @@ public sealed partial class ShellPage : Page
         "Settings" => "Settings",
         "BookSettings" => "Book settings",
         "ManualJournal" => "New entry",
+        "ReviewScan" => "Review scan",
         "CompanyLibrary" => "Company library",
         _ => tag,
     };
@@ -745,7 +779,7 @@ public sealed partial class ShellPage : Page
 
     private bool HasOpenContentDialog()
     {
-        if (_exitDialogOpen || _commandPaletteOpen || _agentConsoleOpen || _shortcutSheetOpen)
+        if (_exitDialogOpen || _commandPaletteOpen || _agentConsoleOpen || _shortcutSheetOpen || _auditNoteOpen)
         {
             return true;
         }

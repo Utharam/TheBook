@@ -6,6 +6,7 @@ using Microsoft.UI.Xaml.Navigation;
 using TheBook.Core;
 using TheBook_App.Services;
 using TheBook_App.ViewModels;
+using TheBook_App.Views.Dialogs;
 using Windows.System;
 
 namespace TheBook_App.Views;
@@ -21,6 +22,7 @@ public sealed partial class DaybookPage : Page, IFocusLanding, IShortcutHints, I
     private const string MemoryKey = "Daybook.Row";
 
     private readonly DaybookViewModel _viewModel;
+    private readonly ShellViewModel _shell;
     private Guid? _currentVoucherId;
     private bool _focusOnReload;
     private bool _loadedOnce;
@@ -30,13 +32,15 @@ public sealed partial class DaybookPage : Page, IFocusLanding, IShortcutHints, I
         InitializeComponent();
 
         _viewModel = AppHost.Services.GetRequiredService<DaybookViewModel>();
+        _shell = AppHost.Services.GetRequiredService<ShellViewModel>();
         DataContext = _viewModel;
+        _viewModel.AddNoteRequested += OnAddNoteRequested;
         _viewModel.VoucherRequested += OnVoucherRequested;
         _viewModel.RowsReloaded += OnRowsReloaded;
     }
 
     public string ShortcutHints =>
-        "↑ ↓ Vouchers    Enter Open    Space Lines    ← → Collapse / Expand    Ctrl+F Search    Alt+F2 Period";
+        "Vouchers    Enter Open    Space Lines    Ctrl+F Search    Alt+F2 Period    Alt+N Audit note";
 
     public void FocusPeriod() => PeriodFilter.FocusPreset();
 
@@ -102,6 +106,50 @@ public sealed partial class DaybookPage : Page, IFocusLanding, IShortcutHints, I
         }
     }
 
+    private async void OnOpenNote(object sender, RoutedEventArgs args)
+    {
+        if ((sender as FrameworkElement)?.DataContext is DaybookAuditNoteRow row && XamlRoot is not null)
+        {
+            await AuditNoteDetailDialog.ShowAsync(XamlRoot, row.Note);
+        }
+    }
+
+    private async Task<TheBook.Core.Audit.AuditNote?> OnAddNoteRequested(Guid? voucherId, DateOnly date)
+    {
+        if (XamlRoot is null || _shell.Session is null)
+        {
+            return null;
+        }
+
+        return await AuditNoteDialog.ShowAsync(
+            XamlRoot,
+            _shell.Session,
+            date,
+            voucherId: voucherId,
+            voucherLabel: voucherId is Guid id ? $"Linked voucher: {id}" : null);
+    }
+
+    private async Task AddAuditNoteFromSelectionAsync()
+    {
+        var selected = RowsList.SelectedItem as DaybookVoucherRow;
+        var today = DateOnly.FromDateTime(DateTime.Now);
+        var date = selected is not null && _viewModel.DateForVoucher(selected.VoucherId) is { } voucherDate
+            ? voucherDate
+            : today;
+        await _viewModel.AddAuditNoteAsync(selected?.VoucherId, date);
+    }
+
+    private async void OnAddAuditNoteClick(object sender, RoutedEventArgs args) =>
+        await AddAuditNoteFromSelectionAsync();
+
+    private void OnAddAuditNoteAccelerator(
+        KeyboardAccelerator sender,
+        KeyboardAcceleratorInvokedEventArgs args)
+    {
+        args.Handled = true;
+        _ = AddAuditNoteFromSelectionAsync();
+    }
+
     private void OnShowAllTimeClick(object sender, RoutedEventArgs args)
     {
         _focusOnReload = true;
@@ -151,6 +199,21 @@ public sealed partial class DaybookPage : Page, IFocusLanding, IShortcutHints, I
     private void OnRowsPreviewKeyDown(object sender, KeyRoutedEventArgs e)
     {
         var row = RowsList.SelectedItem as DaybookVoucherRow;
+        if (e.Key == VirtualKey.Enter &&
+            RowsList.SelectedItem is DaybookAuditNoteRow noteRow &&
+            XamlRoot is not null)
+        {
+            e.Handled = true;
+            _ = AuditNoteDetailDialog.ShowAsync(XamlRoot, noteRow.Note);
+            return;
+        }
+
+        // With only note rows showing, leave arrow keys to the list itself.
+        if ((e.Key is VirtualKey.Down or VirtualKey.Up) && VoucherRows().Count == 0)
+        {
+            return;
+        }
+
         switch (e.Key)
         {
             case VirtualKey.Down:
@@ -247,6 +310,17 @@ public sealed partial class DaybookPage : Page, IFocusLanding, IShortcutHints, I
         var vouchers = VoucherRows();
         if (vouchers.Count == 0)
         {
+            var notes = _viewModel.Rows.OfType<DaybookAuditNoteRow>().ToList();
+            if (notes.Count > 0)
+            {
+                RowsList.SelectedItem = notes[0];
+                RowsList.ScrollIntoView(notes[0]);
+                _ = DispatcherQueue.TryEnqueue(
+                    Microsoft.UI.Dispatching.DispatcherQueuePriority.Low,
+                    () => RowsList.Focus(FocusState.Keyboard));
+                return;
+            }
+
             if (ShowAllTimeButton.Visibility == Visibility.Visible)
             {
                 ShowAllTimeButton.Focus(FocusState.Keyboard);
@@ -315,6 +389,8 @@ public sealed class DaybookRowTemplateSelector : DataTemplateSelector
 
     public DataTemplate? LineTemplate { get; set; }
 
+    public DataTemplate? NoteTemplate { get; set; }
+
     protected override DataTemplate? SelectTemplateCore(object item) => Select(item);
 
     protected override DataTemplate? SelectTemplateCore(object item, DependencyObject container) => Select(item);
@@ -324,6 +400,7 @@ public sealed class DaybookRowTemplateSelector : DataTemplateSelector
         DaybookHeaderRow => HeaderTemplate,
         DaybookVoucherRow => VoucherTemplate,
         DaybookLineRow => LineTemplate,
+        DaybookAuditNoteRow => NoteTemplate,
         _ => null,
     };
 }

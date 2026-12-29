@@ -11,6 +11,7 @@
     <Page.KeyboardAccelerators>
         <KeyboardAccelerator Key="R" Modifiers="Menu" Invoked="OnReverseAccelerator" />
         <KeyboardAccelerator Key="D" Modifiers="Control" Invoked="OnDuplicateAccelerator" />
+        <KeyboardAccelerator Key="N" Modifiers="Menu" Invoked="OnAddAuditNoteAccelerator" />
     </Page.KeyboardAccelerators>
 
     <Page.Resources>
@@ -352,6 +353,71 @@
                     </StackPanel>
                 </Border>
 
+                <!-- Audit notes on this voucher (append-only, read-only) -->
+                <Border
+                    Background="{ThemeResource TheBook.SurfaceBrush}"
+                    BorderBrush="{ThemeResource TheBook.LineBrush}"
+                    BorderThickness="1"
+                    CornerRadius="12"
+                    Padding="16">
+                    <StackPanel Spacing="8">
+                        <Grid>
+                            <TextBlock Text="AUDIT NOTES" Style="{StaticResource MetaLabelStyle}" />
+                            <Button
+                                Content="Add note..."
+                                HorizontalAlignment="Right"
+                                Click="OnAddAuditNoteClick"
+                                ToolTipService.ToolTip="Alt+N" />
+                        </Grid>
+                        <StackPanel
+                            Spacing="6"
+                            Visibility="{x:Bind ToVisibility(_viewModel.ShowNoAuditNotes), Mode=OneWay}">
+                            <TextBlock
+                                Text="No audit notes on this voucher."
+                                TextWrapping="Wrap"
+                                Style="{StaticResource TheBook.HintTextBlockStyle}" />
+                        </StackPanel>
+                        <ItemsControl ItemsSource="{Binding AuditNotes}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <StackPanel Spacing="2" Margin="0,4">
+                                        <StackPanel Orientation="Horizontal" Spacing="10">
+                                            <HyperlinkButton
+                                                Content="{Binding Number}"
+                                                Click="OnOpenAuditNote"
+                                                Padding="0"
+                                                ToolTipService.ToolTip="View audit note" />
+                                            <TextBlock
+                                                Text="{Binding DateText}"
+                                                FontSize="13"
+                                                VerticalAlignment="Center" />
+                                            <Border
+                                                Background="{ThemeResource TheBook.AccentSoftBrush}"
+                                                CornerRadius="999"
+                                                Padding="8,2"
+                                                VerticalAlignment="Center">
+                                                <TextBlock
+                                                    Text="{Binding ReasonLabel}"
+                                                    FontSize="11"
+                                                    FontWeight="SemiBold"
+                                                    Foreground="{ThemeResource TheBook.AccentInkBrush}" />
+                                            </Border>
+                                            <TextBlock
+                                                Text="{Binding CreatedText}"
+                                                Style="{StaticResource TheBook.HintTextBlockStyle}"
+                                                VerticalAlignment="Center" />
+                                        </StackPanel>
+                                        <TextBlock
+                                            Text="{Binding Narrative}"
+                                            TextWrapping="Wrap"
+                                            FontSize="13" />
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Border>
+
                 <!-- Siblings from the same flow run -->
                 <Border
                     Background="{ThemeResource TheBook.SurfaceBrush}"
@@ -401,6 +467,7 @@
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <StackPanel Grid.Column="1" HorizontalAlignment="Right" Orientation="Horizontal" Spacing="8">
+                    <Button Content="Add note..." Command="{Binding AddAuditNoteCommand}" ToolTipService.ToolTip="Alt+N" />
                     <Button Content="Reverse…" Command="{Binding ReverseCommand}" />
                     <Button Content="Duplicate as Journal" Command="{Binding DuplicateAsJournalCommand}" />
                 </StackPanel>

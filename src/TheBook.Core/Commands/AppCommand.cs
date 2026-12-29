@@ -6,6 +6,7 @@ public enum CommandGroup
     Entries,
     Reports,
     Accounts,
+    Audit,
     Settings
 }
 

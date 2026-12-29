@@ -60,6 +60,16 @@ public partial class ShellViewModel : ObservableObject
     /// <summary>Raised when a page asks for one account's ledger statement.</summary>
     public event Action<Guid>? LedgerRequested;
 
+    /// <summary>Raised to record a general audit note over the current page.</summary>
+    public event Action? AuditNoteRequested;
+
+    /// <summary>Raised to open Book Settings at the Audit Log section.</summary>
+    public event Action? AuditLogRequested;
+
+    public void RequestAuditNote() => AuditNoteRequested?.Invoke();
+
+    public void RequestAuditLog() => AuditLogRequested?.Invoke();
+
     public void RequestCommandPalette() => CommandPaletteRequested?.Invoke();
 
     public void RequestShortcutSheet() => ShortcutSheetRequested?.Invoke();
@@ -195,6 +205,8 @@ public partial class ShellViewModel : ObservableObject
         ExitRequested = null;
         DaybookRequested = null;
         LedgerRequested = null;
+        AuditNoteRequested = null;
+        AuditLogRequested = null;
         IsNewlyCreated = false;
         if (_session is not null)
         {

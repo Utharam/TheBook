@@ -61,7 +61,7 @@ public class CommandCatalogTests
     {
         var known = new[] { "Home", "CompanyLibrary", "ManualJournal", "Flows", "BalanceSheet",
             "ProfitAndLoss", "TrialBalance", "Daybook", "Ledger", "Reports", "Accounts",
-            "OpeningBalances", "Settings" };
+            "OpeningBalances", "Settings", "AuditNote", "ReviewScan", "BookSettings" };
         Assert.All(CommandCatalog.All, c => Assert.Contains(c.Target, known));
     }
 
@@ -93,6 +93,20 @@ public class CommandCatalogTests
         Assert.False(CommandCatalog.All.Single(c => c.Id == "settings.settings").RequiresBook);
     }
 
+    [Theory]
+    [InlineData("audit.new-note", "AuditNote", "Alt+N")]
+    [InlineData("audit.review", "ReviewScan", null)]
+    [InlineData("audit.log", "BookSettings", null)]
+    public void Audit_commands_require_a_book(string id, string target, string? shortcut)
+    {
+        var command = CommandCatalog.All.Single(c => c.Id == id);
+
+        Assert.Equal(target, command.Target);
+        Assert.Equal(CommandGroup.Audit, command.Group);
+        Assert.True(command.RequiresBook);
+        Assert.Equal(shortcut, command.Shortcut);
+    }
+
     [Fact]
     public void Every_group_has_a_display_name()
     {
@@ -105,6 +119,7 @@ public class CommandCatalogTests
         Assert.Equal("Entries", CommandCatalog.DisplayName(CommandGroup.Entries));
         Assert.Equal("Reports", CommandCatalog.DisplayName(CommandGroup.Reports));
         Assert.Equal("Accounts", CommandCatalog.DisplayName(CommandGroup.Accounts));
+        Assert.Equal("Audit", CommandCatalog.DisplayName(CommandGroup.Audit));
         Assert.Equal("Settings", CommandCatalog.DisplayName(CommandGroup.Settings));
     }
 }

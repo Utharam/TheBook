@@ -8,6 +8,7 @@ using Microsoft.UI.Xaml.Navigation;
 using TheBook_App.Controls;
 using TheBook_App.Services;
 using TheBook_App.ViewModels;
+using TheBook_App.Views.Dialogs;
 using Windows.System;
 
 namespace TheBook_App.Views;
@@ -32,6 +33,7 @@ public sealed partial class VoucherDetailPage : Page, IFocusLanding, IShortcutHi
         DataContext = _viewModel;
         _viewModel.ReverseRequested += OnReverseRequested;
         _viewModel.DuplicateRequested += OnDuplicateRequested;
+        _viewModel.AddNoteRequested += OnAddNoteRequested;
         Loaded += (_, _) => UpdateSheetWidth();
         SizeChanged += (_, _) => UpdateSheetWidth();
     }
@@ -52,7 +54,7 @@ public sealed partial class VoucherDetailPage : Page, IFocusLanding, IShortcutHi
     }
 
     public string ShortcutHints =>
-        "↑ ↓ Select line    Enter Open ledger    PgUp / PgDn Voucher    Ctrl+D Duplicate    Alt+R Reverse    Esc Back";
+        "Select line    Enter Open ledger    PgUp / PgDn Voucher    Ctrl+D Duplicate    Alt+R Reverse    Alt+N Audit note    Esc Back";
 
     private void OnReverseAccelerator(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
     {
@@ -69,6 +71,43 @@ public sealed partial class VoucherDetailPage : Page, IFocusLanding, IShortcutHi
         if (_viewModel.DuplicateAsJournalCommand.CanExecute(null))
         {
             _viewModel.DuplicateAsJournalCommand.Execute(null);
+        }
+    }
+
+    private void OnAddAuditNoteAccelerator(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        args.Handled = true;
+        if (_viewModel.AddAuditNoteCommand.CanExecute(null))
+        {
+            _viewModel.AddAuditNoteCommand.Execute(null);
+        }
+    }
+
+    private async void OnAddAuditNoteClick(object sender, RoutedEventArgs args) =>
+        await _viewModel.AddAuditNoteAsync();
+
+    private async Task<TheBook.Core.Audit.AuditNote?> OnAddNoteRequested()
+    {
+        var voucher = _viewModel.Voucher;
+        if (voucher is null || XamlRoot is null || _shell.Session is null)
+        {
+            return null;
+        }
+
+        return await AuditNoteDialog.ShowAsync(
+            XamlRoot,
+            _shell.Session,
+            voucher.Date,
+            _viewModel.SelectedLine?.AccountId,
+            voucher.Id,
+            voucherLabel: $"Linked voucher: {voucher.Number}");
+    }
+
+    private async void OnOpenAuditNote(object sender, RoutedEventArgs args)
+    {
+        if ((sender as FrameworkElement)?.DataContext is VoucherAuditNoteRow row && XamlRoot is not null)
+        {
+            await AuditNoteDetailDialog.ShowAsync(XamlRoot, row.Note, voucherLabel: _viewModel.Voucher?.Number);
         }
     }
 

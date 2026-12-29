@@ -36,6 +36,12 @@ public static class AppHost
             "report-preferences.json");
         services.AddSingleton(new ReportPreferencesStore(reportPreferencesPath));
 
+        var reviewDismissalsPath = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "TheBook",
+            "review-dismissals.json");
+        services.AddSingleton(new ReviewDismissalStore(reviewDismissalsPath));
+
         services.AddSingleton(new AgentSettingsStore(AgentSettingsStore.DefaultFilePath));
         services.AddSingleton<AgentConsoleService>();
 
@@ -58,6 +64,7 @@ public static class AppHost
         services.AddTransient<TrialBalanceViewModel>();
         services.AddTransient<ProfitAndLossViewModel>();
         services.AddTransient<BalanceSheetViewModel>();
+        services.AddTransient<ReviewScanViewModel>();
 
         // The home is rebuilt per visit so it always reflects today and the
         // current fiscal year; it persists no state of its own.
