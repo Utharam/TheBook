@@ -891,7 +891,7 @@ public partial class ManualJournalViewModel : ObservableObject
                     0,
                     0,
                     DateTimeOffset.Now.Offset);
-                for (var i = 0; i < 3; i++)
+                for (var i = 0; i < 2; i++)
                 {
                     AddRow();
                 }

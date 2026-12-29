@@ -31,6 +31,8 @@ public sealed partial class AccountComboPicker : UserControl
     private IReadOnlyList<AccountChoice> _filtered = [];
     private bool _syncing;
     private bool _chosenThisSession;
+    private bool _userTyped;
+    private bool _keyboardHighlighted;
 
     public AccountComboPicker()
     {
@@ -53,17 +55,27 @@ public sealed partial class AccountComboPicker : UserControl
 
     public bool IsSuggestionListOpen => Box.IsSuggestionListOpen;
 
-    /// <summary>Moves keyboard focus into the inline search box.</summary>
+    /// <summary>Moves keyboard focus into the inline search text box.</summary>
     public void FocusInput()
     {
-        Box.Focus(FocusState.Keyboard);
-        _ = DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+        // Focus the inner TextBox directly so arrow keys navigate the suggestion
+        // list instead of being handled by the surrounding list/form.
+        if (FindInnerTextBox(Box) is { } textBox)
         {
-            if (FindInnerTextBox(Box) is { } textBox)
+            textBox.Focus(FocusState.Keyboard);
+            textBox.SelectAll();
+        }
+        else
+        {
+            Box.Focus(FocusState.Keyboard);
+            _ = DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
             {
-                textBox.SelectAll();
-            }
-        });
+                if (FindInnerTextBox(Box) is { } inner)
+                {
+                    inner.SelectAll();
+                }
+            });
+        }
     }
 
     private static void OnTextPropertyChanged(DependencyObject sender, DependencyPropertyChangedEventArgs args)
@@ -103,12 +115,14 @@ public sealed partial class AccountComboPicker : UserControl
     private void OnGotFocus(object sender, RoutedEventArgs args)
     {
         _chosenThisSession = false;
+        _userTyped = false;
+        _keyboardHighlighted = false;
         if (Text == "Search account..." || Text is null)
         {
             SetBoxText(string.Empty);
         }
 
-        _filtered = _choices;
+        _filtered = FilterChoices(Box.Text?.Trim() ?? string.Empty);
         _syncing = true;
         try
         {
@@ -147,17 +161,9 @@ public sealed partial class AccountComboPicker : UserControl
             return;
         }
 
+        _userTyped = true;
         var query = Box.Text.Trim();
-        _filtered = string.IsNullOrEmpty(query)
-            ? _choices
-            : _choices
-                .Where(choice =>
-                    choice.Code.Contains(query, StringComparison.OrdinalIgnoreCase) ||
-                    choice.Name.Contains(query, StringComparison.OrdinalIgnoreCase) ||
-                    choice.GroupName.Contains(query, StringComparison.OrdinalIgnoreCase))
-                .OrderBy(choice => MatchRank(choice, query))
-                .ThenBy(choice => choice.Code, StringComparer.OrdinalIgnoreCase)
-                .ToList();
+        _filtered = FilterChoices(query);
         _syncing = true;
         try
         {
@@ -169,6 +175,18 @@ public sealed partial class AccountComboPicker : UserControl
             _syncing = false;
         }
     }
+
+    private IReadOnlyList<AccountChoice> FilterChoices(string query) =>
+        string.IsNullOrEmpty(query)
+            ? _choices
+            : _choices
+                .Where(choice =>
+                    choice.Code.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+                    choice.Name.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+                    choice.GroupName.Contains(query, StringComparison.OrdinalIgnoreCase))
+                .OrderBy(choice => MatchRank(choice, query))
+                .ThenBy(choice => choice.Code, StringComparer.OrdinalIgnoreCase)
+                .ToList();
 
     private static int MatchRank(AccountChoice choice, string query)
     {
@@ -193,12 +211,42 @@ public sealed partial class AccountComboPicker : UserControl
         return choice.Name.Contains(query, StringComparison.OrdinalIgnoreCase) ? 3 : 4;
     }
 
-    private void OnSuggestionChosen(AutoSuggestBox sender, AutoSuggestBoxSuggestionChosenEventArgs args)
+    private void OnBoxPreviewKeyDown(object sender, Microsoft.UI.Xaml.Input.KeyRoutedEventArgs e)
     {
-        if (args.SelectedItem is AccountChoice choice)
+        // Tab should commit a typed search result and advance, like Tally's
+        // quick ledger pick. Shift+Tab keeps native back-navigation.
+        if (e.Key == Windows.System.VirtualKey.Tab &&
+            (Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(Windows.System.VirtualKey.Shift) &
+                Windows.UI.Core.CoreVirtualKeyStates.Down) == 0 &&
+            (_userTyped || _keyboardHighlighted) &&
+            ResolveChoice() is { } choice)
         {
+            e.Handled = true;
             Choose(choice);
         }
+    }
+
+    private void OnSuggestionChosen(AutoSuggestBox sender, AutoSuggestBoxSuggestionChosenEventArgs args)
+    {
+        // Arrow-key highlight fires SuggestionChosen for preview only. Do not
+        // commit or close the list here; Enter/Tab performs the actual choice.
+        _keyboardHighlighted = args.SelectedItem is AccountChoice;
+    }
+
+    private AccountChoice? ResolveChoice()
+    {
+        var text = Box.Text?.Trim() ?? string.Empty;
+        if (text.Length > 0)
+        {
+            var byLabel = _filtered.FirstOrDefault(choice =>
+                string.Equals(choice.Label, text, StringComparison.OrdinalIgnoreCase));
+            if (byLabel is not null)
+            {
+                return byLabel;
+            }
+        }
+
+        return _filtered.FirstOrDefault();
     }
 
     private void OnQuerySubmitted(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args)
@@ -209,15 +257,17 @@ public sealed partial class AccountComboPicker : UserControl
             return;
         }
 
-        if (_filtered.Count > 0)
+        if (ResolveChoice() is { } choice)
         {
-            Choose(_filtered[0]);
+            Choose(choice);
         }
     }
 
     private void Choose(AccountChoice choice)
     {
         _chosenThisSession = true;
+        _userTyped = false;
+        _keyboardHighlighted = false;
         SetBoxText(choice.Label);
         Box.IsSuggestionListOpen = false;
         AccountChosen?.Invoke(this, new AccountChosenEventArgs(choice.Account));

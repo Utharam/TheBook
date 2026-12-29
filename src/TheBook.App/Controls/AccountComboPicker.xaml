@@ -15,7 +15,8 @@
         SuggestionChosen="OnSuggestionChosen"
         QuerySubmitted="OnQuerySubmitted"
         GotFocus="OnGotFocus"
-        LostFocus="OnLostFocus">
+        LostFocus="OnLostFocus"
+        PreviewKeyDown="OnBoxPreviewKeyDown">
         <AutoSuggestBox.ItemTemplate>
             <DataTemplate>
                 <Grid MinWidth="340" ColumnSpacing="12">

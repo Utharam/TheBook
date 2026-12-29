@@ -83,10 +83,12 @@
                         </StackPanel>
                         <StackPanel Orientation="Horizontal" Spacing="16">
                             <ComboBox
+                                x:Name="EntryTypeBox"
                                 Header="Entry type"
                                 AutomationProperties.Name="Entry type"
                                 ItemsSource="{Binding AvailableTypes}"
                                 SelectedItem="{Binding SelectedType, Mode=TwoWay}"
+                                PreviewKeyDown="OnEntryTypePreviewKeyDown"
                                 TabIndex="0"
                                 MinWidth="180" />
                             <controls:SmartDateBox
@@ -203,6 +205,7 @@
                                             Grid.Column="4"
                                             Content="FX"
                                             Margin="8,0,0,0"
+                                            IsTabStop="False"
                                             Click="OnFxClick"
                                             Visibility="{Binding ShowFxButton, Converter={StaticResource BoolToVisibility}}"
                                             ToolTipService.ToolTip="Foreign currency details (Alt+X)"
@@ -212,6 +215,7 @@
                                             Tag="Cc"
                                             Content="{Binding CostCentreChipText}"
                                             Margin="8,0,0,0"
+                                            IsTabStop="False"
                                             Click="OnCcClick"
                                             Visibility="{Binding ShowCcButton, Converter={StaticResource BoolToVisibility}}"
                                             ToolTipService.ToolTip="Split this line across cost centres (Alt+C)"
@@ -221,6 +225,7 @@
                                             Tag="Bill"
                                             Content="{Binding BillChipText}"
                                             Margin="8,0,0,0"
+                                            IsTabStop="False"
                                             Click="OnBillClick"
                                             Visibility="{Binding ShowBillButton, Converter={StaticResource BoolToVisibility}}"
                                             ToolTipService.ToolTip="Allocate this line bill-by-bill (Alt+B)"
@@ -400,7 +405,9 @@
                     <StackPanel Spacing="6">
                         <TextBlock Text="NARRATION" Style="{StaticResource MetaLabelStyle}" />
                         <TextBox
+                            x:Name="NarrationBox"
                             AutomationProperties.Name="Narration"
+                            PreviewKeyDown="OnNarrationPreviewKeyDown"
                             Text="{Binding Narration, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                             PlaceholderText="What is this entry for?"
                             AcceptsReturn="True"

@@ -157,8 +157,26 @@ public sealed partial class ManualJournalPage : Page, INavigationGuard, IShortcu
         });
     }
 
-    private void OnDateEnterPressed(object? sender, EventArgs args) =>
-        ReferenceBox.Focus(FocusState.Keyboard);
+    private void OnDateEnterPressed(object? sender, EventArgs args)
+    {
+        if (IsKeyDown(VirtualKey.Shift))
+        {
+            EntryTypeBox.Focus(FocusState.Keyboard);
+        }
+        else
+        {
+            ReferenceBox.Focus(FocusState.Keyboard);
+        }
+    }
+
+    private void OnEntryTypePreviewKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key == VirtualKey.Enter && !EntryTypeBox.IsDropDownOpen && !IsKeyDown(VirtualKey.Shift))
+        {
+            e.Handled = true;
+            DraftDateBox.FocusInput();
+        }
+    }
 
     private void OnFxEditorAutoOpened() =>
         _ = DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
@@ -180,9 +198,18 @@ public sealed partial class ManualJournalPage : Page, INavigationGuard, IShortcu
 
     private void OnReferenceKeyDown(object sender, KeyRoutedEventArgs e)
     {
-        if (e.Key == VirtualKey.Enter)
+        if (e.Key != VirtualKey.Enter)
         {
-            e.Handled = true;
+            return;
+        }
+
+        e.Handled = true;
+        if (IsKeyDown(VirtualKey.Shift))
+        {
+            DraftDateBox.FocusInput();
+        }
+        else
+        {
             FocusCell(_viewModel.Lines.FirstOrDefault(), "Account");
         }
     }
@@ -199,7 +226,7 @@ public sealed partial class ManualJournalPage : Page, INavigationGuard, IShortcu
 
         row.SetAccount(args.Account);
         _viewModel.AutoFillRowAmount(row);
-        FocusCell(row, "Amount");
+        FocusCell(row, "Side");
     }
 
     private void OnFxClick(object sender, RoutedEventArgs args)
@@ -428,14 +455,11 @@ public sealed partial class ManualJournalPage : Page, INavigationGuard, IShortcu
         }
     }
 
+    private static readonly string[] LineFieldOrder = ["Account", "Side", "Amount", "Memo"];
+
     private async void OnLinesPreviewKeyDown(object sender, KeyRoutedEventArgs e)
     {
         var cell = FindTaggedCell(e.OriginalSource as DependencyObject);
-        if (cell is AccountComboPicker { IsSuggestionListOpen: true })
-        {
-            return; // AutoSuggestBox owns arrows/Enter while its list is open.
-        }
-
         if (cell?.DataContext is not JournalLineRow row)
         {
             return;
@@ -450,6 +474,38 @@ public sealed partial class ManualJournalPage : Page, INavigationGuard, IShortcu
         var index = _viewModel.Lines.IndexOf(row);
         if (index < 0)
         {
+            return;
+        }
+
+        var shiftDown = IsKeyDown(VirtualKey.Shift);
+
+        if (cell is AccountComboPicker picker)
+        {
+            if (picker.IsSuggestionListOpen)
+            {
+                // AutoSuggestBox owns Up/Down/Enter while its list is open;
+                // Shift+Enter still walks back to the previous field.
+                if (e.Key == VirtualKey.Enter && shiftDown)
+                {
+                    e.Handled = true;
+                    MoveFromLineField(row, "Account", -1);
+                }
+
+                return;
+            }
+
+            if (e.Key == VirtualKey.Enter)
+            {
+                e.Handled = true;
+                MoveFromLineField(row, "Account", shiftDown ? -1 : 1);
+                return;
+            }
+        }
+
+        if (cell is ComboBox { IsDropDownOpen: false } && e.Key == VirtualKey.Enter)
+        {
+            e.Handled = true;
+            MoveFromLineField(row, tag, shiftDown ? -1 : 1);
             return;
         }
 
@@ -526,7 +582,7 @@ public sealed partial class ManualJournalPage : Page, INavigationGuard, IShortcu
         }
 
         e.Handled = true;
-        if (tag == "Amount")
+        if (tag == "Amount" && !shiftDown)
         {
             _viewModel.CommitRowAmount(row);
             if (_viewModel.IsFxEditorOpen && ReferenceEquals(_viewModel.SelectedFxRow, row))
@@ -536,15 +592,52 @@ public sealed partial class ManualJournalPage : Page, INavigationGuard, IShortcu
             }
         }
 
-        if (index < _viewModel.Lines.Count - 1)
+        MoveFromLineField(row, tag, shiftDown ? -1 : 1);
+    }
+
+    private void OnNarrationPreviewKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key == VirtualKey.Enter && IsKeyDown(VirtualKey.Shift))
         {
-            FocusCell(_viewModel.Lines[index + 1], "Account");
+            e.Handled = true;
+            FocusCell(_viewModel.Lines.LastOrDefault(), "Memo");
         }
-        else
+    }
+
+    private void MoveFromLineField(JournalLineRow row, string tag, int direction)
+    {
+        var rowIndex = _viewModel.Lines.IndexOf(row);
+        var fieldIndex = Array.IndexOf(LineFieldOrder, tag);
+        if (rowIndex < 0 || fieldIndex < 0)
         {
-            _viewModel.AddLineCommand.Execute(null);
-            FocusCell(_viewModel.Lines.LastOrDefault(), "Account");
+            return;
         }
+
+        var nextField = fieldIndex + direction;
+        if (nextField >= LineFieldOrder.Length)
+        {
+            nextField = 0;
+            rowIndex++;
+        }
+        else if (nextField < 0)
+        {
+            nextField = LineFieldOrder.Length - 1;
+            rowIndex--;
+        }
+
+        if (rowIndex < 0)
+        {
+            ReferenceBox.Focus(FocusState.Keyboard);
+            return;
+        }
+
+        if (rowIndex >= _viewModel.Lines.Count)
+        {
+            NarrationBox.Focus(FocusState.Keyboard);
+            return;
+        }
+
+        FocusCell(_viewModel.Lines[rowIndex], LineFieldOrder[nextField]);
     }
 
     private static bool IsKeyDown(VirtualKey key) =>
