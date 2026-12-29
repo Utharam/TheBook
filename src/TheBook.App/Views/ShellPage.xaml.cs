@@ -475,6 +475,7 @@ public sealed partial class ShellPage : Page
         "AlterLedger" => (typeof(ChartOfAccountsPage), "Accounts"),
         "CostCentreReport" => (typeof(CostCentreReportPage), "Reports"),
         "BillOutstanding" => (typeof(BillOutstandingPage), "Reports"),
+        "About" => (typeof(AboutPage), null),
         _ => (typeof(HomePage), "Home"),
     };
 
@@ -869,22 +870,11 @@ public sealed partial class ShellPage : Page
                 await ExportTallyFromPaletteAsync();
                 return;
             case "action-about":
-                await ShowAboutAsync();
+                await NavigateToAsync("About");
                 return;
         }
 
         _dispatcher.Execute(command);
-    }
-
-    private async Task ShowAboutAsync()
-    {
-        if (XamlRoot is null)
-        {
-            return;
-        }
-
-        var dialog = new AboutDialog { XamlRoot = XamlRoot };
-        await dialog.ShowAsync();
     }
 
     private static string DestinationLabel(string tag) => tag switch
@@ -915,6 +905,7 @@ public sealed partial class ShellPage : Page
         "CostCentreReport" => "Cost Centre Summary",
         "BillOutstanding" => "Bill outstanding",
         "CompanyLibrary" => "Company library",
+        "About" => "About The Book",
         _ => tag,
     };
 
