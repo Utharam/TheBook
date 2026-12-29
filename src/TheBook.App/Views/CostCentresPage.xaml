@@ -44,16 +44,25 @@
             CornerRadius="8"
             Background="{ThemeResource TheBook.SurfaceAltBrush}"
             Visibility="{Binding DisabledBannerVisibility}">
-            <StackPanel Orientation="Horizontal" Spacing="12">
+            <Grid ColumnSpacing="12">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
                 <TextBlock
                     Text="Cost Centres is off for this book (F11 Features). Masters are read-only here; turning the feature off never deletes centres or posted allocations."
                     TextWrapping="Wrap"
                     VerticalAlignment="Center" />
-                <Button Content="Open F11 Features…" Click="OnFeaturesClick" VerticalAlignment="Center" />
-            </StackPanel>
+                <Button Grid.Column="1" Content="Open F11 Features…" Click="OnFeaturesClick" VerticalAlignment="Center" />
+            </Grid>
         </Border>
 
-        <Grid Grid.Row="2" Margin="0,12,0,0" ColumnSpacing="16">
+        <ScrollViewer
+            Grid.Row="2"
+            Margin="0,12,0,0"
+            HorizontalScrollBarVisibility="Disabled"
+            VerticalScrollBarVisibility="Auto">
+        <Grid ColumnSpacing="16">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="320" />
                 <ColumnDefinition Width="*" />
@@ -107,7 +116,7 @@
             </StackPanel>
 
             <!-- Centres + editor -->
-            <Grid ColumnSpacing="16">
+            <Grid Grid.Column="1" ColumnSpacing="16">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="340" />
@@ -170,5 +179,6 @@
                 </StackPanel>
             </Grid>
         </Grid>
+        </ScrollViewer>
     </Grid>
 </Page>
