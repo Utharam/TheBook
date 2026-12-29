@@ -21,6 +21,16 @@
             <TextBox x:Name="NameBox" Header="Name" />
             <ComboBox x:Name="TypeBox" Header="Type" HorizontalAlignment="Stretch" />
             <CheckBox x:Name="GroupCheck" Content="Group (structural, not postable)" />
+            <StackPanel Spacing="2">
+                <CheckBox
+                    x:Name="BillWiseCheck"
+                    Content="Maintain bill-by-bill details"
+                    AutomationProperties.Name="Maintain bill-by-bill details" />
+                <TextBlock
+                    Text="For posting accounts such as debtors and creditors. Entry screens appear only while the F11 Bill-wise feature is on; this setting itself is always safe to change."
+                    TextWrapping="Wrap"
+                    Style="{StaticResource TheBook.HintTextBlockStyle}" />
+            </StackPanel>
             <ComboBox x:Name="ParentBox" Header="Parent group" HorizontalAlignment="Stretch" />
             <TextBox
                 x:Name="DescriptionBox"

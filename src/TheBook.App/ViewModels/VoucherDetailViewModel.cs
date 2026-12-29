@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using TheBook.Core;
 using TheBook.Core.Audit;
+using TheBook.Core.Bills;
 using TheBook.Core.CostCentres;
 using TheBook.Data;
 using TheBook.Data.Audit;
@@ -28,7 +29,8 @@ public sealed partial class VoucherLineRow : ObservableObject
         string creditText,
         string memo,
         string fxAnnotationText = "",
-        string costCentreAnnotationText = "")
+        string costCentreAnnotationText = "",
+        string billAnnotationText = "")
     {
         LineId = lineId;
         AccountId = accountId;
@@ -39,6 +41,7 @@ public sealed partial class VoucherLineRow : ObservableObject
         Memo = memo;
         FxAnnotationText = fxAnnotationText;
         CostCentreAnnotationText = costCentreAnnotationText;
+        BillAnnotationText = billAnnotationText;
     }
 
     public Guid LineId { get; }
@@ -75,6 +78,15 @@ public sealed partial class VoucherLineRow : ObservableObject
     public string CostCentreAnnotationText { get; }
 
     public bool HasCostCentres => !string.IsNullOrEmpty(CostCentreAnnotationText);
+
+    /// <summary>
+    /// Read-only bill allocation annotation for this line (for example
+    /// "Bill INV-001 (New Ref) — 1,000.00"), shown even when the Bill-wise
+    /// feature is later turned off, because posted allocations are history.
+    /// </summary>
+    public string BillAnnotationText { get; }
+
+    public bool HasBills => !string.IsNullOrEmpty(BillAnnotationText);
 
     [ObservableProperty]
     public partial bool IsSelected { get; set; }
@@ -438,7 +450,8 @@ public partial class VoucherDetailViewModel : ObservableObject
                 line.AmountMinor > 0 ? FormatMinor(line.AmountMinor, session.Settings) : string.Empty,
                 line.Memo ?? string.Empty,
                 FormatFxAnnotation(line, session.Settings),
-                FormatCostCentreAnnotation(line, centreLabels, session.Settings)));
+                FormatCostCentreAnnotation(line, centreLabels, session.Settings),
+                FormatBillAnnotation(line, session.Settings)));
         }
 
         if (Lines.Count > 0)
@@ -734,6 +747,38 @@ public partial class VoucherDetailViewModel : ObservableObject
             ? "CC: " + string.Join(" · ", allocations.Select(allocation =>
                 $"{centreLabels.GetValueOrDefault(allocation.CostCentreId, $"Cost centre {allocation.CostCentreId:N}")} — {FormatMinor(Math.Abs(allocation.AmountMinor), settings)}"))
             : string.Empty;
+
+    /// <summary>
+    /// Formats one line's bill allocations as positive magnitudes under the
+    /// line (the line's own Dr/Cr column carries the side), including bill
+    /// and due dates when known, or empty when unallocated.
+    /// </summary>
+    private static string FormatBillAnnotation(VoucherLine line, BookSettings settings) =>
+        line.BillAllocations is { Count: > 0 } allocations
+            ? string.Join(" · ", allocations.Select(allocation => FormatBillAllocation(allocation, settings)))
+            : string.Empty;
+
+    private static string FormatBillAllocation(VoucherLineBillAllocation allocation, BookSettings settings)
+    {
+        var amount = FormatMinor(Math.Abs(allocation.AmountMinor), settings);
+        var dates = string.Empty;
+        if (allocation.BillDate is DateOnly billDate)
+        {
+            dates = $" ({billDate:yyyy-MM-dd}";
+            dates += allocation.DueDate is DateOnly dueDate
+                ? $", due {dueDate:yyyy-MM-dd})"
+                : ")";
+        }
+
+        return allocation.Type switch
+        {
+            BillAllocationType.NewRef =>
+                $"Bill {allocation.BillNumber ?? "—"} (New Ref){dates} — {amount}",
+            BillAllocationType.AgainstRef =>
+                $"Bill {allocation.BillNumber ?? "—"} (Against Ref){dates} — {amount}",
+            _ => $"On Account — {amount}",
+        };
+    }
 
     private static string FormatMinor(long minor, BookSettings settings) =>
         new Money(minor, settings.DecimalPlaces, settings.Currency).Format(CultureInfo.CurrentCulture);

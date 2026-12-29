@@ -4,6 +4,7 @@ using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using TheBook.Core;
+using TheBook.Core.Bills;
 using TheBook.Core.CostCentres;
 using TheBook.Data;
 using TheBook.Reports;
@@ -45,13 +46,27 @@ public sealed partial class JournalLineRow : ObservableObject
             ? $"{(SideIndex == 0 ? "Debit" : "Credit")} · {AmountInput}"
             : $"{AccountLabel} · {(SideIndex == 0 ? "Debit" : "Credit")} · {AmountInput}";
 
-    /// <summary>Sets the picked account and refreshes the row's label.</summary>
+    /// <summary>
+    /// Sets the picked account and refreshes the row's label. Picking a
+    /// different account drops any bill allocations sized/referenced for the
+    /// old account, so a settlement can never land on the wrong ledger.
+    /// </summary>
     public void SetAccount(Account? account)
     {
+        var previousId = _account?.Id;
         _account = account;
+        if (previousId != account?.Id)
+        {
+            ClearBillAllocations();
+        }
+
         OnPropertyChanged(nameof(AccountId));
         OnPropertyChanged(nameof(AccountLabel));
+        OnPropertyChanged(nameof(IsBillWiseAccount));
     }
+
+    /// <summary>True when the picked account maintains bill-by-bill details.</summary>
+    public bool IsBillWiseAccount => _account is { IsBillWise: true };
 
     /// <summary>0 = debit, 1 = credit, mirrored by the row's ComboBox.</summary>
     [ObservableProperty]
@@ -185,6 +200,114 @@ public sealed partial class JournalLineRow : ObservableObject
         OnPropertyChanged(nameof(CostCentreAnnotationText));
     }
 
+    // ---- Bill allocation for this line (F11 Bill-wise) ----
+    // Magnitudes are stored positive; the sign is applied from Side when the
+    // draft is built, so flipping Dr/Cr invalidates the split (see below).
+
+    /// <summary>
+    /// One saved bill split on this line: a positive magnitude plus the bill
+    /// reference it needs. <see cref="BillNumber"/> is the display number
+    /// (new or existing bill); <see cref="NewBillNumber"/> is only set for
+    /// New Ref splits, where it becomes the posted bill's number.
+    /// </summary>
+    public sealed record RowBillAllocation(
+        BillAllocationType Type,
+        long AmountMinor,
+        Guid? BillId,
+        string? BillNumber,
+        string? NewBillNumber,
+        DateOnly? BillDate,
+        DateOnly? DueDate,
+        string AmountText);
+
+    private readonly List<RowBillAllocation> _billAllocations = [];
+
+    /// <summary>The saved bill splits on this line (empty = unallocated).</summary>
+    public IReadOnlyList<RowBillAllocation> BillAllocations => _billAllocations;
+
+    /// <summary>
+    /// True while the Bill-wise feature is on and the picked account is
+    /// bill-wise; drives the Bill button (and Alt+B).
+    /// </summary>
+    [ObservableProperty]
+    public partial bool ShowBillButton { get; set; }
+
+    public bool HasBillAllocations => _billAllocations.Count > 0;
+
+    /// <summary>Compact chip text: "No bill allocation", a bill number/"On Account", or "n bills".</summary>
+    public string BillChipText
+    {
+        get
+        {
+            if (_billAllocations.Count == 0)
+            {
+                return "No bill allocation";
+            }
+
+            if (_billAllocations.Count == 1)
+            {
+                var only = _billAllocations[0];
+                return only.Type == BillAllocationType.OnAccount
+                    ? "On Account"
+                    : !string.IsNullOrWhiteSpace(only.BillNumber)
+                        ? only.BillNumber!
+                        : "1 bill";
+            }
+
+            var totalText = !string.IsNullOrEmpty(BillTotalText)
+                ? BillTotalText
+                : _billAllocations[0].AmountText;
+            return $"{_billAllocations.Count} bills · {totalText}";
+        }
+    }
+
+    /// <summary>
+    /// Summed chip amount in the book's formatting, set by the view model when
+    /// allocations are assigned; falls back to the first split's text.
+    /// </summary>
+    public string BillTotalText { get; set; } = string.Empty;
+
+    /// <summary>Detailed annotation, e.g. "Bill: INV-001 (New Ref) — 5,000.00".</summary>
+    public string BillAnnotationText => _billAllocations.Count == 0
+        ? string.Empty
+        : "Bill: " + string.Join(" · ", _billAllocations.Select(FormatBillAllocation));
+
+    private static string FormatBillAllocation(RowBillAllocation allocation) => allocation.Type switch
+    {
+        BillAllocationType.NewRef =>
+            $"Bill {allocation.BillNumber} (New Ref) — {allocation.AmountText}",
+        BillAllocationType.AgainstRef =>
+            $"Bill {allocation.BillNumber} (Against Ref) — {allocation.AmountText}",
+        _ => $"On Account — {allocation.AmountText}",
+    };
+
+    /// <summary>Replaces this line's bill splits and refreshes the chip/annotation.</summary>
+    public void SetBillAllocations(IEnumerable<RowBillAllocation> allocations)
+    {
+        _billAllocations.Clear();
+        _billAllocations.AddRange(allocations);
+        NotifyBillChanged();
+    }
+
+    /// <summary>Removes every bill split, returning the line to unallocated.</summary>
+    public void ClearBillAllocations()
+    {
+        if (_billAllocations.Count == 0)
+        {
+            return;
+        }
+
+        _billAllocations.Clear();
+        NotifyBillChanged();
+    }
+
+    private void NotifyBillChanged()
+    {
+        OnPropertyChanged(nameof(HasBillAllocations));
+        OnPropertyChanged(nameof(BillChipText));
+        OnPropertyChanged(nameof(BillAnnotationText));
+    }
+
     partial void OnAmountInputChanged(string value)
     {
         // Editing the amount invalidates any split that was sized to the old
@@ -192,6 +315,22 @@ public sealed partial class JournalLineRow : ObservableObject
         if (_costAllocations.Count > 0)
         {
             ClearCostAllocations();
+        }
+
+        if (_billAllocations.Count > 0)
+        {
+            ClearBillAllocations();
+        }
+    }
+
+    partial void OnSideIndexChanged(int value)
+    {
+        // A bill split's sign eligibility (especially Against Ref) depends on
+        // the side, so flipping Dr/Cr drops the unsaved splits like an
+        // amount edit does.
+        if (_billAllocations.Count > 0)
+        {
+            ClearBillAllocations();
         }
     }
 
@@ -211,7 +350,7 @@ public sealed partial class JournalLineRow : ObservableObject
 }
 
 /// <summary>The read-only preview of one drafted line, with natural amounts.</summary>
-public sealed record JournalPreviewRow(string AccountLabel, string SideText, string AmountText, string Memo, string FxAnnotation = "", string CostCentreAnnotation = "");
+public sealed record JournalPreviewRow(string AccountLabel, string SideText, string AmountText, string Memo, string FxAnnotation = "", string CostCentreAnnotation = "", string BillAnnotation = "");
 
 /// <summary>
 /// A request to open the New entry page with an initial voucher type and,
@@ -363,6 +502,10 @@ public partial class ManualJournalViewModel : ObservableObject
     [ObservableProperty]
     public partial bool IsCostCentresEnabled { get; set; }
 
+    /// <summary>True while the book's Bill-wise feature (F11) is on; drives the per-line Bill editor on bill-wise accounts.</summary>
+    [ObservableProperty]
+    public partial bool IsBillByBillEnabled { get; set; }
+
     /// <summary>The line whose FX details the editor panel is editing, if any.</summary>
     [ObservableProperty]
     public partial JournalLineRow? SelectedFxRow { get; set; }
@@ -402,6 +545,7 @@ public partial class ManualJournalViewModel : ObservableObject
             _features = _shell.Features;
             IsFxEnabled = _features.FxEnabled;
             IsCostCentresEnabled = _features.CostCentresEnabled;
+            IsBillByBillEnabled = _features.BillByBillEnabled;
             OnPropertyChanged(nameof(SalesPurchaseEnabled));
             AvailableTypes = _features.SalesPurchaseEnabled
                 ? EntryTypes
@@ -412,12 +556,20 @@ public partial class ManualJournalViewModel : ObservableObject
                 // Forex is switched off so the user can open the editor and Clear FX.
                 row.ShowFxButton = IsFxEnabled || row.HasFx;
                 row.ShowCcButton = IsCostCentresEnabled;
+                row.ShowBillButton = IsBillByBillEnabled && row.IsBillWiseAccount;
                 if (!IsCostCentresEnabled)
                 {
                     // Hide-only: unsaved draft splits are dropped so posting can
                     // never carry allocations the book no longer accepts. Posted
                     // vouchers are untouched (see Voucher Detail).
                     row.ClearCostAllocations();
+                }
+
+                if (!IsBillByBillEnabled)
+                {
+                    // Hide-only, same as cost centres: unsaved bill splits are
+                    // dropped; posted bills/allocations stay as history.
+                    row.ClearBillAllocations();
                 }
             }
 
@@ -531,6 +683,7 @@ public partial class ManualJournalViewModel : ObservableObject
         IsDirty = false;
         Voucher? source = null;
         var skippedFx = false;
+        var skippedBills = false;
         try
         {
             // Duplicating always opens as a Journal; otherwise unsupported types
@@ -684,6 +837,14 @@ public partial class ManualJournalViewModel : ObservableObject
                     _accounts.TryGetValue(line.AccountId, out var account);
                     var row = new JournalLineRow { Choices = AccountChoices, ShowFxButton = IsFxEnabled, ShowCcButton = IsCostCentresEnabled };
                     row.SetAccount(account);
+                    row.ShowBillButton = IsBillByBillEnabled && row.IsBillWiseAccount;
+                    if (line.BillAllocations is { Count: > 0 })
+                    {
+                        // Bill allocations are settlement/creation specific to
+                        // the original voucher and are never copied; the user
+                        // reallocates with Alt+B on the new draft.
+                        skippedBills = true;
+                    }
                     row.SideIndex = line.AmountMinor < 0 ? 0 : 1;
                     row.AmountInput = FormatMinor(Math.Abs(line.AmountMinor));
                     row.Memo = line.Memo ?? string.Empty;
@@ -720,9 +881,16 @@ public partial class ManualJournalViewModel : ObservableObject
                     Lines.Add(row);
                 }
 
-                StatusText = skippedFx
-                    ? $"Duplicating voucher {source.Number} — Forex is off (F11), so foreign-currency details were not copied. Review the draft before posting."
-                    : $"Duplicating voucher {source.Number} — review the draft before posting.";
+                StatusText = $"Duplicating voucher {source.Number} — review the draft before posting.";
+                if (skippedFx)
+                {
+                    StatusText += " Forex is off (F11), so foreign-currency details were not copied.";
+                }
+
+                if (skippedBills)
+                {
+                    StatusText += " Bill allocations were not copied — re-enter them with Alt+B where needed.";
+                }
             }
 
             Recalculate();
@@ -1072,6 +1240,7 @@ public partial class ManualJournalViewModel : ObservableObject
                 string.IsNullOrWhiteSpace(row.Memo) &&
                 !row.HasFx &&
                 !row.HasCostAllocations &&
+                !row.HasBillAllocations &&
                 !_touchedRows.Contains(row))
             {
                 continue;
@@ -1166,6 +1335,49 @@ public partial class ManualJournalViewModel : ObservableObject
                 };
             }
 
+            var isBillWiseAccount = _accounts.TryGetValue(row.AccountId.Value, out var lineAccount) &&
+                                      lineAccount.IsBillWise;
+            if (IsBillByBillEnabled && isBillWiseAccount)
+            {
+                if (!row.HasBillAllocations)
+                {
+                    invalidLineCount++;
+                    if (reportError)
+                    {
+                        lineErrors.Add($"Line {i + 1}: bill-wise account requires a bill allocation (Alt+B).");
+                    }
+
+                    continue;
+                }
+
+                var billTotal = row.BillAllocations.Sum(allocation => allocation.AmountMinor);
+                if (billTotal != minor)
+                {
+                    invalidLineCount++;
+                    if (reportError)
+                    {
+                        lineErrors.Add($"Line {i + 1}: bill splits add up to {FormatMinor(billTotal)}, not the line amount {FormatMinor(minor)}. Reopen the Bill editor (Alt+B).");
+                    }
+
+                    continue;
+                }
+
+                draftLine = draftLine with { BillAllocations = GetSignedBillAllocations(row) };
+            }
+            else if (row.HasBillAllocations)
+            {
+                // Stale splits (feature turned off or account changed) must
+                // never post; the refresh/account paths clear them, so this
+                // is a defensive guard with a clear remedy.
+                invalidLineCount++;
+                if (reportError)
+                {
+                    lineErrors.Add($"Line {i + 1}: bill allocations need the Bill-wise feature (F11) and a bill-wise account. Clear them with Alt+B, or turn the feature on.");
+                }
+
+                continue;
+            }
+
             drafts.Add(draftLine);
         }
 
@@ -1223,11 +1435,31 @@ public partial class ManualJournalViewModel : ObservableObject
     private void RebuildPreview(List<VoucherLineDraft> drafts)
     {
         Preview.Clear();
+        var consumedRows = new HashSet<JournalLineRow>();
         foreach (var draft in drafts)
         {
             var label = _accounts.TryGetValue(draft.AccountId, out var account)
                 ? $"{account.Code} {account.Name}"
                 : "(unknown account)";
+
+            // Bill inputs lose the Against Ref bill number (only the id is
+            // posted), so the preview annotation comes from the source row
+            // that produced this draft.
+            var billAnnotation = string.Empty;
+            if (draft.BillAllocations is { Count: > 0 })
+            {
+                var sourceRow = Lines.FirstOrDefault(candidate =>
+                    !consumedRows.Contains(candidate) &&
+                    candidate.AccountId == draft.AccountId &&
+                    candidate.HasBillAllocations &&
+                    candidate.BillAllocations.Sum(allocation => allocation.AmountMinor) == Math.Abs(draft.AmountMinor));
+                if (sourceRow is not null)
+                {
+                    consumedRows.Add(sourceRow);
+                    billAnnotation = sourceRow.BillAnnotationText;
+                }
+            }
+
             Preview.Add(new JournalPreviewRow(
                 label,
                 draft.AmountMinor < 0 ? "Dr" : "Cr",
@@ -1236,7 +1468,8 @@ public partial class ManualJournalViewModel : ObservableObject
                 FormatFxAnnotation(draft),
                 draft.CostAllocations is { Count: > 0 } splits
                     ? "CC: " + string.Join(" · ", splits.Select(split => $"{split.CostCentreId:N} — {FormatMinor(Math.Abs(split.AmountMinor))}"))
-                    : string.Empty));
+                    : string.Empty,
+                billAnnotation));
         }
     }
 
@@ -1247,6 +1480,7 @@ public partial class ManualJournalViewModel : ObservableObject
             Choices = AccountChoices,
             ShowFxButton = IsFxEnabled,
             ShowCcButton = IsCostCentresEnabled,
+            ShowBillButton = false,
             SideIndex = Lines.Count % 2 == 0 ? 0 : 1,
         };
         AttachRow(row);
@@ -1289,6 +1523,84 @@ public partial class ManualJournalViewModel : ObservableObject
             FormatMinor(Math.Abs(allocation.AmountMinor)))));
         MarkDirtyIfReady();
         Recalculate();
+    }
+
+    /// <summary>
+    /// Parses a row's amount as a positive magnitude for the Bill editor.
+    /// Returns false (with guidance in <see cref="ErrorText"/>) when the
+    /// feature is off, the account is not bill-wise, or the amount is absent
+    /// or invalid, so the dialog never opens on a line it cannot split.
+    /// </summary>
+    public bool TryGetRowBillAmountMinor(JournalLineRow row, out long amountMinor)
+    {
+        amountMinor = 0;
+        if (!IsBillByBillEnabled)
+        {
+            ErrorText = "Bill-wise is turned off for this book (F11). Enable it there to allocate a line bill-by-bill.";
+            return false;
+        }
+
+        if (!row.IsBillWiseAccount)
+        {
+            ErrorText = "Pick a bill-wise account first — bill allocation (Alt+B) only applies to accounts that maintain bill-by-bill details.";
+            return false;
+        }
+
+        if (_settings is null ||
+            !AmountExpression.TryEvaluateMinor(row.AmountInput, _settings.DecimalPlaces, CultureInfo.CurrentCulture, out amountMinor) ||
+            amountMinor <= 0)
+        {
+            ErrorText = "Enter a positive amount on the line first, then press Bill (Alt+B) to allocate it bill-by-bill.";
+            return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>Stores dialog-approved signed bill splits on a row as positive magnitudes.</summary>
+    public void ApplyBillAllocations(JournalLineRow row, IReadOnlyList<BillAllocationInput> signed, IReadOnlyDictionary<Guid, string> billLabels)
+    {
+        row.BillTotalText = FormatMinor(signed.Sum(allocation => Math.Abs(allocation.AmountMinor)));
+        row.SetBillAllocations(signed.Select(allocation => new JournalLineRow.RowBillAllocation(
+            allocation.Type,
+            Math.Abs(allocation.AmountMinor),
+            allocation.BillId,
+            allocation.Type == BillAllocationType.NewRef
+                ? allocation.NewBillNumber
+                : allocation.BillId is Guid billId
+                    ? billLabels.GetValueOrDefault(billId, $"Bill {billId:N}")
+                    : null,
+            allocation.Type == BillAllocationType.NewRef ? allocation.NewBillNumber : null,
+            allocation.NewBillDate,
+            allocation.NewDueDate,
+            FormatMinor(Math.Abs(allocation.AmountMinor)))));
+        MarkDirtyIfReady();
+        Recalculate();
+    }
+
+    /// <summary>Signs a row's stored bill splits from its Dr/Cr side for posting.</summary>
+    public IReadOnlyList<BillAllocationInput> GetSignedBillAllocations(JournalLineRow row)
+    {
+        var sign = row.Side == DebitCredit.Debit ? -1L : 1L;
+        return row.BillAllocations
+            .Select(allocation => allocation.Type switch
+            {
+                BillAllocationType.NewRef => new BillAllocationInput(
+                    allocation.Type,
+                    sign * allocation.AmountMinor,
+                    null,
+                    allocation.NewBillNumber,
+                    allocation.BillDate,
+                    allocation.DueDate),
+                BillAllocationType.AgainstRef => new BillAllocationInput(
+                    allocation.Type,
+                    sign * allocation.AmountMinor,
+                    allocation.BillId),
+                _ => new BillAllocationInput(
+                    allocation.Type,
+                    sign * allocation.AmountMinor),
+            })
+            .ToList();
     }
 
     /// <summary>Normalises a typed amount or expression (for example 1200+18%) to money.</summary>
@@ -1398,6 +1710,7 @@ public partial class ManualJournalViewModel : ObservableObject
         {
             _touchedRows.Add(row);
             row.ShowFxButton = IsFxEnabled || row.HasFx;
+            row.ShowBillButton = IsBillByBillEnabled && row.IsBillWiseAccount;
         }
 
         MarkDirtyIfReady();

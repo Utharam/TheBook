@@ -279,6 +279,13 @@
                                                         FontSize="11"
                                                         Foreground="{ThemeResource TheBook.InkSecondaryBrush}"
                                                         Visibility="{Binding HasCostCentres, Converter={StaticResource BoolToVisibility}}" />
+                                                    <TextBlock
+                                                        Text="{Binding BillAnnotationText}"
+                                                        TextWrapping="Wrap"
+                                                        FontFamily="{StaticResource TheBook.MonoFontFamily}"
+                                                        FontSize="11"
+                                                        Foreground="{ThemeResource TheBook.InkSecondaryBrush}"
+                                                        Visibility="{Binding HasBills, Converter={StaticResource BoolToVisibility}}" />
                                                 </StackPanel>
                                                 <TextBlock
                                                     Grid.Column="1"

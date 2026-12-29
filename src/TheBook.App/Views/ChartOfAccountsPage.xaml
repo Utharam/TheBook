@@ -112,6 +112,18 @@
                             <StackPanel Orientation="Horizontal" Spacing="8">
                                 <TextBlock Text="{Binding Account.Code}" MinWidth="44" />
                                 <TextBlock Text="{Binding Account.Name}" />
+                                <Border
+                                    Background="{ThemeResource TheBook.AccentSoftBrush}"
+                                    CornerRadius="999"
+                                    Padding="8,1"
+                                    VerticalAlignment="Center"
+                                    Visibility="{Binding Account.IsBillWise, Converter={StaticResource BoolToVisibility}}">
+                                    <TextBlock
+                                        Text="Bill-wise"
+                                        FontSize="10"
+                                        FontWeight="SemiBold"
+                                        Foreground="{ThemeResource TheBook.AccentInkBrush}" />
+                                </Border>
                             </StackPanel>
                         </TreeViewItem>
                     </DataTemplate>
@@ -131,6 +143,18 @@
                         <StackPanel Orientation="Horizontal" Spacing="8">
                             <TextBlock Text="{Binding Account.Code}" MinWidth="44" />
                             <TextBlock Text="{Binding Account.Name}" />
+                            <Border
+                                Background="{ThemeResource TheBook.AccentSoftBrush}"
+                                CornerRadius="999"
+                                Padding="8,1"
+                                VerticalAlignment="Center"
+                                Visibility="{Binding Account.IsBillWise, Converter={StaticResource BoolToVisibility}}">
+                                <TextBlock
+                                    Text="Bill-wise"
+                                    FontSize="10"
+                                    FontWeight="SemiBold"
+                                    Foreground="{ThemeResource TheBook.AccentInkBrush}" />
+                            </Border>
                         </StackPanel>
                     </DataTemplate>
                 </ListView.ItemTemplate>
@@ -159,6 +183,9 @@
                             Style="{StaticResource TheBook.HintTextBlockStyle}" />
                         <TextBlock
                             Text="{Binding ActiveStatusText}"
+                            Style="{StaticResource TheBook.HintTextBlockStyle}" />
+                        <TextBlock
+                            Text="{Binding BillWiseStatusText}"
                             Style="{StaticResource TheBook.HintTextBlockStyle}" />
                         <Button
                             Content="Set opening balance..."

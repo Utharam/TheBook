@@ -94,10 +94,10 @@
                 <ToggleSwitch
                     x:Name="BillByBillToggle"
                     Header="Bill-wise details"
-                    IsEnabled="False"
-                    AutomationProperties.Name="Bill-wise planned" />
+                    Toggled="OnFeatureToggled"
+                    AutomationProperties.Name="Bill-wise enabled" />
                 <TextBlock
-                    Text="Planned — bill allocation screens are not in this release, so there is nothing to switch on yet."
+                    Text="When on, a journal line on a bill-wise account must carry a bill allocation (Alt+B): a new bill, a settlement against an open bill, or an amount on account. Turning it off only hides the allocation screens — bills and allocations already posted stay untouched and still show on vouchers."
                     TextWrapping="Wrap"
                     Style="{StaticResource TheBook.HintTextBlockStyle}" />
             </StackPanel>

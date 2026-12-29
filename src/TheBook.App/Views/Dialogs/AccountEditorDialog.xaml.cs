@@ -32,6 +32,10 @@ public sealed partial class AccountEditorDialog : ContentDialog
         NameBox.Text = initial.Name;
         DescriptionBox.Text = initial.Description ?? string.Empty;
         GroupCheck.IsChecked = initial.IsGroup;
+        BillWiseCheck.IsChecked = initial.IsBillWise && !initial.IsGroup;
+        UpdateBillWiseCheck();
+        GroupCheck.Checked += OnGroupCheckedChanged;
+        GroupCheck.Unchecked += OnGroupCheckedChanged;
 
         TypeBox.ItemsSource = Enum.GetValues<AccountType>().ToList();
         TypeBox.SelectedItem = initial.Type;
@@ -43,6 +47,18 @@ public sealed partial class AccountEditorDialog : ContentDialog
 
         PrimaryButtonClick += OnPrimaryButtonClick;
         Opened += OnOpened;
+    }
+
+    private void OnGroupCheckedChanged(object sender, RoutedEventArgs args) => UpdateBillWiseCheck();
+
+    private void UpdateBillWiseCheck()
+    {
+        var isGroup = GroupCheck.IsChecked == true;
+        BillWiseCheck.IsEnabled = !isGroup;
+        if (isGroup)
+        {
+            BillWiseCheck.IsChecked = false;
+        }
     }
 
     private void OnOpened(ContentDialog sender, ContentDialogOpenedEventArgs args)
@@ -70,7 +86,8 @@ public sealed partial class AccountEditorDialog : ContentDialog
             NameBox.Text.Trim(),
             TypeBox.SelectedItem is AccountType type ? type : AccountType.Asset,
             GroupCheck.IsChecked == true,
-            string.IsNullOrWhiteSpace(DescriptionBox.Text) ? null : DescriptionBox.Text.Trim());
+            string.IsNullOrWhiteSpace(DescriptionBox.Text) ? null : DescriptionBox.Text.Trim(),
+            BillWiseCheck.IsChecked == true && GroupCheck.IsChecked != true);
 
         var errors = _validate(draft);
         if (errors.Count > 0)

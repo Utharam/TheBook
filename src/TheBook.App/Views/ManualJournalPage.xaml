@@ -131,6 +131,7 @@
                                 <ColumnDefinition Width="1.5*" />
                                 <ColumnDefinition Width="52" />
                                 <ColumnDefinition Width="118" />
+                                <ColumnDefinition Width="150" />
                                 <ColumnDefinition Width="44" />
                             </Grid.ColumnDefinitions>
                             <TextBlock Text="ACCOUNT" Style="{StaticResource MetaLabelStyle}" />
@@ -139,6 +140,7 @@
                             <TextBlock Grid.Column="3" Text="MEMO" Margin="8,0,0,0" Style="{StaticResource MetaLabelStyle}" />
                             <TextBlock Grid.Column="4" Text="FX" Margin="8,0,0,0" Style="{StaticResource MetaLabelStyle}" HorizontalAlignment="Center" />
                             <TextBlock Grid.Column="5" Text="COST CTR" Margin="8,0,0,0" Style="{StaticResource MetaLabelStyle}" HorizontalAlignment="Center" />
+                            <TextBlock Grid.Column="6" Text="BILL" Margin="8,0,0,0" Style="{StaticResource MetaLabelStyle}" HorizontalAlignment="Center" />
                         </Grid>
                         <Border Height="1" Background="{ThemeResource TheBook.LineBrush}" />
 
@@ -159,6 +161,7 @@
                                             <ColumnDefinition Width="1.5*" />
                                             <ColumnDefinition Width="52" />
                                             <ColumnDefinition Width="118" />
+                                            <ColumnDefinition Width="150" />
                                             <ColumnDefinition Width="44" />
                                         </Grid.ColumnDefinitions>
                                         <controls:AccountComboPicker
@@ -210,6 +213,15 @@
                                             AutomationProperties.Name="Cost centre allocation" />
                                         <Button
                                             Grid.Column="6"
+                                            Tag="Bill"
+                                            Content="{Binding BillChipText}"
+                                            Margin="8,0,0,0"
+                                            Click="OnBillClick"
+                                            Visibility="{Binding ShowBillButton, Converter={StaticResource BoolToVisibility}}"
+                                            ToolTipService.ToolTip="Allocate this line bill-by-bill (Alt+B)"
+                                            AutomationProperties.Name="Bill allocation" />
+                                        <Button
+                                            Grid.Column="7"
                                             Tag="Remove"
                                             Content="&#xE711;"
                                             FontFamily="{ThemeResource SymbolThemeFontFamily}"
@@ -233,6 +245,13 @@
                                         FontSize="11"
                                         Foreground="{ThemeResource TheBook.InkSecondaryBrush}"
                                         Visibility="{Binding HasCostAllocations, Converter={StaticResource BoolToVisibility}}" />
+                                    <TextBlock
+                                        Text="{Binding BillAnnotationText}"
+                                        Margin="0,2,0,0"
+                                        FontFamily="{StaticResource TheBook.MonoFontFamily}"
+                                        FontSize="11"
+                                        Foreground="{ThemeResource TheBook.InkSecondaryBrush}"
+                                        Visibility="{Binding HasBillAllocations, Converter={StaticResource BoolToVisibility}}" />
                                     </StackPanel>
                                 </DataTemplate>
                             </ListView.ItemTemplate>

@@ -14,7 +14,8 @@ public sealed record AccountDraft(
     string Name,
     AccountType Type,
     bool IsGroup,
-    string? Description);
+    string? Description,
+    bool IsBillWise = false);
 
 /// <summary>
 /// Edits the chart of accounts through the same structural rules the ledger
@@ -49,6 +50,7 @@ public partial class ChartOfAccountsViewModel : ObservableObject
         OnPropertyChanged(nameof(HasSelectedAccount));
         OnPropertyChanged(nameof(CanSetOpeningBalance));
         OnPropertyChanged(nameof(ActiveStatusText));
+        OnPropertyChanged(nameof(BillWiseStatusText));
     }
 
     /// <summary>True when an account is selected in the tree.</summary>
@@ -61,6 +63,19 @@ public partial class ChartOfAccountsViewModel : ObservableObject
     public string ActiveStatusText => SelectedAccount is null
         ? string.Empty
         : SelectedAccount.Account.IsActive ? "Active" : "Inactive";
+
+    /// <summary>
+    /// Bill-wise state of the selected account. The master flag can be seen
+    /// and edited even while the F11 Bill-wise feature is off — the feature
+    /// only hides the entry screens, never the account's stored setting.
+    /// </summary>
+    public string BillWiseStatusText => SelectedAccount is null
+        ? string.Empty
+        : SelectedAccount.Account.IsBillWise
+            ? "Bill-wise: bill-by-bill details maintained"
+            : SelectedAccount.Account.IsGroup
+                ? "Bill-wise: not applicable (group)"
+                : "Bill-wise: not maintained";
 
     [ObservableProperty]
     public partial string FilterText { get; set; } = string.Empty;
@@ -147,6 +162,11 @@ public partial class ChartOfAccountsViewModel : ObservableObject
             errors.Add("Enter an account name.");
         }
 
+        if (draft.IsGroup && draft.IsBillWise)
+        {
+            errors.Add("A group account cannot maintain bill-by-bill details. Uncheck Group, or uncheck \"Maintain bill-by-bill details\".");
+        }
+
         var candidate = new Account(
             draft.Id ?? Guid.NewGuid(),
             draft.ParentId,
@@ -155,7 +175,8 @@ public partial class ChartOfAccountsViewModel : ObservableObject
             draft.Type,
             draft.IsGroup,
             true,
-            draft.Description);
+            draft.Description,
+            draft.IsBillWise);
 
         var tree = draft.Id is Guid existingId
             ? Accounts.Select(account => account.Id == existingId ? candidate : account).ToList()
@@ -205,7 +226,8 @@ public partial class ChartOfAccountsViewModel : ObservableObject
                 account.Name,
                 account.Type,
                 account.IsGroup,
-                account.Description);
+                account.Description,
+                account.IsBillWise);
 
         var draft = await EditRequested(seed);
         if (draft is not null)
@@ -334,7 +356,8 @@ public partial class ChartOfAccountsViewModel : ObservableObject
             draft.Type,
             draft.IsGroup,
             existing?.IsActive ?? true,
-            draft.Description);
+            draft.Description,
+            draft.IsBillWise && !draft.IsGroup);
 
         var repository = new AccountRepository(session);
         if (draft.Id is null)

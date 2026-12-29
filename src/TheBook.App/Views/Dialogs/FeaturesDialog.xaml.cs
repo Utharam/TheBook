@@ -10,9 +10,8 @@ namespace TheBook_App.Views.Dialogs;
 /// <summary>
 /// The F11 Features dialog: per-book, hide-only feature flags persisted through
 /// <see cref="BookFeaturesRepository"/> (which also writes the feature_toggled
-/// audit event atomically). Sales &amp; Purchase, Forex and Cost Centres are
-/// wired; Bill-wise is shown as planned, and
-/// Inventory stays read-only and out of scope. Esc cancels via the standard
+/// audit event atomically). Sales &amp; Purchase, Forex, Cost Centres and
+/// Bill-wise are wired; Inventory stays read-only and out of scope. Esc cancels via the standard
 /// ContentDialog close button; a failed save keeps the dialog open.
 /// </summary>
 public sealed partial class FeaturesDialog : ContentDialog
@@ -38,9 +37,6 @@ public sealed partial class FeaturesDialog : ContentDialog
 
     /// <summary>The saved features; set only after the repository accepted them.</summary>
     public BookFeatures? ResultFeatures { get; private set; }
-
-    /// <summary>Stored bill-wise flag, shown on the disabled planned toggle.</summary>
-    public bool PlannedBillByBillOn => _original.BillByBillEnabled;
 
     /// <summary>Shows the dialog over <paramref name="xamlRoot"/> and returns the saved features, if any.</summary>
     public static async Task<BookFeatures?> ShowAsync(XamlRoot xamlRoot, BookSession session)
@@ -156,13 +152,13 @@ public sealed partial class FeaturesDialog : ContentDialog
                 await new CostCentreRepository(_session).EnsurePrimaryCategoryAsync();
             }
 
-            // Preserve the planned Bill-wise flag exactly as stored: this
-            // dialog owns Sales & Purchase, Forex, Cost Centres, and the FX
-            // gain/loss account.
+            // This dialog owns Sales & Purchase, Forex, Cost Centres,
+            // Bill-wise, and the FX gain/loss account.
             var features = _original with
             {
                 SalesPurchaseEnabled = SalesPurchaseToggle.IsOn,
                 CostCentresEnabled = CostCentresToggle.IsOn,
+                BillByBillEnabled = BillByBillToggle.IsOn,
                 FxEnabled = FxToggle.IsOn,
                 // Keep the picked account even while Forex is off, so turning
                 // Forex back on later restores the same reservation. The id is

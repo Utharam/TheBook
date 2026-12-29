@@ -57,6 +57,11 @@ public sealed partial class ManualJournalPage : Page, INavigationGuard, IShortcu
                 hints += "Alt+C Cost centre    ";
             }
 
+            if (_viewModel.IsBillByBillEnabled)
+            {
+                hints += "Alt+B Bill    ";
+            }
+
             return hints + "Ctrl+Del Remove line    F2 Date    F4–F9 Type    Ctrl+Enter Post    Esc Back";
         }
     }
@@ -167,6 +172,50 @@ public sealed partial class ManualJournalPage : Page, INavigationGuard, IShortcu
         {
             _viewModel.OpenFxEditor(row);
             FocusFxCurrency();
+        }
+    }
+
+    private async void OnBillClick(object sender, RoutedEventArgs args)
+    {
+        if ((sender as FrameworkElement)?.DataContext is JournalLineRow row)
+        {
+            await OpenBillAllocationAsync(row);
+        }
+    }
+
+    /// <summary>Opens the bill allocation dialog for one line (Bill button or Alt+B).</summary>
+    private async Task OpenBillAllocationAsync(JournalLineRow row)
+    {
+        var session = _shell.Session;
+        if (session is null || row.AccountId is null || !_viewModel.TryGetRowBillAmountMinor(row, out var amountMinor))
+        {
+            return; // guidance is already in the view model's ErrorText
+        }
+
+        if (XamlRoot is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var (allocations, labels) = await BillAllocationDialog.ShowAsync(
+                XamlRoot,
+                session,
+                row.AccountId.Value,
+                row.Side == DebitCredit.Debit,
+                amountMinor,
+                string.IsNullOrEmpty(row.AccountLabel) ? "This line" : row.AccountLabel,
+                DateOnly.FromDateTime(_viewModel.Date.Date),
+                _viewModel.GetSignedBillAllocations(row));
+            if (allocations is not null)
+            {
+                _viewModel.ApplyBillAllocations(row, allocations, labels);
+            }
+        }
+        catch (Exception exception) when (exception is IOException or InvalidOperationException)
+        {
+            _viewModel.ErrorText = "The bill allocation could not be opened: " + exception.Message;
         }
     }
 
@@ -368,6 +417,13 @@ public sealed partial class ManualJournalPage : Page, INavigationGuard, IShortcu
             return;
         }
 
+        if (e.Key == VirtualKey.B && IsKeyDown(VirtualKey.Menu) && _viewModel.IsBillByBillEnabled && row.IsBillWiseAccount)
+        {
+            e.Handled = true;
+            await OpenBillAllocationAsync(row);
+            return;
+        }
+
         if (e.Key == VirtualKey.C && IsKeyDown(VirtualKey.Menu) && _viewModel.IsCostCentresEnabled)
         {
             // Alt+C must win over the plain C side-switch below.
@@ -484,7 +540,7 @@ public sealed partial class ManualJournalPage : Page, INavigationGuard, IShortcu
         {
             if (source is FrameworkElement element &&
                 element.Tag is string tag &&
-                tag is "Account" or "Side" or "Amount" or "Memo" or "Cc" or "Remove")
+                tag is "Account" or "Side" or "Amount" or "Memo" or "Cc" or "Bill" or "Remove")
             {
                 return element;
             }
