@@ -101,6 +101,32 @@ public partial class BalanceSheetViewModel : ObservableObject
     public partial string StatusText { get; set; } = string.Empty;
 
     [ObservableProperty]
+    public partial string ViewFeedbackText { get; set; } = string.Empty;
+
+    public Visibility ViewFeedbackVisibility =>
+        string.IsNullOrWhiteSpace(ViewFeedbackText) ? Visibility.Collapsed : Visibility.Visible;
+
+    partial void OnViewFeedbackTextChanged(string value) =>
+        OnPropertyChanged(nameof(ViewFeedbackVisibility));
+
+    /// <summary>Raised when the saved-views list for the balance sheet changes.</summary>
+    public event Action? SavedViewsChanged;
+
+    /// <summary>Saved views belonging to the balance sheet, ordered by name.</summary>
+    public IReadOnlyList<SavedViewItem> SavedViews { get; private set; } = [];
+
+    /// <summary>Total saved views across all reports in the current book (for the 50-view cap).</summary>
+    public int TotalSavedViewCount { get; private set; }
+
+    public bool IsSavedViewsAtCapacity =>
+        TotalSavedViewCount >= SavedReportViews.MaxViewsPerBook;
+
+    public IReadOnlyList<string> SavedViewNames =>
+        SavedViews.Select(item => item.Name).ToList();
+
+    public bool HasBook => _shell.Session is not null;
+
+    [ObservableProperty]
     public partial string EmptyStateText { get; set; } = string.Empty;
 
     [ObservableProperty]
@@ -133,7 +159,10 @@ public partial class BalanceSheetViewModel : ObservableObject
     partial void OnSortIndexChanged(int value)
     {
         OnPropertyChanged(nameof(SortMode));
-        HandleFindChanged();
+        if (!_suppressOptionWrites)
+        {
+            HandleFindChanged();
+        }
     }
 
     /// <summary>Clears the account filter text without closing the Find bar.</summary>
@@ -226,7 +255,191 @@ public partial class BalanceSheetViewModel : ObservableObject
         }
 
         await ReloadAsync();
+        RefreshSavedViews(preferences.SavedViews);
         _ready = true;
+    }
+
+    private void RefreshSavedViews(IReadOnlyList<SavedReportView>? allViews)
+    {
+        var nonNull = (allViews ?? []).Where(v => v is not null).ToList();
+        TotalSavedViewCount = nonNull.Count;
+        SavedViews = SavedReportViews.ForReport(nonNull, SavedReportViewTags.BalanceSheet)
+            .Select(view => new SavedViewItem(
+                view.Id,
+                view.Name,
+                ReportFormatting.DescribeSavedView(view),
+                view))
+            .ToList();
+        OnPropertyChanged(nameof(SavedViews));
+        OnPropertyChanged(nameof(TotalSavedViewCount));
+        OnPropertyChanged(nameof(IsSavedViewsAtCapacity));
+        OnPropertyChanged(nameof(SavedViewNames));
+        SavedViewsChanged?.Invoke();
+    }
+
+    public string DescribeCurrentView() =>
+        ReportFormatting.DescribeSavedView(CaptureCurrentView(string.Empty));
+
+    public SavedReportView CaptureCurrentView(string name) =>
+        new()
+        {
+            Name = name,
+            ReportTag = SavedReportViewTags.BalanceSheet,
+            CreatedAtUtc = DateTimeOffset.UtcNow,
+            AsOf = DateOnly.FromDateTime(AsOf.Date),
+            SortIndex = SortIndex,
+            HideZeroRows = HideZeroRows,
+            ShowCommonSize = ShowCommonSize,
+        };
+
+    public async Task<bool> SaveCurrentViewAsync(string name)
+    {
+        var session = _shell.Session;
+        if (session is null || !_ready)
+        {
+            return false;
+        }
+
+        var candidate = CaptureCurrentView(name);
+        SavedViewUpsertResult? outcome = null;
+        IReadOnlyList<SavedReportView>? updatedAll = null;
+        try
+        {
+            await _preferences.UpdateAsync(
+                session.Path,
+                preferences =>
+                {
+                    outcome = SavedReportViews.Upsert(preferences.SavedViews, candidate);
+                    updatedAll = outcome.Updated;
+                    return outcome.Succeeded
+                        ? preferences with { SavedViews = outcome.Updated }
+                        : preferences;
+                });
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            ErrorText = "The saved view could not be stored: " + exception.Message;
+            return false;
+        }
+
+        if (outcome is null || !outcome.Succeeded || outcome.Saved is null)
+        {
+            ErrorText = outcome?.Error ?? "The saved view could not be saved.";
+            return false;
+        }
+
+        ErrorText = string.Empty;
+        RefreshSavedViews(updatedAll);
+        ViewFeedbackText = outcome.Overwritten
+            ? $"Updated view \"{outcome.Saved.Name}\"."
+            : $"Saved view \"{outcome.Saved.Name}\".";
+        return true;
+    }
+
+    public async Task<bool> DeleteSavedViewAsync(Guid id)
+    {
+        var session = _shell.Session;
+        if (session is null || !_ready)
+        {
+            return false;
+        }
+
+        var removed = false;
+        string? removedName = null;
+        IReadOnlyList<SavedReportView>? updatedAll = null;
+        try
+        {
+            await _preferences.UpdateAsync(
+                session.Path,
+                preferences =>
+                {
+                    removedName = preferences.SavedViews
+                        .FirstOrDefault(v =>
+                            v.Id == id &&
+                            string.Equals(v.ReportTag, SavedReportViewTags.BalanceSheet, StringComparison.Ordinal))
+                        ?.Name;
+                    var result = SavedReportViews.Remove(
+                        preferences.SavedViews,
+                        id,
+                        SavedReportViewTags.BalanceSheet);
+                    removed = result.Removed;
+                    updatedAll = result.Updated;
+                    return removed
+                        ? preferences with { SavedViews = result.Updated }
+                        : preferences;
+                });
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            ErrorText = "The saved view could not be deleted: " + exception.Message;
+            return false;
+        }
+
+        if (removed)
+        {
+            RefreshSavedViews(updatedAll);
+            ViewFeedbackText = string.IsNullOrWhiteSpace(removedName)
+                ? "Deleted saved view."
+                : $"Deleted view \"{removedName}\".";
+        }
+
+        return removed;
+    }
+
+    public async Task<bool> ApplySavedViewAsync(SavedReportView view)
+    {
+        if (!SavedReportViews.CanApply(view, SavedReportViewTags.BalanceSheet))
+        {
+            ErrorText = "That saved view does not belong to Balance Sheet.";
+            return false;
+        }
+
+        var session = _shell.Session;
+        if (session is null || !_ready)
+        {
+            return false;
+        }
+
+        var asOf = SavedReportViews.IsAsOfValid(view.AsOf)
+            ? view.AsOf!.Value
+            : DateOnly.FromDateTime(DateTime.Now);
+
+        _suppressReload = true;
+        _suppressOptionWrites = true;
+        try
+        {
+            AsOf = new DateTimeOffset(asOf.Year, asOf.Month, asOf.Day, 0, 0, 0, TimeSpan.Zero);
+            HideZeroRows = view.HideZeroRows;
+            ShowCommonSize = view.ShowCommonSize;
+            SortIndex = (int)ReportFormatting.SortModeFromIndex(view.SortIndex);
+        }
+        finally
+        {
+            _suppressOptionWrites = false;
+            _suppressReload = false;
+        }
+
+        IsExportEnabled = false;
+
+        try
+        {
+            await _preferences.UpdateAsync(
+                session.Path,
+                preferences => preferences with
+                {
+                    BalanceSheetAsOf = asOf,
+                    BalanceSheetHideZeroRows = HideZeroRows,
+                    BalanceSheetShowCommonSize = ShowCommonSize,
+                });
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            ErrorText = "The restored view settings could not be saved: " + exception.Message;
+        }
+
+        await ReloadAsync();
+        ViewFeedbackText = $"Applied view \"{view.Name}\".";
+        return true;
     }
 
     private async Task ApplyAsOfAsync()

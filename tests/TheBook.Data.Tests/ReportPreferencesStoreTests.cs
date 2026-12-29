@@ -203,6 +203,262 @@ public sealed class ReportPreferencesStoreTests : IDisposable
         Assert.Equal(saved.BalanceSheetAsOf, loaded.BalanceSheetAsOf);
     }
 
+    [Fact]
+    public async Task Legacy_preferences_without_saved_views_load_empty()
+    {
+        var bookPath = @"C:\books\legacy-views.ledger";
+        var filePath = NewStorePath();
+        var legacy = new Dictionary<string, object>
+        {
+            [bookPath] = new Dictionary<string, object>
+            {
+                ["TrialBalancePreset"] = (int)DatePreset.ThisMonth,
+                ["TrialBalanceHideZeroRows"] = true,
+            },
+        };
+        await File.WriteAllTextAsync(filePath, JsonSerializer.Serialize(legacy));
+        var store = new ReportPreferencesStore(filePath);
+
+        var loaded = await store.LoadAsync(bookPath);
+
+        Assert.NotNull(loaded.SavedViews);
+        Assert.Empty(loaded.SavedViews);
+        Assert.True(loaded.TrialBalanceHideZeroRows);
+    }
+
+    [Fact]
+    public async Task Null_saved_views_in_json_normalize_to_empty()
+    {
+        var bookPath = @"C:\books\null-views.ledger";
+        var filePath = NewStorePath();
+        var json = JsonSerializer.Serialize(new Dictionary<string, object>
+        {
+            [bookPath] = new Dictionary<string, object?>
+            {
+                ["SavedViews"] = null,
+            },
+        });
+        await File.WriteAllTextAsync(filePath, json);
+        var store = new ReportPreferencesStore(filePath);
+
+        var loaded = await store.LoadAsync(bookPath);
+
+        Assert.NotNull(loaded.SavedViews);
+        Assert.Empty(loaded.SavedViews);
+    }
+
+    [Fact]
+    public async Task Corrupt_preferences_file_falls_back_to_defaults_with_empty_saved_views()
+    {
+        var filePath = NewStorePath();
+        await File.WriteAllTextAsync(filePath, "{ not valid json");
+        var store = new ReportPreferencesStore(filePath);
+
+        var loaded = await store.LoadAsync(@"C:\books\corrupt.ledger");
+
+        Assert.Equal(ReportPreferences.Default, loaded);
+        Assert.Empty(loaded.SavedViews);
+    }
+
+    [Fact]
+    public async Task Saved_views_round_trip_per_book_and_stay_isolated()
+    {
+        var filePath = NewStorePath();
+        var store = new ReportPreferencesStore(filePath);
+        var alphaPath = @"C:\books\alpha-views.ledger";
+        var betaPath = @"C:\books\beta-views.ledger";
+        var timestamp = new DateTimeOffset(2026, 12, 29, 8, 0, 0, TimeSpan.Zero);
+
+        var tbView = new SavedReportView
+        {
+            Id = Guid.Parse("018f3a2b-7c9d-7000-8000-000000000101"),
+            Name = "GST Review",
+            ReportTag = SavedReportViewTags.TrialBalance,
+            CreatedAtUtc = timestamp,
+            Preset = (int)DatePreset.Custom,
+            CustomStart = new DateOnly(2026, 4, 1),
+            CustomEnd = new DateOnly(2026, 6, 30),
+            SortIndex = 2,
+            HideZeroRows = true,
+            ShowOpening = false,
+            ShowPeriodDrCr = true,
+            ShowNet = true,
+            ShowClosing = true,
+            LedgerWise = true,
+        };
+        var plView = new SavedReportView
+        {
+            Id = Guid.Parse("018f3a2b-7c9d-7000-8000-000000000102"),
+            Name = "Common Size FY",
+            ReportTag = SavedReportViewTags.ProfitAndLoss,
+            CreatedAtUtc = timestamp,
+            Preset = (int)DatePreset.ThisFiscalYear,
+            SortIndex = 3,
+            HideZeroRows = true,
+            ShowCommonSize = true,
+        };
+        var bsView = new SavedReportView
+        {
+            Id = Guid.Parse("018f3a2b-7c9d-7000-8000-000000000103"),
+            Name = "Year End Snapshot",
+            ReportTag = SavedReportViewTags.BalanceSheet,
+            CreatedAtUtc = timestamp,
+            AsOf = new DateOnly(2026, 3, 31),
+            SortIndex = 1,
+            HideZeroRows = true,
+            ShowCommonSize = true,
+        };
+
+        await store.UpdateAsync(alphaPath, p => p with { SavedViews = [tbView, plView, bsView] });
+
+        var alpha = await store.LoadAsync(alphaPath);
+        var beta = await store.LoadAsync(betaPath);
+
+        Assert.Equal([tbView, plView, bsView], alpha.SavedViews);
+        Assert.Empty(beta.SavedViews);
+
+        // Reload from a fresh store instance to prove JSON round-trip.
+        var reloaded = await new ReportPreferencesStore(filePath).LoadAsync(alphaPath);
+        Assert.Equal([tbView, plView, bsView], reloaded.SavedViews);
+    }
+
+    [Fact]
+    public void Saved_view_upsert_overwrites_same_name_within_same_report_only()
+    {
+        var originalId = Guid.Parse("018f3a2b-7c9d-7000-8000-000000000201");
+        var first = new SavedReportView
+        {
+            Id = originalId,
+            Name = "Monthly Review",
+            ReportTag = SavedReportViewTags.TrialBalance,
+            Preset = (int)DatePreset.ThisMonth,
+            HideZeroRows = false,
+        };
+        var otherReport = new SavedReportView
+        {
+            Id = Guid.Parse("018f3a2b-7c9d-7000-8000-000000000202"),
+            Name = "Monthly Review",
+            ReportTag = SavedReportViewTags.ProfitAndLoss,
+            Preset = (int)DatePreset.ThisFiscalYear,
+        };
+
+        var r1 = SavedReportViews.Upsert([], first);
+        Assert.True(r1.Succeeded);
+        Assert.False(r1.Overwritten);
+
+        var r2 = SavedReportViews.Upsert(r1.Updated, otherReport);
+        Assert.True(r2.Succeeded);
+        Assert.False(r2.Overwritten);
+        Assert.Equal(2, r2.Updated.Count);
+
+        var replacement = first with
+        {
+            Id = Guid.NewGuid(),
+            Name = "  monthly review  ",
+            HideZeroRows = true,
+            LedgerWise = true,
+        };
+        var r3 = SavedReportViews.Upsert(r2.Updated, replacement);
+        Assert.True(r3.Succeeded);
+        Assert.True(r3.Overwritten);
+        Assert.Equal(2, r3.Updated.Count);
+        Assert.Equal(originalId, r3.Saved!.Id);
+        Assert.Equal("monthly review", r3.Saved.Name);
+        Assert.True(r3.Saved.HideZeroRows);
+        Assert.True(r3.Saved.LedgerWise);
+    }
+
+    [Fact]
+    public void Saved_view_delete_requires_matching_id_and_report_tag()
+    {
+        var tbId = Guid.Parse("018f3a2b-7c9d-7000-8000-000000000301");
+        var plId = Guid.Parse("018f3a2b-7c9d-7000-8000-000000000302");
+        IReadOnlyList<SavedReportView> views =
+        [
+            new() { Id = tbId, Name = "TB", ReportTag = SavedReportViewTags.TrialBalance },
+            new() { Id = plId, Name = "PL", ReportTag = SavedReportViewTags.ProfitAndLoss },
+        ];
+
+        var wrongTag = SavedReportViews.Remove(views, tbId, SavedReportViewTags.ProfitAndLoss);
+        Assert.False(wrongTag.Removed);
+        Assert.Equal(2, wrongTag.Updated.Count);
+
+        var match = SavedReportViews.Remove(views, tbId, SavedReportViewTags.TrialBalance);
+        Assert.True(match.Removed);
+        Assert.Single(match.Updated);
+        Assert.Equal(plId, match.Updated[0].Id);
+    }
+
+    [Fact]
+    public void Saved_view_validation_and_capacity_limit_are_enforced()
+    {
+        Assert.NotNull(SavedReportViews.ValidateName(""));
+        Assert.NotNull(SavedReportViews.ValidateName("   "));
+        Assert.NotNull(SavedReportViews.ValidateName(new string('a', SavedReportViews.MaxNameLength + 1)));
+        Assert.Null(SavedReportViews.ValidateName("  Valid Name  "));
+
+        var list = new List<SavedReportView>();
+        for (var i = 0; i < SavedReportViews.MaxViewsPerBook; i++)
+        {
+            var added = SavedReportViews.Upsert(
+                list,
+                new SavedReportView
+                {
+                    Name = $"View {i:00}",
+                    ReportTag = SavedReportViewTags.TrialBalance,
+                });
+            Assert.True(added.Succeeded);
+            list = [.. added.Updated];
+        }
+
+        var overflow = SavedReportViews.Upsert(
+            list,
+            new SavedReportView
+            {
+                Name = "One too many",
+                ReportTag = SavedReportViewTags.TrialBalance,
+            });
+        Assert.False(overflow.Succeeded);
+        Assert.NotNull(overflow.Error);
+
+        var overwriteAtCap = SavedReportViews.Upsert(
+            list,
+            new SavedReportView
+            {
+                Name = "View 00",
+                ReportTag = SavedReportViewTags.TrialBalance,
+                HideZeroRows = true,
+            });
+        Assert.True(overwriteAtCap.Succeeded);
+        Assert.True(overwriteAtCap.Overwritten);
+        Assert.Equal(SavedReportViews.MaxViewsPerBook, overwriteAtCap.Updated.Count);
+    }
+
+    [Fact]
+    public void Saved_view_for_report_filters_sorts_and_guards_apply()
+    {
+        var views = new SavedReportView[]
+        {
+            new() { Id = Guid.NewGuid(), Name = "zeta", ReportTag = SavedReportViewTags.TrialBalance },
+            new() { Id = Guid.NewGuid(), Name = "Alpha", ReportTag = SavedReportViewTags.TrialBalance },
+            new() { Id = Guid.NewGuid(), Name = "Middle", ReportTag = SavedReportViewTags.BalanceSheet },
+        };
+
+        var tbViews = SavedReportViews.ForReport(views, SavedReportViewTags.TrialBalance);
+        Assert.Equal(["Alpha", "zeta"], tbViews.Select(v => v.Name).ToArray());
+
+        Assert.True(SavedReportViews.CanApply(tbViews[0], SavedReportViewTags.TrialBalance));
+        Assert.False(SavedReportViews.CanApply(tbViews[0], SavedReportViewTags.BalanceSheet));
+        Assert.False(SavedReportViews.CanApply(null, SavedReportViewTags.TrialBalance));
+
+        Assert.True(SavedReportViews.IsCustomWindowValid(new DateOnly(2026, 4, 1), new DateOnly(2026, 4, 30)));
+        Assert.False(SavedReportViews.IsCustomWindowValid(new DateOnly(2026, 5, 1), new DateOnly(2026, 4, 30)));
+        Assert.False(SavedReportViews.IsCustomWindowValid(default(DateOnly), new DateOnly(2026, 4, 30)));
+        Assert.True(SavedReportViews.IsAsOfValid(new DateOnly(2026, 3, 31)));
+        Assert.False(SavedReportViews.IsAsOfValid(null));
+        Assert.False(SavedReportViews.IsAsOfValid(default(DateOnly)));
+    }
+
     private string NewStorePath()
     {
         var directory = Path.Combine(

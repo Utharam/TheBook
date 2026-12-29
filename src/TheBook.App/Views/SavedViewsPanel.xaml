@@ -1,0 +1,141 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<UserControl
+    x:Class="TheBook_App.Views.SavedViewsPanel"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="d">
+
+    <Border
+        Background="{ThemeResource TheBook.SurfaceBrush}"
+        BorderBrush="{ThemeResource TheBook.LineBrush}"
+        BorderThickness="1"
+        CornerRadius="8"
+        Padding="14"
+        MinWidth="320"
+        MaxWidth="380"
+        KeyDown="OnPanelKeyDown">
+        <StackPanel Spacing="10">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock
+                    Text="Saved views"
+                    FontSize="14"
+                    FontWeight="SemiBold"
+                    Foreground="{ThemeResource TheBook.InkBrush}"
+                    VerticalAlignment="Center" />
+                <Button
+                    x:Name="SaveCurrentButton"
+                    Grid.Column="1"
+                    Content="Save current..."
+                    Padding="10,4"
+                    FontSize="12"
+                    ToolTipService.ToolTip="Save current view (Ctrl+L)"
+                    AutomationProperties.Name="Save current report view"
+                    Click="OnSaveCurrentClick" />
+            </Grid>
+
+            <TextBlock
+                x:Name="EmptyHintText"
+                Text="No saved views yet &#8212; Ctrl+L saves the current view."
+                Style="{StaticResource TheBook.HintTextBlockStyle}"
+                TextWrapping="Wrap"
+                Visibility="Collapsed" />
+
+            <ListView
+                x:Name="ViewsList"
+                SelectionMode="Single"
+                IsItemClickEnabled="True"
+                MaxHeight="280"
+                ItemClick="OnItemClick"
+                KeyDown="OnViewsListKeyDown"
+                AutomationProperties.Name="Saved views list">
+                <ListView.ItemContainerStyle>
+                    <Style TargetType="ListViewItem">
+                        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                        <Setter Property="Padding" Value="6,4" />
+                        <Setter Property="MinHeight" Value="36" />
+                    </Style>
+                </ListView.ItemContainerStyle>
+                <ListView.ItemTemplate>
+                    <DataTemplate>
+                        <Grid ColumnSpacing="8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Spacing="1" VerticalAlignment="Center">
+                                <TextBlock
+                                    Text="{Binding Name}"
+                                    FontSize="13"
+                                    FontWeight="SemiBold"
+                                    Foreground="{ThemeResource TheBook.InkBrush}"
+                                    TextTrimming="CharacterEllipsis" />
+                                <TextBlock
+                                    Text="{Binding Summary}"
+                                    FontSize="11"
+                                    Foreground="{ThemeResource TheBook.InkSecondaryBrush}"
+                                    TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
+                            <Button
+                                Grid.Column="1"
+                                Padding="6,4"
+                                Background="Transparent"
+                                BorderThickness="0"
+                                VerticalAlignment="Center"
+                                Tag="{Binding Id}"
+                                ToolTipService.ToolTip="Delete saved view"
+                                AutomationProperties.Name="Delete saved view"
+                                Click="OnDeleteButtonClick">
+                                <FontIcon
+                                    Glyph="&#xE74D;"
+                                    FontSize="12"
+                                    Foreground="{ThemeResource TheBook.InkSecondaryBrush}" />
+                            </Button>
+                        </Grid>
+                    </DataTemplate>
+                </ListView.ItemTemplate>
+            </ListView>
+
+            <Border
+                x:Name="ConfirmDeletePanel"
+                Background="{ThemeResource TheBook.AccentSoftBrush}"
+                BorderBrush="{ThemeResource TheBook.LineBrush}"
+                BorderThickness="1"
+                CornerRadius="6"
+                Padding="10,8"
+                Visibility="Collapsed">
+                <StackPanel Spacing="8">
+                    <TextBlock
+                        x:Name="ConfirmDeleteText"
+                        FontSize="12"
+                        Foreground="{ThemeResource TheBook.InkBrush}"
+                        TextWrapping="Wrap" />
+                    <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                        <Button
+                            Content="Cancel"
+                            Padding="10,4"
+                            FontSize="12"
+                            Click="OnCancelDeleteClick" />
+                        <Button
+                            x:Name="ConfirmDeleteButton"
+                            Content="Delete"
+                            Padding="10,4"
+                            FontSize="12"
+                            Foreground="{ThemeResource TheBook.DangerBrush}"
+                            Click="OnConfirmDeleteClick" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <TextBlock
+                Text="Enter applies the selected view. Ctrl+L saves the current view."
+                Style="{StaticResource TheBook.HintTextBlockStyle}"
+                TextWrapping="Wrap" />
+        </StackPanel>
+    </Border>
+</UserControl>

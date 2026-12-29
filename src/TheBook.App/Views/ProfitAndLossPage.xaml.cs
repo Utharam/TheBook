@@ -28,6 +28,7 @@ public sealed partial class ProfitAndLossPage : Page, IFocusLanding, IShortcutHi
     private static readonly GridLength PercentWidth = new(88);
 
     private readonly ProfitAndLossViewModel _viewModel;
+    private bool _saveViewDialogOpen;
 
     public ProfitAndLossPage()
     {
@@ -40,6 +41,7 @@ public sealed partial class ProfitAndLossPage : Page, IFocusLanding, IShortcutHi
             configurePanel.DataContext = _viewModel;
         }
 
+        WireSavedViews();
         ProfitTable.Columns = BuildColumns();
         ApplyFooterLayout();
         ProfitTable.ToggleCommand = _viewModel.ToggleGroupCommand;
@@ -51,7 +53,7 @@ public sealed partial class ProfitAndLossPage : Page, IFocusLanding, IShortcutHi
 
     public string ShortcutHints =>
         "↑ ↓ Select    Enter Open ledger    ← → Collapse / Expand    Alt+F1 Expand / collapse all    " +
-        "Ctrl+F Find    [ ] Period    F12 Configure    Ctrl+E Export    Alt+F2 Period";
+        "Ctrl+F Find    [ ] Period    Ctrl+L Save view    F12 Configure    Ctrl+E Export    Alt+F2 Period";
 
     private static List<TreeTableColumn> BuildColumns(ProfitAndLossViewModel viewModel)
     {
@@ -102,7 +104,7 @@ public sealed partial class ProfitAndLossPage : Page, IFocusLanding, IShortcutHi
             ProfitTable.Columns = BuildColumns();
             ApplyFooterLayout();
             ProfitTable.SetRows(_viewModel.Roots ?? []);
-            if (!IsConfigureOpen && !_viewModel.IsFindBarOpen)
+            if (!IsConfigureOpen && !IsViewsOpen && !_viewModel.IsFindBarOpen)
             {
                 _ = RestoreRememberedAccount(autoFocus: true);
             }
@@ -110,6 +112,83 @@ public sealed partial class ProfitAndLossPage : Page, IFocusLanding, IShortcutHi
 
     private bool IsConfigureOpen =>
         ConfigureButton.Flyout is Flyout { IsOpen: true };
+
+    private bool IsViewsOpen =>
+        ViewsButton.Flyout is Flyout { IsOpen: true };
+
+    private void WireSavedViews()
+    {
+        ViewsPanel.SetItems(_viewModel.SavedViews);
+        _viewModel.SavedViewsChanged += OnSavedViewsChanged;
+        if (ViewsButton.Flyout is Flyout flyout)
+        {
+            flyout.Opened += (_, _) => ViewsPanel.FocusInitialControl();
+        }
+
+        ViewsPanel.SaveCurrentRequested += () =>
+        {
+            HideViewsFlyout();
+            _ = OpenSaveViewDialogAsync();
+        };
+        ViewsPanel.ApplyRequested += item =>
+        {
+            HideViewsFlyout();
+            _ = _viewModel.ApplySavedViewAsync(item.View);
+        };
+        ViewsPanel.DeleteRequested += item =>
+            _ = _viewModel.DeleteSavedViewAsync(item.Id);
+        ViewsPanel.CloseRequested += HideViewsFlyout;
+    }
+
+    private void OnSavedViewsChanged() =>
+        DispatcherQueue.TryEnqueue(() => ViewsPanel.SetItems(_viewModel.SavedViews));
+
+    private void HideViewsFlyout()
+    {
+        if (ViewsButton.Flyout is Flyout { IsOpen: true } flyout)
+        {
+            flyout.Hide();
+        }
+    }
+
+    private void OnSaveViewAccelerator(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        args.Handled = true;
+        _ = OpenSaveViewDialogAsync();
+    }
+
+    private async Task OpenSaveViewDialogAsync()
+    {
+        if (_saveViewDialogOpen || !_viewModel.HasBook || XamlRoot is null)
+        {
+            return;
+        }
+
+        HideViewsFlyout();
+        if (ConfigureButton.Flyout is Flyout { IsOpen: true } configureFlyout)
+        {
+            configureFlyout.Hide();
+        }
+
+        _saveViewDialogOpen = true;
+        try
+        {
+            var name = await Dialogs.SaveReportViewDialog.ShowAsync(
+                XamlRoot,
+                "Profit & loss",
+                _viewModel.DescribeCurrentView(),
+                _viewModel.SavedViewNames,
+                _viewModel.IsSavedViewsAtCapacity);
+            if (name is not null)
+            {
+                await _viewModel.SaveCurrentViewAsync(name);
+            }
+        }
+        finally
+        {
+            _saveViewDialogOpen = false;
+        }
+    }
 
     private bool RestoreRememberedAccount(bool autoFocus)
     {
@@ -233,6 +312,13 @@ public sealed partial class ProfitAndLossPage : Page, IFocusLanding, IShortcutHi
     {
         if (HandleFindEscape())
         {
+            args.Handled = true;
+            return;
+        }
+
+        if (ViewsButton.Flyout is Flyout { IsOpen: true } viewsFlyout)
+        {
+            viewsFlyout.Hide();
             args.Handled = true;
             return;
         }

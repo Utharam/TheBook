@@ -82,6 +82,249 @@ public sealed record ReportPreferences
 
     /// <summary>Shows the common-size percentage-of-total-assets column on the balance sheet.</summary>
     public bool BalanceSheetShowCommonSize { get; init; }
+
+    /// <summary>User-saved report views for this book across Trial Balance, P&amp;L, and Balance Sheet.</summary>
+    public IReadOnlyList<SavedReportView> SavedViews { get; init; } = [];
+}
+
+/// <summary>Report identifiers stored on <see cref="SavedReportView.ReportTag"/>.</summary>
+public static class SavedReportViewTags
+{
+    public const string TrialBalance = "TrialBalance";
+    public const string ProfitAndLoss = "ProfitAndLoss";
+    public const string BalanceSheet = "BalanceSheet";
+
+    public static bool IsValid(string? tag) =>
+        tag is TrialBalance or ProfitAndLoss or BalanceSheet;
+}
+
+/// <summary>
+/// A named snapshot of one report screen's period (or as-of date), F12 display
+/// options, and sort choice. Find text is intentionally session-only and not
+/// stored. Kept in local app settings alongside <see cref="ReportPreferences"/>,
+/// never in the .ledger file.
+/// </summary>
+public sealed record SavedReportView
+{
+    public Guid Id { get; init; }
+
+    public string Name { get; init; } = string.Empty;
+
+    public string ReportTag { get; init; } = string.Empty;
+
+    public DateTimeOffset CreatedAtUtc { get; init; } = DateTimeOffset.UtcNow;
+
+    /// <summary><see cref="Core.DatePreset"/> index for period-based reports (Trial Balance / P&amp;L).</summary>
+    public int Preset { get; init; } = (int)Core.DatePreset.ThisFiscalYear;
+
+    public DateOnly? CustomStart { get; init; }
+
+    public DateOnly? CustomEnd { get; init; }
+
+    /// <summary>As-of date for the balance sheet.</summary>
+    public DateOnly? AsOf { get; init; }
+
+    /// <summary>Sort mode index (see <c>ReportSortMode</c>).</summary>
+    public int SortIndex { get; init; }
+
+    public bool HideZeroRows { get; init; }
+
+    public bool ShowOpening { get; init; } = true;
+
+    public bool ShowPeriodDrCr { get; init; } = true;
+
+    public bool ShowNet { get; init; }
+
+    public bool ShowClosing { get; init; } = true;
+
+    public bool LedgerWise { get; init; }
+
+    public bool ShowCommonSize { get; init; }
+}
+
+/// <summary>Result of inserting or replacing a <see cref="SavedReportView"/>.</summary>
+public sealed record SavedViewUpsertResult(
+    bool Succeeded,
+    string? Error,
+    SavedReportView? Saved,
+    bool Overwritten,
+    IReadOnlyList<SavedReportView> Updated);
+
+/// <summary>
+/// Pure validation, filtering, ordering, and mutation helpers for
+/// <see cref="ReportPreferences.SavedViews"/>.
+/// </summary>
+public static class SavedReportViews
+{
+    public const int MaxViewsPerBook = 50;
+    public const int MaxNameLength = 60;
+
+    public static string NormalizeName(string? name) => name?.Trim() ?? string.Empty;
+
+    /// <summary>Returns a user-facing validation error message, or null when valid.</summary>
+    public static string? ValidateName(string? name)
+    {
+        var trimmed = NormalizeName(name);
+        if (trimmed.Length == 0)
+        {
+            return "Enter a name for this view.";
+        }
+
+        if (trimmed.Length > MaxNameLength)
+        {
+            return $"View name must be {MaxNameLength} characters or fewer.";
+        }
+
+        return null;
+    }
+
+    /// <summary>True when the view exists and belongs to <paramref name="expectedReportTag"/>.</summary>
+    public static bool CanApply(SavedReportView? view, string expectedReportTag) =>
+        view is not null &&
+        SavedReportViewTags.IsValid(expectedReportTag) &&
+        string.Equals(view.ReportTag, expectedReportTag, StringComparison.Ordinal);
+
+    /// <summary>Returns saved views for one report ordered by name (case-insensitive).</summary>
+    public static IReadOnlyList<SavedReportView> ForReport(
+        IReadOnlyList<SavedReportView>? views,
+        string reportTag)
+    {
+        if (views is null || views.Count == 0 || !SavedReportViewTags.IsValid(reportTag))
+        {
+            return [];
+        }
+
+        return views
+            .Where(view =>
+                view is not null &&
+                string.Equals(view.ReportTag, reportTag, StringComparison.Ordinal) &&
+                !string.IsNullOrWhiteSpace(view.Name))
+            .OrderBy(view => NormalizeName(view.Name), StringComparer.OrdinalIgnoreCase)
+            .ThenBy(view => NormalizeName(view.Name), StringComparer.Ordinal)
+            .ThenBy(view => view.CreatedAtUtc)
+            .ThenBy(view => view.Id)
+            .ToList();
+    }
+
+    /// <summary>Finds an existing view with the same trimmed name (case-insensitive) for one report.</summary>
+    public static SavedReportView? FindByName(
+        IReadOnlyList<SavedReportView>? views,
+        string reportTag,
+        string? name)
+    {
+        var normalized = NormalizeName(name);
+        if (views is null || normalized.Length == 0 || !SavedReportViewTags.IsValid(reportTag))
+        {
+            return null;
+        }
+
+        return views.FirstOrDefault(view =>
+            view is not null &&
+            string.Equals(view.ReportTag, reportTag, StringComparison.Ordinal) &&
+            string.Equals(NormalizeName(view.Name), normalized, StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>True when <paramref name="start"/> and <paramref name="end"/> form a valid inclusive window.</summary>
+    public static bool IsCustomWindowValid(DateOnly? start, DateOnly? end) =>
+        start is { } s && end is { } e &&
+        !IsUnset(s) && !IsUnset(e) &&
+        s <= e;
+
+    /// <summary>True when <paramref name="asOf"/> is a concrete, non-sentinel date.</summary>
+    public static bool IsAsOfValid(DateOnly? asOf) =>
+        asOf is { } d && !IsUnset(d);
+
+    /// <summary>
+    /// Inserts a new saved view or replaces an existing view with the same
+    /// report tag and trimmed name (case-insensitive). Enforces
+    /// <see cref="MaxViewsPerBook"/> for new views while still permitting
+    /// overwrites at capacity.
+    /// </summary>
+    public static SavedViewUpsertResult Upsert(
+        IReadOnlyList<SavedReportView>? existing,
+        SavedReportView candidate)
+    {
+        ArgumentNullException.ThrowIfNull(candidate);
+
+        var current = (existing ?? []).Where(v => v is not null).ToList();
+        if (!SavedReportViewTags.IsValid(candidate.ReportTag))
+        {
+            return new SavedViewUpsertResult(false, "Unknown report type for saved view.", null, false, current);
+        }
+
+        var nameError = ValidateName(candidate.Name);
+        if (nameError is not null)
+        {
+            return new SavedViewUpsertResult(false, nameError, null, false, current);
+        }
+
+        var normalizedName = NormalizeName(candidate.Name);
+        var matchIndex = current.FindIndex(view =>
+            string.Equals(view.ReportTag, candidate.ReportTag, StringComparison.Ordinal) &&
+            string.Equals(NormalizeName(view.Name), normalizedName, StringComparison.OrdinalIgnoreCase));
+
+        if (matchIndex >= 0)
+        {
+            var existingId = current[matchIndex].Id == Guid.Empty ? Guid.NewGuid() : current[matchIndex].Id;
+            var replaced = candidate with
+            {
+                Id = existingId,
+                Name = normalizedName,
+                CreatedAtUtc = candidate.CreatedAtUtc == default ? DateTimeOffset.UtcNow : candidate.CreatedAtUtc,
+            };
+            current[matchIndex] = replaced;
+            return new SavedViewUpsertResult(true, null, replaced, true, current);
+        }
+
+        if (current.Count >= MaxViewsPerBook)
+        {
+            return new SavedViewUpsertResult(
+                false,
+                $"You can save up to {MaxViewsPerBook} views per book. Delete an unused view first.",
+                null,
+                false,
+                current);
+        }
+
+        var created = candidate with
+        {
+            Id = candidate.Id == Guid.Empty ? Guid.NewGuid() : candidate.Id,
+            Name = normalizedName,
+            CreatedAtUtc = candidate.CreatedAtUtc == default ? DateTimeOffset.UtcNow : candidate.CreatedAtUtc,
+        };
+        current.Add(created);
+        return new SavedViewUpsertResult(true, null, created, false, current);
+    }
+
+    /// <summary>
+    /// Removes the saved view matching both <paramref name="id"/> and
+    /// <paramref name="reportTag"/>.
+    /// </summary>
+    public static (bool Removed, IReadOnlyList<SavedReportView> Updated) Remove(
+        IReadOnlyList<SavedReportView>? existing,
+        Guid id,
+        string reportTag)
+    {
+        var current = (existing ?? []).Where(v => v is not null).ToList();
+        if (id == Guid.Empty || !SavedReportViewTags.IsValid(reportTag))
+        {
+            return (false, current);
+        }
+
+        var index = current.FindIndex(view =>
+            view.Id == id &&
+            string.Equals(view.ReportTag, reportTag, StringComparison.Ordinal));
+        if (index < 0)
+        {
+            return (false, current);
+        }
+
+        current.RemoveAt(index);
+        return (true, current);
+    }
+
+    private static bool IsUnset(DateOnly value) =>
+        value == default || value == DateOnly.MinValue || value == DateOnly.MaxValue;
 }
 
 /// <summary>
@@ -197,11 +440,25 @@ public sealed class ReportPreferencesStore
         try
         {
             await using var stream = File.OpenRead(_filePath);
-            _cache = await JsonSerializer.DeserializeAsync<Dictionary<string, ReportPreferences>>(
+            var loaded = await JsonSerializer.DeserializeAsync<Dictionary<string, ReportPreferences>>(
                 stream,
                 SerializerOptions,
-                cancellationToken)
-                ?? new Dictionary<string, ReportPreferences>(StringComparer.OrdinalIgnoreCase);
+                cancellationToken);
+            _cache = new Dictionary<string, ReportPreferences>(StringComparer.OrdinalIgnoreCase);
+            if (loaded is not null)
+            {
+                foreach (var (key, value) in loaded)
+                {
+                    if (value is null)
+                    {
+                        continue;
+                    }
+
+                    _cache[key] = value.SavedViews is null
+                        ? value with { SavedViews = [] }
+                        : value;
+                }
+            }
         }
         catch (JsonException)
         {

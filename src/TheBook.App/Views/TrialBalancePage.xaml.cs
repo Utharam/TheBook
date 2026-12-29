@@ -33,6 +33,7 @@ public sealed partial class TrialBalancePage : Page, IFocusLanding, IShortcutHin
     private static readonly GridLength ClosingWidth = new(150);
 
     private readonly TrialBalanceViewModel _viewModel;
+    private bool _saveViewDialogOpen;
 
     public TrialBalancePage()
     {
@@ -45,6 +46,7 @@ public sealed partial class TrialBalancePage : Page, IFocusLanding, IShortcutHin
             configurePanel.DataContext = _viewModel;
         }
 
+        WireSavedViews();
         BalanceTable.Columns = BuildColumns();
         ApplyFooterLayout();
         BalanceTable.ToggleCommand = _viewModel.ToggleGroupCommand;
@@ -56,7 +58,7 @@ public sealed partial class TrialBalancePage : Page, IFocusLanding, IShortcutHin
 
     public string ShortcutHints =>
         "↑ ↓ Select    Enter Open ledger    ← → Collapse / Expand    Alt+F1 Expand / collapse all    " +
-        "Alt+L Group / Ledger-wise    Ctrl+F Find    [ ] Period    F12 Configure    Ctrl+E Export    Alt+F2 Period";
+        "Alt+L Group / Ledger-wise    Ctrl+F Find    [ ] Period    Ctrl+L Save view    F12 Configure    Ctrl+E Export    Alt+F2 Period";
 
     private static List<TreeTableColumn> BuildColumns(TrialBalanceViewModel viewModel)
     {
@@ -127,7 +129,7 @@ public sealed partial class TrialBalancePage : Page, IFocusLanding, IShortcutHin
             BalanceTable.Columns = BuildColumns();
             ApplyFooterLayout();
             BalanceTable.SetRows(_viewModel.Roots ?? []);
-            if (!IsConfigureOpen && !_viewModel.IsFindBarOpen)
+            if (!IsConfigureOpen && !IsViewsOpen && !_viewModel.IsFindBarOpen)
             {
                 _ = RestoreRememberedAccount(autoFocus: true);
             }
@@ -135,6 +137,83 @@ public sealed partial class TrialBalancePage : Page, IFocusLanding, IShortcutHin
 
     private bool IsConfigureOpen =>
         ConfigureButton.Flyout is Flyout { IsOpen: true };
+
+    private bool IsViewsOpen =>
+        ViewsButton.Flyout is Flyout { IsOpen: true };
+
+    private void WireSavedViews()
+    {
+        ViewsPanel.SetItems(_viewModel.SavedViews);
+        _viewModel.SavedViewsChanged += OnSavedViewsChanged;
+        if (ViewsButton.Flyout is Flyout flyout)
+        {
+            flyout.Opened += (_, _) => ViewsPanel.FocusInitialControl();
+        }
+
+        ViewsPanel.SaveCurrentRequested += () =>
+        {
+            HideViewsFlyout();
+            _ = OpenSaveViewDialogAsync();
+        };
+        ViewsPanel.ApplyRequested += item =>
+        {
+            HideViewsFlyout();
+            _ = _viewModel.ApplySavedViewAsync(item.View);
+        };
+        ViewsPanel.DeleteRequested += item =>
+            _ = _viewModel.DeleteSavedViewAsync(item.Id);
+        ViewsPanel.CloseRequested += HideViewsFlyout;
+    }
+
+    private void OnSavedViewsChanged() =>
+        DispatcherQueue.TryEnqueue(() => ViewsPanel.SetItems(_viewModel.SavedViews));
+
+    private void HideViewsFlyout()
+    {
+        if (ViewsButton.Flyout is Flyout { IsOpen: true } flyout)
+        {
+            flyout.Hide();
+        }
+    }
+
+    private void OnSaveViewAccelerator(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        args.Handled = true;
+        _ = OpenSaveViewDialogAsync();
+    }
+
+    private async Task OpenSaveViewDialogAsync()
+    {
+        if (_saveViewDialogOpen || !_viewModel.HasBook || XamlRoot is null)
+        {
+            return;
+        }
+
+        HideViewsFlyout();
+        if (ConfigureButton.Flyout is Flyout { IsOpen: true } configureFlyout)
+        {
+            configureFlyout.Hide();
+        }
+
+        _saveViewDialogOpen = true;
+        try
+        {
+            var name = await Dialogs.SaveReportViewDialog.ShowAsync(
+                XamlRoot,
+                "Trial balance",
+                _viewModel.DescribeCurrentView(),
+                _viewModel.SavedViewNames,
+                _viewModel.IsSavedViewsAtCapacity);
+            if (name is not null)
+            {
+                await _viewModel.SaveCurrentViewAsync(name);
+            }
+        }
+        finally
+        {
+            _saveViewDialogOpen = false;
+        }
+    }
 
     /// <summary>Selects and focuses the account this page was drilled from, if any.</summary>
     private bool RestoreRememberedAccount(bool autoFocus)
@@ -265,6 +344,13 @@ public sealed partial class TrialBalancePage : Page, IFocusLanding, IShortcutHin
     {
         if (HandleFindEscape())
         {
+            args.Handled = true;
+            return;
+        }
+
+        if (ViewsButton.Flyout is Flyout { IsOpen: true } viewsFlyout)
+        {
+            viewsFlyout.Hide();
             args.Handled = true;
             return;
         }

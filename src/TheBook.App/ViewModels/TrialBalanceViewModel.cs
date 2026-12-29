@@ -194,7 +194,129 @@ public partial class TrialBalanceViewModel : ReportViewModelBase
         }
 
         await ReloadAsync();
+        RefreshSavedViews(preferences.SavedViews, SavedReportViewTags.TrialBalance);
         MarkReady();
+    }
+
+    public string DescribeCurrentView() =>
+        ReportFormatting.DescribeSavedView(CaptureCurrentView(string.Empty));
+
+    public SavedReportView CaptureCurrentView(string name)
+    {
+        var isCustom = (DatePreset)PresetIndex == DatePreset.Custom;
+        return new SavedReportView
+        {
+            Name = name,
+            ReportTag = SavedReportViewTags.TrialBalance,
+            CreatedAtUtc = DateTimeOffset.UtcNow,
+            Preset = PresetIndex,
+            CustomStart = isCustom ? StartDate : null,
+            CustomEnd = isCustom ? EndDate : null,
+            SortIndex = SortIndex,
+            HideZeroRows = HideZeroRows,
+            ShowOpening = ShowOpening,
+            ShowPeriodDrCr = ShowPeriodDrCr,
+            ShowNet = ShowNet,
+            ShowClosing = ShowClosing,
+            LedgerWise = LedgerWise,
+        };
+    }
+
+    public Task<bool> SaveCurrentViewAsync(string name) =>
+        PersistSavedViewAsync(CaptureCurrentView(name));
+
+    public Task<bool> DeleteSavedViewAsync(Guid id) =>
+        DeleteSavedViewAsync(id, SavedReportViewTags.TrialBalance);
+
+    public async Task<bool> ApplySavedViewAsync(SavedReportView view)
+    {
+        if (!SavedReportViews.CanApply(view, SavedReportViewTags.TrialBalance))
+        {
+            ErrorText = "That saved view does not belong to Trial Balance.";
+            return false;
+        }
+
+        var session = _shell.Session;
+        if (session is null || !Ready)
+        {
+            return false;
+        }
+
+        var preset = ReportFormatting.PresetFromIndex(view.Preset);
+        var today = DateOnly.FromDateTime(DateTime.Now);
+        DateOnly? customStart = null;
+        DateOnly? customEnd = null;
+
+        _suppressPreferenceWrites = true;
+        _suppressDateReload = true;
+        try
+        {
+            PresetIndex = (int)preset;
+            if (preset == DatePreset.Custom)
+            {
+                if (SavedReportViews.IsCustomWindowValid(view.CustomStart, view.CustomEnd))
+                {
+                    StartDate = view.CustomStart!.Value;
+                    EndDate = view.CustomEnd!.Value;
+                }
+                else
+                {
+                    StartDate = today;
+                    EndDate = today;
+                }
+
+                customStart = StartDate;
+                customEnd = EndDate;
+            }
+            else
+            {
+                var (start, end) = ResolvePreset((int)preset);
+                StartDate = start;
+                EndDate = end;
+            }
+
+            HideZeroRows = view.HideZeroRows;
+            ShowOpening = view.ShowOpening;
+            ShowPeriodDrCr = view.ShowPeriodDrCr;
+            ShowNet = view.ShowNet;
+            ShowClosing = view.ShowClosing;
+            LedgerWise = view.LedgerWise;
+            SortIndex = (int)ReportFormatting.SortModeFromIndex(view.SortIndex);
+        }
+        finally
+        {
+            _suppressDateReload = false;
+            _suppressPreferenceWrites = false;
+        }
+
+        OnPropertyChanged(nameof(CustomPickersVisibility));
+        IsExportEnabled = false;
+
+        try
+        {
+            await _preferences.UpdateAsync(
+                session.Path,
+                preferences => preferences with
+                {
+                    TrialBalancePreset = (int)preset,
+                    TrialBalanceCustomStart = customStart,
+                    TrialBalanceCustomEnd = customEnd,
+                    TrialBalanceHideZeroRows = HideZeroRows,
+                    TrialBalanceShowOpening = ShowOpening,
+                    TrialBalanceShowPeriodDrCr = ShowPeriodDrCr,
+                    TrialBalanceShowNet = ShowNet,
+                    TrialBalanceShowClosing = ShowClosing,
+                    TrialBalanceLedgerWise = LedgerWise,
+                });
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            ErrorText = "The restored view settings could not be saved: " + exception.Message;
+        }
+
+        await ReloadAsync();
+        ViewFeedbackText = $"Applied view \"{view.Name}\".";
+        return true;
     }
 
     /// <summary>Applies the current window (and remembers it) and rebuilds the report.</summary>

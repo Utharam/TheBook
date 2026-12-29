@@ -70,6 +70,136 @@ public abstract partial class ReportViewModelBase : ObservableObject
     [ObservableProperty]
     public partial string StatusText { get; set; } = string.Empty;
 
+    [ObservableProperty]
+    public partial string ViewFeedbackText { get; set; } = string.Empty;
+
+    public Visibility ViewFeedbackVisibility =>
+        string.IsNullOrWhiteSpace(ViewFeedbackText) ? Visibility.Collapsed : Visibility.Visible;
+
+    partial void OnViewFeedbackTextChanged(string value) =>
+        OnPropertyChanged(nameof(ViewFeedbackVisibility));
+
+    /// <summary>Raised when the saved-views list for this report changes.</summary>
+    public event Action? SavedViewsChanged;
+
+    /// <summary>Saved views belonging to this report, ordered by name.</summary>
+    public IReadOnlyList<SavedViewItem> SavedViews { get; private set; } = [];
+
+    /// <summary>Total saved views across all reports in the current book (for the 50-view cap).</summary>
+    public int TotalSavedViewCount { get; private set; }
+
+    public bool IsSavedViewsAtCapacity =>
+        TotalSavedViewCount >= SavedReportViews.MaxViewsPerBook;
+
+    public IReadOnlyList<string> SavedViewNames =>
+        SavedViews.Select(item => item.Name).ToList();
+
+    protected void RefreshSavedViews(IReadOnlyList<SavedReportView>? allViews, string reportTag)
+    {
+        var nonNull = (allViews ?? []).Where(v => v is not null).ToList();
+        TotalSavedViewCount = nonNull.Count;
+        SavedViews = SavedReportViews.ForReport(nonNull, reportTag)
+            .Select(view => new SavedViewItem(
+                view.Id,
+                view.Name,
+                ReportFormatting.DescribeSavedView(view),
+                view))
+            .ToList();
+        OnPropertyChanged(nameof(SavedViews));
+        OnPropertyChanged(nameof(TotalSavedViewCount));
+        OnPropertyChanged(nameof(IsSavedViewsAtCapacity));
+        OnPropertyChanged(nameof(SavedViewNames));
+        SavedViewsChanged?.Invoke();
+    }
+
+    protected async Task<bool> PersistSavedViewAsync(SavedReportView candidate)
+    {
+        var session = _shell.Session;
+        if (session is null || !Ready)
+        {
+            return false;
+        }
+
+        SavedViewUpsertResult? outcome = null;
+        IReadOnlyList<SavedReportView>? updatedAll = null;
+        try
+        {
+            await _preferences.UpdateAsync(
+                session.Path,
+                preferences =>
+                {
+                    outcome = SavedReportViews.Upsert(preferences.SavedViews, candidate);
+                    updatedAll = outcome.Updated;
+                    return outcome.Succeeded
+                        ? preferences with { SavedViews = outcome.Updated }
+                        : preferences;
+                });
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            ErrorText = "The saved view could not be stored: " + exception.Message;
+            return false;
+        }
+
+        if (outcome is null || !outcome.Succeeded || outcome.Saved is null)
+        {
+            ErrorText = outcome?.Error ?? "The saved view could not be saved.";
+            return false;
+        }
+
+        ErrorText = string.Empty;
+        RefreshSavedViews(updatedAll, candidate.ReportTag);
+        ViewFeedbackText = outcome.Overwritten
+            ? $"Updated view \"{outcome.Saved.Name}\"."
+            : $"Saved view \"{outcome.Saved.Name}\".";
+        return true;
+    }
+
+    protected async Task<bool> DeleteSavedViewAsync(Guid id, string reportTag)
+    {
+        var session = _shell.Session;
+        if (session is null || !Ready)
+        {
+            return false;
+        }
+
+        var removed = false;
+        string? removedName = null;
+        IReadOnlyList<SavedReportView>? updatedAll = null;
+        try
+        {
+            await _preferences.UpdateAsync(
+                session.Path,
+                preferences =>
+                {
+                    removedName = preferences.SavedViews
+                        .FirstOrDefault(v => v.Id == id && string.Equals(v.ReportTag, reportTag, StringComparison.Ordinal))
+                        ?.Name;
+                    var result = SavedReportViews.Remove(preferences.SavedViews, id, reportTag);
+                    removed = result.Removed;
+                    updatedAll = result.Updated;
+                    return removed
+                        ? preferences with { SavedViews = result.Updated }
+                        : preferences;
+                });
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            ErrorText = "The saved view could not be deleted: " + exception.Message;
+            return false;
+        }
+
+        if (removed)
+        {
+            RefreshSavedViews(updatedAll, reportTag);
+            ViewFeedbackText = string.IsNullOrWhiteSpace(removedName)
+                ? "Deleted saved view."
+                : $"Deleted view \"{removedName}\".";
+        }
+
+        return removed;
+    }
+
     /// <summary>Whether the inline Find bar is expanded on the screen.</summary>
     [ObservableProperty]
     public partial bool IsFindBarOpen { get; set; }
@@ -97,7 +227,10 @@ public abstract partial class ReportViewModelBase : ObservableObject
     partial void OnSortIndexChanged(int value)
     {
         OnPropertyChanged(nameof(SortMode));
-        OnFindStateChanged();
+        if (!_suppressPreferenceWrites)
+        {
+            OnFindStateChanged();
+        }
     }
 
     /// <summary>Rebuilds the displayed tree when the session find/sort changes.</summary>
@@ -280,7 +413,7 @@ public abstract partial class ReportViewModelBase : ObservableObject
         return true;
     }
 
-    private (DateOnly Start, DateOnly End) ResolvePreset(int index) =>
+    protected (DateOnly Start, DateOnly End) ResolvePreset(int index) =>
         DatePresets.Resolve(
             (DatePreset)index,
             DateOnly.FromDateTime(DateTime.Now),
@@ -317,7 +450,7 @@ public abstract partial class ReportViewModelBase : ObservableObject
         return preferences;
     }
 
-    private static bool IsUnset(DateOnly value) =>
+    protected static bool IsUnset(DateOnly value) =>
         value == default || value == DateOnly.MinValue || value == DateOnly.MaxValue;
 
     protected abstract int SectionPreset(ReportPreferences preferences);
