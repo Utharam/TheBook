@@ -92,10 +92,10 @@ public sealed record ManualEntryRequest(
 /// The New entry editor. Lines are converted into signed drafts
 /// (debit negative, credit positive) through <see cref="VoucherDraftFactory"/>
 /// and posted with the selected <see cref="SelectedType"/> (Journal, Receipt,
-/// Payment or Contra). Opening vouchers go through the opening balance flow,
-/// and <see cref="PostingService"/> refuses them here; Sales and Purchase stay
-/// Flow templates and are not offered. Duplicating a voucher always opens as
-/// a Journal.
+/// Payment, Contra, Sales or Purchase). Sales and Purchase post as plain
+/// accounting vouchers here — no inventory or GST lines. Opening vouchers go
+/// through the opening balance flow, and <see cref="PostingService"/> refuses
+/// them here. Duplicating a voucher always opens as a Journal.
 /// </summary>
 public partial class ManualJournalViewModel : ObservableObject
 {
@@ -105,6 +105,8 @@ public partial class ManualJournalViewModel : ObservableObject
         VoucherType.Receipt,
         VoucherType.Payment,
         VoucherType.Contra,
+        VoucherType.Sales,
+        VoucherType.Purchase,
     ];
 
     private static readonly Dictionary<string, DateOnly> LastEntryDates = new(StringComparer.OrdinalIgnoreCase);
@@ -252,8 +254,8 @@ public partial class ManualJournalViewModel : ObservableObject
         try
         {
             // Duplicating always opens as a Journal; otherwise unsupported types
-            // (Opening, Sales, Purchase) fall back to Journal. Set this first so
-            // the selector shows the effective type even with no book open.
+            // (Opening) fall back to Journal. Set this first so the selector
+            // shows the effective type even with no book open.
             SelectedType = request.DuplicateOfId is not null
                 ? VoucherType.Journal
                 : IsAvailableEntryType(request.Type) ? request.Type : VoucherType.Journal;

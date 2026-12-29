@@ -16,7 +16,7 @@ public class CommandCatalogTests
         var duplicateTarget = Assert.Single(CommandCatalog.All.GroupBy(c => c.Target), g => g.Count() > 1);
         Assert.Equal("ManualJournal", duplicateTarget.Key);
         Assert.Equal(
-            new[] { "entry.contra", "entry.journal", "entry.payment", "entry.receipt" },
+            new[] { "entry.contra", "entry.journal", "entry.payment", "entry.purchase", "entry.receipt", "entry.sales" },
             duplicateTarget.Select(c => c.Id).OrderBy(id => id, StringComparer.Ordinal));
     }
 
@@ -25,6 +25,8 @@ public class CommandCatalogTests
     [InlineData("entry.payment", "F5")]
     [InlineData("entry.receipt", "F6")]
     [InlineData("entry.journal", "F7")]
+    [InlineData("entry.sales", "F8")]
+    [InlineData("entry.purchase", "F9")]
     public void Entry_commands_map_to_manual_journal_with_shortcut(string id, string shortcut)
     {
         var command = CommandCatalog.All.Single(c => c.Id == id);

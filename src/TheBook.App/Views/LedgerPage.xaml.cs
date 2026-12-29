@@ -14,8 +14,9 @@ namespace TheBook_App.Views;
 /// <summary>
 /// The ledger: the account tree on the left, the statement of the selected
 /// account on the right with opening/running/closing balances. A row opens its
-/// voucher; Enter on a search result opens the account and lands on the
-/// statement so keyboard users can drill in without a mouse.
+/// voucher; Enter on a search result or on a posting account in the tree
+/// opens the account and lands on the statement so keyboard users can drill
+/// in without a mouse.
 /// </summary>
 public sealed partial class LedgerPage : Page, IFocusLanding, IShortcutHints, IPeriodFocus
 {
@@ -221,6 +222,38 @@ public sealed partial class LedgerPage : Page, IFocusLanding, IShortcutHints, IP
         {
             _viewModel.SelectedAccountItem = item;
         }
+    }
+
+    /// <summary>
+    /// Enter on the account tree loads the highlighted posting account's
+    /// statement and moves focus to it; on a group it toggles expansion.
+    /// </summary>
+    private void OnAccountTreeKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key != VirtualKey.Enter)
+        {
+            return;
+        }
+
+        var item = _viewModel.SelectedAccountItem;
+        if (item is null)
+        {
+            return;
+        }
+
+        e.Handled = true;
+        if (item.Account.IsGroup)
+        {
+            if (AccountTree.ContainerFromItem(item) is TreeViewItem container)
+            {
+                container.IsExpanded = !container.IsExpanded;
+            }
+
+            return;
+        }
+
+        _focusStatementWhenLoaded = true;
+        _ = _viewModel.OpenAccountAsync(item);
     }
 
     private void OnFindAccelerator(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)

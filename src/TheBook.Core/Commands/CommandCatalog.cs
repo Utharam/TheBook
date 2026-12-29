@@ -28,6 +28,14 @@ public static class CommandCatalog
         new("entry.contra", "New contra", "Transfer between cash and bank",
             CommandGroup.Entries, CommandScope.Entry, "F4",
             ["contra", "transfer", "cash", "bank", "new"], RequiresBook: true, "ManualJournal"),
+        // F8/F9 are live global keys in the Familiar layout only; the palette
+        // commands exist in both layouts and always open the entry screen.
+        new("entry.sales", "New sales", "Record a sale (accounting only, no inventory or GST)",
+            CommandGroup.Entries, CommandScope.Entry, "F8",
+            ["sales", "sale", "revenue", "invoice", "new"], RequiresBook: true, "ManualJournal"),
+        new("entry.purchase", "New purchase", "Record a purchase (accounting only, no inventory or GST)",
+            CommandGroup.Entries, CommandScope.Entry, "F9",
+            ["purchase", "buy", "expense", "new"], RequiresBook: true, "ManualJournal"),
         new("entry.flows", "Flow launcher", "Start a guided entry flow",
             CommandGroup.Entries, CommandScope.Entry, null,
             ["flow", "template", "post"], RequiresBook: true, "Flows"),

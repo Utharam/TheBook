@@ -67,6 +67,7 @@ public static class AppHost
         // gateway starts at its root panel and the dashboard re-reads the book.
         services.AddTransient<FamiliarGatewayViewModel>();
         services.AddTransient<DashboardViewModel>();
+        services.AddTransient<SelectLedgerViewModel>();
 
         // The launcher and designer are rebuilt per visit so they always read
         // the current template and account state from the open book.

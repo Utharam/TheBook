@@ -63,6 +63,7 @@
                         x:Name="AccountTree"
                         ItemsSource="{Binding AccountRoots}"
                         SelectedItem="{Binding SelectedAccountItem, Mode=TwoWay}"
+                        KeyDown="OnAccountTreeKeyDown"
                         Visibility="{Binding IsAccountTreeVisible, Converter={StaticResource BoolToVisibilityConverter}}">
                         <TreeView.ItemTemplate>
                             <DataTemplate>

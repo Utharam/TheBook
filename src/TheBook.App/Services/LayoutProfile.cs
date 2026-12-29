@@ -28,9 +28,11 @@ public sealed record LayoutKeyBinding(
 /// The two layouts differ only in which extras are enabled; the accounting
 /// keys themselves are shared.
 ///
-/// F8/F9 (Sales/Purchase), F11 (Features) and F12 (Configure) are present as
-/// planned/disabled metadata for the Familiar layout only. They belong to the
-/// later normalization phases (F2), so no accelerator is wired for them yet.
+/// F8/F9 (Sales/Purchase) are live in the Familiar layout only; the global
+/// shell keys resolve through <see cref="TryResolveEntryType"/> so Utharam
+/// never activates them. F11 (Features) and F12 (Configure) stay present as
+/// planned/disabled metadata for the Familiar layout only — no accelerator is
+/// wired for them here (F12 lives on the report pages themselves).
 /// </summary>
 public sealed class LayoutProfile
 {
@@ -43,8 +45,8 @@ public sealed class LayoutProfile
         bindings:
         [
             .. SharedBindings(),
-            new("F8", "New Sales", "entry.sales", IsEnabled: false, PlannedPhase: "F2"),
-            new("F9", "New Purchase", "entry.purchase", IsEnabled: false, PlannedPhase: "F2"),
+            new("F8", "New Sales", "entry.sales"),
+            new("F9", "New Purchase", "entry.purchase"),
             new("F11", "Features", "features", IsEnabled: false, PlannedPhase: "F2"),
             new("F12", "Configure", "configure", IsEnabled: false, PlannedPhase: "F2"),
         ]);
@@ -75,8 +77,9 @@ public sealed class LayoutProfile
             string.Equals(binding.Keys, keys, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>
-    /// Resolves a function-key display name ("F4".."F7") to its voucher type.
-    /// Planned keys such as F8/F9 deliberately resolve to null until F2 wires them.
+    /// Resolves a function-key display name ("F4".."F9") to its voucher type.
+    /// F8/F9 resolve only where the layout enables them (Familiar), so the
+    /// shell's global entry keys stay inert in Utharam.
     /// </summary>
     public VoucherType? TryResolveEntryType(string? keys) => keys?.Trim().ToUpperInvariant() switch
     {
@@ -84,6 +87,8 @@ public sealed class LayoutProfile
         "F5" when IsBindingEnabled("F5") => VoucherType.Payment,
         "F6" when IsBindingEnabled("F6") => VoucherType.Receipt,
         "F7" when IsBindingEnabled("F7") => VoucherType.Journal,
+        "F8" when IsBindingEnabled("F8") => VoucherType.Sales,
+        "F9" when IsBindingEnabled("F9") => VoucherType.Purchase,
         _ => null,
     };
 
@@ -116,6 +121,8 @@ public sealed class LayoutProfile
             ("F5", "Payment"),
             ("F6", "Receipt"),
             ("F7", "Journal"),
+            ("F8", "Sales"),
+            ("F9", "Purchase"),
             ("F1", "Keys"),
         ],
         _ =>
@@ -129,7 +136,7 @@ public sealed class LayoutProfile
 
     /// <summary>
     /// Shortcut-sheet rows (keys + action) for this layout. In Familiar mode the
-    /// F4–F7 row expands into the individual voucher keys available now.
+    /// F4–F9 rows expand into the individual voucher keys available now.
     /// </summary>
     public IReadOnlyList<(string Keys, string Action)> ShortcutSheetRows => Layout switch
     {
@@ -144,12 +151,15 @@ public sealed class LayoutProfile
             ("V / K", "Gateway: Vouchers, Daybook"),
             ("B / P / R / D / O", "Gateway: Balance Sheet, Profit & Loss, Ratio Analysis, Display More Reports, Dashboard"),
             ("T / D / A (in Display)", "Trial Balance, Day Book, Account Books"),
-            ("L (in Account Books)", "Ledger; letter registers open that voucher type in the Daybook"),
+            ("L (in Account Books)", "Select Ledger — choose an account, Enter opens its statement; letter registers open that voucher type in the Daybook"),
             ("Q", "Gateway: Quit \u2014 back one panel, or exit prompt at the root"),
             ("F4", "New Contra"),
             ("F5", "New Payment"),
             ("F6", "New Receipt"),
             ("F7", "New Journal (in place on a draft)"),
+            ("F8", "New Sales (in place on a draft)"),
+            ("F9", "New Purchase (in place on a draft)"),
+            ("F12", "Configure on report pages (Trial Balance, Profit & Loss, Balance Sheet)"),
             ("Alt+F2", "Focus the date or period on this screen"),
             ("Esc", "Gateway: back one panel (exit prompt at the root); Dashboard: go to Gateway; elsewhere: back"),
             ("Ctrl+F", "Find on reports, ledger, daybook, accounts, or flows"),
@@ -163,7 +173,8 @@ public sealed class LayoutProfile
             ("F1", "This shortcut sheet"),
             ("F3", "Company library"),
             ("Alt+1 ... Alt+8", "Home, Flows, Daybook, Ledger, Reports, Opening Balances, Accounts, Settings"),
-            ("F4 / F5 / F6 / F7", "New Contra / Payment / Receipt / Journal (in place on a draft)"),
+            ("F4 / F5 / F6 / F7", "New Contra / Payment / Receipt / Journal (in place on a draft; F8/F9 switch type on the entry screen)"),
+            ("F12", "Configure on report pages (Trial Balance, Profit & Loss, Balance Sheet)"),
             ("Alt+F2", "Focus the date or period on this screen"),
             ("Esc", "Back; on Home asks before exiting"),
             ("Ctrl+F", "Find on reports, ledger, daybook, accounts, or flows"),

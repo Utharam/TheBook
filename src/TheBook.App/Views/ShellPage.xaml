@@ -14,6 +14,8 @@
         <KeyboardAccelerator Key="F5" Invoked="OnEntryAccelerator" />
         <KeyboardAccelerator Key="F6" Invoked="OnEntryAccelerator" />
         <KeyboardAccelerator Key="F7" Invoked="OnEntryAccelerator" />
+        <KeyboardAccelerator Key="F8" Invoked="OnEntryAccelerator" />
+        <KeyboardAccelerator Key="F9" Invoked="OnEntryAccelerator" />
         <KeyboardAccelerator Key="F1" Invoked="OnShortcutsAccelerator" />
         <KeyboardAccelerator Key="F3" Invoked="OnCompanyLibraryAccelerator" />
         <KeyboardAccelerator Key="F2" Modifiers="Menu" Invoked="OnPeriodAccelerator" />

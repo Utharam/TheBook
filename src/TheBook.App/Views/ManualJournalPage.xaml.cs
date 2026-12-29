@@ -16,7 +16,7 @@ using Windows.UI.Core;
 namespace TheBook_App.Views;
 
 /// <summary>
-/// Draft mode for a new entry (Journal, Receipt, Payment or Contra), using the
+/// Draft mode for a new entry (Journal, Receipt, Payment, Contra, Sales or Purchase), using the
 /// same voucher-sheet language as the posted voucher view. Navigation
 /// parameter: null opens a blank Journal; a bare
 /// <see cref="VoucherType"/> opens a blank entry of that type; a
@@ -43,7 +43,7 @@ public sealed partial class ManualJournalPage : Page, INavigationGuard, IShortcu
 
     public string ShortcutHints =>
         "Tab / ↑ ↓ Move    Enter Next    = Balance    D / C Side    Ctrl+Del Remove line    " +
-        "F2 Date    F4–F7 Type    Ctrl+Enter Post    Esc Back";
+        "F2 Date    F4–F9 Type    Ctrl+Enter Post    Esc Back";
 
     public void FocusPeriod() => DraftDateBox.FocusInput();
 
@@ -232,6 +232,9 @@ public sealed partial class ManualJournalPage : Page, INavigationGuard, IShortcu
             VirtualKey.F4 => VoucherType.Contra,
             VirtualKey.F5 => VoucherType.Payment,
             VirtualKey.F6 => VoucherType.Receipt,
+            VirtualKey.F7 => VoucherType.Journal,
+            VirtualKey.F8 => VoucherType.Sales,
+            VirtualKey.F9 => VoucherType.Purchase,
             _ => VoucherType.Journal,
         };
 

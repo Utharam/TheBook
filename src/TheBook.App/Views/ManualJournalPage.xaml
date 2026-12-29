@@ -26,6 +26,8 @@
         <KeyboardAccelerator Key="F5" Invoked="OnTypeAccelerator" />
         <KeyboardAccelerator Key="F6" Invoked="OnTypeAccelerator" />
         <KeyboardAccelerator Key="F7" Invoked="OnTypeAccelerator" />
+        <KeyboardAccelerator Key="F8" Invoked="OnTypeAccelerator" />
+        <KeyboardAccelerator Key="F9" Invoked="OnTypeAccelerator" />
         <KeyboardAccelerator Key="A" Modifiers="Menu" Invoked="OnAddLineAccelerator" />
     </Page.KeyboardAccelerators>
 

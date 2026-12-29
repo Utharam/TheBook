@@ -286,7 +286,7 @@ public sealed partial class ShellPage : Page
         Type t when t == typeof(HomePage) || t == typeof(DashboardPage) || t == typeof(GatewayPage) => "Home",
         Type t when t == typeof(FlowLauncherPage) || t == typeof(FlowDesignerPage) => "Flows",
         Type t when t == typeof(DaybookPage) => "Daybook",
-        Type t when t == typeof(LedgerPage) => "Ledger",
+        Type t when t == typeof(LedgerPage) || t == typeof(SelectLedgerPage) => "Ledger",
         Type t when t == typeof(ReportsPage)
             || t == typeof(TrialBalancePage)
             || t == typeof(ProfitAndLossPage)
@@ -312,6 +312,9 @@ public sealed partial class ShellPage : Page
         "BalanceSheet" => (typeof(BalanceSheetPage), "Reports"),
         "Daybook" => (typeof(DaybookPage), "Daybook"),
         "Ledger" => (typeof(LedgerPage), "Ledger"),
+        // Gateway D→A→L lands here: pick an account, Enter opens its statement.
+        // The rail stays on Ledger; Esc goes back to the Gateway.
+        "SelectLedger" => (typeof(SelectLedgerPage), "Ledger"),
         "Flows" => (typeof(FlowLauncherPage), "Flows"),
         "Accounts" => (typeof(ChartOfAccountsPage), "Accounts"),
         "Settings" => (typeof(SettingsPage), "Settings"),
@@ -490,14 +493,14 @@ public sealed partial class ShellPage : Page
             return;
         }
 
-        // The draft editor switches its type in place (F4-F7) itself.
+        // The draft editor switches its type in place (F4-F9) itself.
         if (ContentFrame.Content is ManualJournalPage)
         {
             return;
         }
 
         // The voucher type for an F-key resolves through the layout profile;
-        // planned keys (F8/F9 in Familiar) resolve to null and do nothing.
+        // F8/F9 resolve only in Familiar, so they stay inert in Utharam.
         var type = _layout.Profile.TryResolveEntryType(sender.Key.ToString());
         if (type is null)
         {
@@ -658,6 +661,7 @@ public sealed partial class ShellPage : Page
         "Flows" => "Flows",
         "Daybook" => "Daybook",
         "Ledger" => "Ledger",
+        "SelectLedger" => "Select ledger",
         "Reports" => "Reports",
         "TrialBalance" => "Trial balance",
         "ProfitAndLoss" => "Profit & loss",
@@ -811,6 +815,22 @@ public sealed partial class ShellPage : Page
         if (ContentFrame.Content is HomePage)
         {
             await ShowExitPromptAsync();
+            return;
+        }
+
+        // Select Ledger is a Gateway side-step (D→A→L): Esc returns there
+        // even when there is no back entry to pop to.
+        if (ContentFrame.Content is SelectLedgerPage)
+        {
+            if (ContentFrame.CanGoBack)
+            {
+                ContentFrame.GoBack();
+            }
+            else
+            {
+                await NavigateToAsync("Gateway");
+            }
+
             return;
         }
 

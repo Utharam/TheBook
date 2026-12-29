@@ -42,6 +42,8 @@ public sealed class CommandDispatcher
                 "entry.receipt" => VoucherType.Receipt,
                 "entry.payment" => VoucherType.Payment,
                 "entry.contra" => VoucherType.Contra,
+                "entry.sales" => VoucherType.Sales,
+                "entry.purchase" => VoucherType.Purchase,
                 _ => VoucherType.Journal,
             };
 

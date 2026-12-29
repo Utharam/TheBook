@@ -171,7 +171,7 @@ public static class FamiliarGatewayMenu
         [
             new GatewayGroup("SUMMARY",
             [
-                Nav("ledger", "Ledger", 'L', 0, "Ledger"),
+                Nav("ledger", "Ledger", 'L', 0, "SelectLedger"),
             ]),
             new GatewayGroup("REGISTERS",
             [
