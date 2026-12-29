@@ -153,7 +153,7 @@ public sealed class LayoutProfile
             ("F1", "This shortcut sheet"),
             ("F3", "Company library"),
             ("Alt+1 ... Alt+8", "Home (Dashboard in Familiar), Flows, Daybook, Ledger, Reports, Opening Balances, Accounts, Settings"),
-            ("C / A / H", "Gateway: Create (Ledger, Currency, Cost centre), Alter, Chart of Accounts"),
+            ("C / A / H", "Gateway: Create or Alter (Ledger, Currency, Cost centre), Chart of Accounts"),
             ("V / K", "Gateway: Vouchers, Daybook"),
             ("B / P / R / D / O", "Gateway: Balance Sheet, Profit & Loss, Ratio Analysis, Display More Reports, Dashboard"),
             ("T / D / A (in Display)", "Trial Balance, Day Book, Account Books"),

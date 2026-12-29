@@ -24,6 +24,7 @@ public sealed partial class ChartOfAccountsPage : Page, IFocusLanding, IShortcut
     private readonly ChartOfAccountsViewModel _viewModel;
     private bool _loaded;
     private bool _openAddLedger;
+    private bool _alterLedger;
 
     public ChartOfAccountsPage()
     {
@@ -58,6 +59,8 @@ public sealed partial class ChartOfAccountsPage : Page, IFocusLanding, IShortcut
         base.OnNavigatedTo(e);
         _openAddLedger = e.Parameter is string tag &&
             string.Equals(tag, "new-ledger", StringComparison.OrdinalIgnoreCase);
+        _alterLedger = e.Parameter is string alterTag &&
+            string.Equals(alterTag, "alter-ledger", StringComparison.OrdinalIgnoreCase);
         _viewModel.EditRequested -= OnEditRequested;
         _viewModel.EditRequested += OnEditRequested;
         _ = LoadAndFocusAsync();
@@ -72,6 +75,18 @@ public sealed partial class ChartOfAccountsPage : Page, IFocusLanding, IShortcut
             _openAddLedger = false;
             _ = DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
                 _ = _viewModel.AddAccountCommand.ExecuteAsync(null));
+            return;
+        }
+
+        if (_alterLedger)
+        {
+            _alterLedger = false;
+            _viewModel.StatusText = "Choose or filter an account, then press Enter or F2 to alter it.";
+            _ = DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+            {
+                FilterBox.Focus(FocusState.Keyboard);
+                FilterBox.SelectAll();
+            });
             return;
         }
 

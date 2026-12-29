@@ -70,7 +70,7 @@
                                 SelectionMode="Single"
                                 AutomationProperties.Name="Posting accounts"
                                 MaxHeight="420"
-                                KeyDown="OnListKeyDown"
+                                PreviewKeyDown="OnListPreviewKeyDown"
                                 DoubleTapped="OnListDoubleTapped">
                                 <ListView.ItemTemplate>
                                     <DataTemplate>

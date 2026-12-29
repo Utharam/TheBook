@@ -323,9 +323,9 @@ public sealed partial class ShellPage : Page
         var effectiveTag = tag == "Home" && _layout.Current == AppLayout.Familiar
             ? "Dashboard"
             : tag;
-        if (effectiveTag == "NewLedger" && parameter is null)
+        if (effectiveTag is "NewLedger" or "AlterLedger" && parameter is null)
         {
-            parameter = "new-ledger";
+            parameter = effectiveTag == "NewLedger" ? "new-ledger" : "alter-ledger";
         }
 
         var (pageType, railTag) = ResolveDestination(effectiveTag);
@@ -425,6 +425,7 @@ public sealed partial class ShellPage : Page
         "CostCentres" => (typeof(CostCentresPage), "Settings"),
         "Currencies" => (typeof(CurrenciesPage), "Settings"),
         "NewLedger" => (typeof(ChartOfAccountsPage), "Accounts"),
+        "AlterLedger" => (typeof(ChartOfAccountsPage), "Accounts"),
         "CostCentreReport" => (typeof(CostCentreReportPage), "Reports"),
         "BillOutstanding" => (typeof(BillOutstandingPage), "Reports"),
         _ => (typeof(HomePage), "Home"),
@@ -837,6 +838,7 @@ public sealed partial class ShellPage : Page
         "CostCentres" => "Cost centres",
         "Currencies" => "Currencies",
         "NewLedger" => "New ledger",
+        "AlterLedger" => "Alter ledger",
         "CostCentreReport" => "Cost Centre Summary",
         "BillOutstanding" => "Bill outstanding",
         "CompanyLibrary" => "Company library",

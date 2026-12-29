@@ -97,6 +97,7 @@ public static class FamiliarGatewayMenu
 {
     public const string RootPanelId = "root";
     public const string CreatePanelId = "create";
+    public const string AlterPanelId = "alter";
     public const string DisplayMorePanelId = "display-more";
     public const string AccountBooksPanelId = "account-books";
 
@@ -105,6 +106,7 @@ public static class FamiliarGatewayMenu
         {
             [RootPanelId] = RootPanel(),
             [CreatePanelId] = CreatePanel(),
+            [AlterPanelId] = AlterPanel(),
             [DisplayMorePanelId] = DisplayMorePanel(),
             [AccountBooksPanelId] = AccountBooksPanel(),
         };
@@ -121,7 +123,7 @@ public static class FamiliarGatewayMenu
             new GatewayGroup("MASTERS",
             [
                 Panel(CreatePanelId, "Create", 'C', 0, CreatePanelId),
-                Nav("alter", "Alter", 'A', 0, "Accounts"),
+                Panel(AlterPanelId, "Alter", 'A', 0, AlterPanelId),
                 Nav("chart", "CHart of Accounts", 'H', 1, "Accounts"),
             ]),
             new GatewayGroup("TRANSACTIONS",
@@ -154,6 +156,22 @@ public static class FamiliarGatewayMenu
                 Nav("create-ledger", "Ledger", 'L', 0, "NewLedger"),
                 Nav("create-currency", "Currency", 'C', 0, "Currencies"),
                 Nav("create-cost-centre", "CosT centre", 'T', 3, "CostCentres"),
+            ]),
+            new GatewayGroup(string.Empty,
+            [
+                new GatewayItem("quit", "Quit", 'Q', 0, GatewayActionKind.Back),
+            ]),
+        ]);
+
+    private static GatewayPanel AlterPanel() => new(
+        AlterPanelId,
+        "Alter",
+        [
+            new GatewayGroup("MASTERS",
+            [
+                Nav("alter-ledger", "Ledger", 'L', 0, "AlterLedger"),
+                Nav("alter-currency", "Currency", 'C', 0, "Currencies"),
+                Nav("alter-cost-centre", "CosT centre", 'T', 3, "CostCentres"),
             ]),
             new GatewayGroup(string.Empty,
             [

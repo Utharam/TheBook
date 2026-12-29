@@ -51,12 +51,21 @@ public sealed partial class SelectLedgerPage : Page, IFocusLanding, IShortcutHin
             SearchBox.SelectAll();
         });
 
-    private void FocusList() =>
-        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+    private void FocusList()
+    {
+        var item = _viewModel.SelectedItem ?? _viewModel.CurrentItem;
+        if (item is null)
+        {
+            return;
+        }
+
+        AccountsList.SelectedItem = item;
+        _ = DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
         {
             AccountsList.UpdateLayout();
-            var index = Math.Max(0, AccountsList.SelectedIndex);
-            if (AccountsList.ContainerFromIndex(index) is Control container)
+            AccountsList.ScrollIntoView(item);
+            AccountsList.UpdateLayout();
+            if (AccountsList.ContainerFromItem(item) is Control container)
             {
                 container.Focus(FocusState.Keyboard);
             }
@@ -65,6 +74,7 @@ public sealed partial class SelectLedgerPage : Page, IFocusLanding, IShortcutHin
                 AccountsList.Focus(FocusState.Keyboard);
             }
         });
+    }
 
     /// <summary>Opens the highlighted account's statement on the Ledger page.</summary>
     private void OpenCurrent()
@@ -108,12 +118,32 @@ public sealed partial class SelectLedgerPage : Page, IFocusLanding, IShortcutHin
         }
     }
 
-    private void OnListKeyDown(object sender, KeyRoutedEventArgs e)
+    private void OnListPreviewKeyDown(object sender, KeyRoutedEventArgs e)
     {
-        if (e.Key == VirtualKey.Enter)
+        switch (e.Key)
         {
-            e.Handled = true;
-            OpenCurrent();
+            case VirtualKey.Enter:
+                e.Handled = true;
+                OpenCurrent();
+                break;
+            case VirtualKey.Down:
+                if (_viewModel.Items.Count > 0)
+                {
+                    e.Handled = true;
+                    _viewModel.MoveSelection(1);
+                    FocusList();
+                }
+
+                break;
+            case VirtualKey.Up:
+                if (_viewModel.Items.Count > 0)
+                {
+                    e.Handled = true;
+                    _viewModel.MoveSelection(-1);
+                    FocusList();
+                }
+
+                break;
         }
 
         // Esc is left unhandled so the shell returns to the Gateway.
