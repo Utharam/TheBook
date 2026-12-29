@@ -12,7 +12,8 @@ namespace TheBook_App.Views;
 /// The Reports rail destination: a small hub linking the financial reports.
 /// Each report owns its own filters, totals, and export.
 /// Keyboard: T opens Trial Balance, P opens Profit &amp; Loss, B opens Balance Sheet,
-/// R opens Ratio Analysis, S opens Review Scan, C opens Cost Centre Summary.
+/// R opens Ratio Analysis, S opens Review Scan, C opens Cost Centre Summary,
+/// O opens Bill Outstanding.
 /// </summary>
 public sealed partial class ReportsPage : Page, IFocusLanding, IShortcutHints
 {
@@ -26,9 +27,24 @@ public sealed partial class ReportsPage : Page, IFocusLanding, IShortcutHints
         Loaded += (_, _) => _loaded = true;
     }
 
-    public string ShortcutHints => _shell.CostCentresEnabled
-        ? "T Trial balance    P Profit & loss    B Balance sheet    R Ratio analysis    S Review scan    C Cost centre summary    Tab Choose report"
-        : "T Trial balance    P Profit & loss    B Balance sheet    R Ratio analysis    S Review scan    Tab Choose report";
+    public string ShortcutHints
+    {
+        get
+        {
+            var hints = "T Trial balance    P Profit & loss    B Balance sheet    R Ratio analysis    S Review scan";
+            if (_shell.CostCentresEnabled)
+            {
+                hints += "    C Cost centre summary";
+            }
+
+            if (_shell.BillByBillEnabled)
+            {
+                hints += "    O Bill outstanding";
+            }
+
+            return hints + "    Tab Choose report";
+        }
+    }
 
     public void FocusOnEntered(NavigationMode mode)
     {
@@ -50,6 +66,8 @@ public sealed partial class ReportsPage : Page, IFocusLanding, IShortcutHints
 
     private void OnCostCentreReportClick(object sender, RoutedEventArgs args) => OpenCostCentreReport();
 
+    private void OnBillOutstandingClick(object sender, RoutedEventArgs args) => OpenBillOutstanding();
+
     private void OpenTrialBalance() => Frame?.Navigate(typeof(TrialBalancePage));
 
     private void OpenProfitAndLoss() => Frame?.Navigate(typeof(ProfitAndLossPage));
@@ -61,6 +79,8 @@ public sealed partial class ReportsPage : Page, IFocusLanding, IShortcutHints
     private void OpenReviewScan() => Frame?.Navigate(typeof(ReviewScanPage));
 
     private void OpenCostCentreReport() => Frame?.Navigate(typeof(CostCentreReportPage));
+
+    private void OpenBillOutstanding() => Frame?.Navigate(typeof(BillOutstandingPage));
 
     private void OnTrialBalanceAccelerator(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
     {
@@ -96,5 +116,11 @@ public sealed partial class ReportsPage : Page, IFocusLanding, IShortcutHints
     {
         args.Handled = true;
         OpenCostCentreReport();
+    }
+
+    private void OnBillOutstandingAccelerator(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        args.Handled = true;
+        OpenBillOutstanding();
     }
 }

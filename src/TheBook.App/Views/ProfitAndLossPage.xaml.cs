@@ -4,6 +4,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Navigation;
 using TheBook.Core;
+using TheBook.Data;
 using TheBook_App.Controls;
 using TheBook_App.Services;
 using TheBook_App.ViewModels;
@@ -29,6 +30,7 @@ public sealed partial class ProfitAndLossPage : Page, IFocusLanding, IShortcutHi
 
     private readonly ProfitAndLossViewModel _viewModel;
     private bool _saveViewDialogOpen;
+    private int _navigationGeneration;
 
     public ProfitAndLossPage()
     {
@@ -92,10 +94,24 @@ public sealed partial class ProfitAndLossPage : Page, IFocusLanding, IShortcutHi
         }
     }
 
-    protected override void OnNavigatedTo(NavigationEventArgs args)
+    protected override async void OnNavigatedTo(NavigationEventArgs args)
     {
         base.OnNavigatedTo(args);
-        _ = _viewModel.LoadAsync();
+        var generation = ++_navigationGeneration;
+        try
+        {
+            await _viewModel.LoadAsync();
+            if (generation == _navigationGeneration &&
+                ReferenceEquals(Frame?.Content, this) &&
+                args.Parameter is SavedReportView view)
+            {
+                await _viewModel.ApplySavedViewAsync(view);
+            }
+        }
+        catch (Exception exception)
+        {
+            _viewModel.ErrorText = "The report could not be loaded: " + exception.Message;
+        }
     }
 
     private void OnTreeRowsChanged() =>

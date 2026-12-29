@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -19,6 +20,8 @@ namespace TheBook_App.Views;
 /// </summary>
 public sealed partial class ShellPage : Page
 {
+    private const string SavedViewPalettePrefix = "go.savedview:";
+
     private readonly ShellViewModel _shell;
     private readonly CommandDispatcher _dispatcher;
     private readonly ThemeService _theme;
@@ -381,6 +384,7 @@ public sealed partial class ShellPage : Page
             || t == typeof(ProfitAndLossPage)
             || t == typeof(BalanceSheetPage)
             || t == typeof(CostCentreReportPage)
+            || t == typeof(BillOutstandingPage)
             || t == typeof(RatioAnalysisPage) => "Reports",
         Type t when t == typeof(CostCentresPage) => "Settings",
         Type t when t == typeof(OpeningBalancesPage) => "OpeningBalances",
@@ -415,6 +419,7 @@ public sealed partial class ShellPage : Page
         "ManualJournal" => (typeof(ManualJournalPage), null),
         "CostCentres" => (typeof(CostCentresPage), "Settings"),
         "CostCentreReport" => (typeof(CostCentreReportPage), "Reports"),
+        "BillOutstanding" => (typeof(BillOutstandingPage), "Reports"),
         _ => (typeof(HomePage), "Home"),
     };
 
@@ -490,7 +495,8 @@ public sealed partial class ShellPage : Page
         var parts = _layout.Profile.FooterHints
             .Where(hint => (_shell.HasBook || hint.Keys is "Alt+G" or "Ctrl+K" or "F1") &&
                 (hint.Keys is not ("F8" or "F9") || _shell.SalesPurchaseEnabled) &&
-                (hint.Keys is not "Alt+C" || _shell.CostCentresEnabled))
+                (hint.Keys is not "Alt+C" || _shell.CostCentresEnabled) &&
+                (hint.Keys is not "Alt+B" || _shell.BillByBillEnabled))
             .Select(hint => $"{hint.Keys}  {hint.Label}")
             .ToList();
         if (ContentFrame.Content is IShortcutHints page && !string.IsNullOrWhiteSpace(page.ShortcutHints))
@@ -682,6 +688,44 @@ public sealed partial class ShellPage : Page
             {
                 // Account shortcuts are optional; the catalog still opens.
             }
+
+            try
+            {
+                var preferencesStore = AppHost.Services.GetRequiredService<ReportPreferencesStore>();
+                var preferences = await preferencesStore.LoadAsync(session.Path);
+                var savedViews = (preferences.SavedViews ?? [])
+                    .Where(view =>
+                        view is not null &&
+                        view.Id != Guid.Empty &&
+                        SavedReportViewTags.IsValid(view.ReportTag) &&
+                        !string.IsNullOrWhiteSpace(view.Name))
+                    .OrderBy(view => SavedViewReportOrder(view.ReportTag))
+                    .ThenBy(view => SavedReportViews.NormalizeName(view.Name), StringComparer.OrdinalIgnoreCase)
+                    .ThenBy(view => SavedReportViews.NormalizeName(view.Name), StringComparer.Ordinal)
+                    .ThenBy(view => view.CreatedAtUtc)
+                    .ThenBy(view => view.Id)
+                    .ToList();
+                foreach (var view in savedViews)
+                {
+                    var name = SavedReportViews.NormalizeName(view.Name);
+                    var reportLabel = SavedViewReportLabel(view.ReportTag);
+                    all.Add(new AppCommand(
+                        $"{SavedViewPalettePrefix}{view.Id:D}:{view.ReportTag}",
+                        $"View: {name} ({reportLabel})",
+                        ReportFormatting.DescribeSavedView(view),
+                        CommandGroup.Reports,
+                        CommandScope.Report,
+                        null,
+                        ["view", "saved", name, reportLabel, "report"],
+                        true,
+                        "savedview"));
+                }
+            }
+            catch (Exception exception) when (
+                exception is IOException or UnauthorizedAccessException or InvalidOperationException or JsonException)
+            {
+                // Saved-view shortcuts are optional; the palette still opens.
+            }
         }
 
         foreach (var tag in _recentScreens.Take(4))
@@ -733,6 +777,12 @@ public sealed partial class ShellPage : Page
 
     private async Task ExecutePaletteCommandAsync(AppCommand command)
     {
+        if (command.Id.StartsWith(SavedViewPalettePrefix, StringComparison.Ordinal))
+        {
+            await OpenSavedViewFromPaletteAsync(command.Id[SavedViewPalettePrefix.Length..]);
+            return;
+        }
+
         if (command.Id.StartsWith("go.account:", StringComparison.Ordinal) &&
             Guid.TryParse(command.Id["go.account:".Length..], out var accountId))
         {
@@ -778,8 +828,84 @@ public sealed partial class ShellPage : Page
         "ReviewScan" => "Review scan",
         "CostCentres" => "Cost centres",
         "CostCentreReport" => "Cost Centre Summary",
+        "BillOutstanding" => "Bill outstanding",
         "CompanyLibrary" => "Company library",
         _ => tag,
+    };
+
+    private async Task OpenSavedViewFromPaletteAsync(string payload)
+    {
+        if (_shell.Session is not { } session)
+        {
+            return;
+        }
+
+        var separator = payload.IndexOf(':');
+        if (separator <= 0 || separator >= payload.Length - 1)
+        {
+            return;
+        }
+
+        if (!Guid.TryParse(payload[..separator], out var viewId))
+        {
+            return;
+        }
+
+        var reportTag = payload[(separator + 1)..];
+        var navTag = SavedViewNavigationTag(reportTag);
+        if (navTag is null)
+        {
+            return;
+        }
+
+        SavedReportView? view;
+        try
+        {
+            var preferencesStore = AppHost.Services.GetRequiredService<ReportPreferencesStore>();
+            var preferences = await preferencesStore.LoadAsync(session.Path);
+            view = (preferences.SavedViews ?? []).FirstOrDefault(item =>
+                item is not null &&
+                item.Id == viewId &&
+                string.Equals(item.ReportTag, reportTag, StringComparison.Ordinal));
+        }
+        catch (Exception exception) when (
+            exception is IOException or UnauthorizedAccessException or InvalidOperationException or JsonException)
+        {
+            await ShowMessageAsync("Saved view unavailable", "The saved view could not be loaded: " + exception.Message);
+            return;
+        }
+
+        if (view is null)
+        {
+            await ShowMessageAsync("Saved view unavailable", "That saved view could not be found. It may have been deleted.");
+            return;
+        }
+
+        await NavigateToAsync(navTag, view);
+    }
+
+    private static int SavedViewReportOrder(string reportTag) => reportTag switch
+    {
+        SavedReportViewTags.TrialBalance => 0,
+        SavedReportViewTags.ProfitAndLoss => 1,
+        SavedReportViewTags.BalanceSheet => 2,
+        _ => 3,
+    };
+
+    private static string SavedViewReportLabel(string reportTag) => reportTag switch
+    {
+        SavedReportViewTags.TrialBalance => "Trial balance",
+        SavedReportViewTags.ProfitAndLoss => "Profit & loss",
+        SavedReportViewTags.BalanceSheet => "Balance sheet",
+        _ => reportTag,
+    };
+
+    private static string? SavedViewNavigationTag(string reportTag) => reportTag switch
+    {
+        SavedReportViewTags.TrialBalance => "TrialBalance",
+        SavedReportViewTags.ProfitAndLoss => "ProfitAndLoss",
+        SavedReportViewTags.BalanceSheet => "BalanceSheet",
+        _ => null,
     };
 
     private async Task BackupFromPaletteAsync()
@@ -1078,6 +1204,7 @@ public sealed partial class ShellPage : Page
             var rows = _layout.Profile.ShortcutSheetRows
                 .Where(row => (row.Keys is not ("F8" or "F9") || _shell.SalesPurchaseEnabled) &&
                     (row.Keys is not "Alt+C" || _shell.CostCentresEnabled) &&
+                    (row.Keys is not "Alt+B" || _shell.BillByBillEnabled) &&
                     (_shell.HasBook || row.Keys != "F11"))
                 .ToList();
             if (ContentFrame.Content is IShortcutHints page && !string.IsNullOrWhiteSpace(page.ShortcutHints))

@@ -74,7 +74,7 @@ public class CommandCatalogTests
         var known = new[] { "Home", "CompanyLibrary", "ManualJournal", "Flows", "BalanceSheet",
             "ProfitAndLoss", "TrialBalance", "Daybook", "Ledger", "Reports", "Accounts",
             "OpeningBalances", "Settings", "AuditNote", "ReviewScan", "BookSettings", "Features",
-            "CostCentres", "CostCentreReport" };
+            "CostCentres", "CostCentreReport", "BillOutstanding" };
         Assert.All(CommandCatalog.All, c => Assert.Contains(c.Target, known));
     }
 
@@ -130,6 +130,22 @@ public class CommandCatalogTests
         Assert.Equal(target, command.Target);
         Assert.Equal(group, command.Group);
         Assert.True(command.RequiresBook);
+    }
+
+    [Fact]
+    public void Bill_outstanding_command_requires_a_book_and_has_expected_metadata()
+    {
+        var command = CommandCatalog.All.Single(c => c.Id == "reports.billoutstanding");
+
+        Assert.Equal("BillOutstanding", command.Target);
+        Assert.Equal(CommandGroup.Reports, command.Group);
+        Assert.Equal(CommandScope.Report, command.Scope);
+        Assert.True(command.RequiresBook);
+        Assert.Contains("bill", command.Keywords);
+        Assert.Contains("outstanding", command.Keywords);
+        Assert.Contains("ageing", command.Keywords);
+        Assert.Contains("receivables", command.Keywords);
+        Assert.Contains("payables", command.Keywords);
     }
 
     [Fact]

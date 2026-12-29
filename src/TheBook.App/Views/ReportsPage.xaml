@@ -14,6 +14,7 @@
         <KeyboardAccelerator Key="R" Invoked="OnRatioAnalysisAccelerator" />
         <KeyboardAccelerator Key="S" Invoked="OnReviewScanAccelerator" />
         <KeyboardAccelerator Key="C" Invoked="OnCostCentreReportAccelerator" />
+        <KeyboardAccelerator Key="O" Invoked="OnBillOutstandingAccelerator" />
     </Page.KeyboardAccelerators>
 
     <Grid Background="{ThemeResource TheBook.PaperBrush}" Padding="{StaticResource TheBook.PagePadding}">
@@ -31,7 +32,7 @@
                 Style="{StaticResource TheBook.HintTextBlockStyle}" />
 
             <!-- A plain link list keeps this a navigation hub, not a dashboard. -->
-            <StackPanel Margin="0,24,0,0" Spacing="20">
+            <StackPanel Margin="0,24,0,0" Spacing="16">
                 <StackPanel Spacing="2">
                     <HyperlinkButton
                         x:Name="TrialBalanceLink"
@@ -117,6 +118,26 @@
                         Text="Allocated, unallocated, and total amounts per cost centre for a date range. (C)"
                         Style="{StaticResource TheBook.HintTextBlockStyle}" />
                 </StackPanel>
+
+                <StackPanel Spacing="2">
+                    <HyperlinkButton
+                        x:Name="BillOutstandingLink"
+                        Content="Bill Outstanding"
+                        HorizontalAlignment="Left"
+                        Padding="0"
+                        FontSize="16"
+                        FontWeight="SemiBold"
+                        Foreground="{ThemeResource TheBook.AccentInkBrush}"
+                        Click="OnBillOutstandingClick" />
+                    <TextBlock
+                        Text="Open bills, On Account amounts, and ageing buckets for bill-wise accounts. (O)"
+                        Style="{StaticResource TheBook.HintTextBlockStyle}" />
+                </StackPanel>
+
+                <TextBlock
+                    Text="Personalized reports — planned in a future release."
+                    Margin="0,4,0,0"
+                    Style="{StaticResource TheBook.HintTextBlockStyle}" />
             </StackPanel>
         </StackPanel>
     </Grid>

@@ -29,11 +29,20 @@ public sealed class CommandDispatcher
             return false;
         }
 
-        // Sales & Purchase is hide-only: when the per-book flag is off, the
-        // palette no longer offers new Sales/Purchase entries. Existing
-        // vouchers stay visible and reversible.
-        return command.Id is not ("entry.sales" or "entry.purchase") ||
-            _shell.SalesPurchaseEnabled;
+        // Sales & Purchase and Bill-wise are hide-only: when a per-book flag is
+        // off, the palette no longer offers those entries or reports. Existing
+        // vouchers and bill allocations stay visible and reversible.
+        if (command.Id is "entry.sales" or "entry.purchase")
+        {
+            return _shell.SalesPurchaseEnabled;
+        }
+
+        if (string.Equals(command.Id, "reports.billoutstanding", StringComparison.Ordinal))
+        {
+            return _shell.BillByBillEnabled;
+        }
+
+        return true;
     }
 
     public void Execute(AppCommand command)

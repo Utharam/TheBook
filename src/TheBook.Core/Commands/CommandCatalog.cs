@@ -15,9 +15,9 @@ public static class CommandCatalog
         new("book.library", "Company library", "Open or switch books",
             CommandGroup.Book, CommandScope.Global, null,
             ["books", "companies", "switch", "open"], RequiresBook: false, "CompanyLibrary"),
-        new("book.features", "Book features", "Turn Sales & Purchase, Forex and Cost Centres on or off for this book (F11); flags only hide entry UI and never change posted data",
+        new("book.features", "Book features", "Turn Sales & Purchase, Forex, Cost Centres and Bill-wise on or off for this book (F11); flags only hide entry UI and never change posted data",
             CommandGroup.Book, CommandScope.Global, "F11",
-            ["features", "f11", "forex", "fx", "sales", "purchase", "settings"], RequiresBook: true, "Features"),
+            ["features", "f11", "forex", "fx", "sales", "purchase", "bill", "bill-wise", "settings"], RequiresBook: true, "Features"),
 
         new("entry.journal", "New journal entry", "Post a manual journal voucher",
             CommandGroup.Entries, CommandScope.Entry, "F7",
@@ -64,6 +64,9 @@ public static class CommandCatalog
         new("reports.costcentres", "Cost Centre Summary", "Allocated, unallocated and total amounts per cost centre; ties out to the period total",
             CommandGroup.Reports, CommandScope.Report, null,
             ["cost centre", "cost centres", "cc", "allocation", "unallocated"], RequiresBook: true, "CostCentreReport"),
+        new("reports.billoutstanding", "Bill Outstanding", "Receivables, payables and ageing buckets per bill; ties out to bill-wise ledger balances",
+            CommandGroup.Reports, CommandScope.Report, null,
+            ["bill", "bills", "outstanding", "ageing", "aging", "receivables", "payables", "due", "overdue"], RequiresBook: true, "BillOutstanding"),
 
         new("accounts.chart", "Chart of Accounts", "Groups and accounts",
             CommandGroup.Accounts, CommandScope.List, null,
