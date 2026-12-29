@@ -79,6 +79,28 @@ public sealed class VoucherRepository(BookSession session)
                 new { id = Key(id) },
                 tx));
 
+        var allocations = (await session.Connection.QueryAsync<AllocationRow>(
+            new CommandDefinition(
+                """
+                SELECT a.id, a.voucher_line_id, a.cost_centre_id, a.amount_minor, a.sort_order
+                FROM voucher_line_cost_allocations a
+                INNER JOIN voucher_lines l ON l.id = a.voucher_line_id
+                WHERE l.voucher_id = @id
+                ORDER BY a.voucher_line_id, a.sort_order, a.id;
+                """,
+                new { id = Key(id) },
+                tx)))
+            .GroupBy(a => a.voucher_line_id)
+            .ToDictionary(
+                group => group.Key,
+                group => (IReadOnlyList<VoucherLineCostAllocation>)group
+                    .Select(a => new VoucherLineCostAllocation(
+                        Guid.ParseExact(a.id, "N"),
+                        Guid.ParseExact(a.cost_centre_id, "N"),
+                        a.amount_minor,
+                        (int)a.sort_order))
+                    .ToList());
+
         return rows.Select(r => new VoucherLine(
             Guid.ParseExact(r.id, "N"),
             Guid.ParseExact(r.voucher_id, "N"),
@@ -89,7 +111,8 @@ public sealed class VoucherRepository(BookSession session)
             r.currency_code,
             r.fx_rate,
             r.fx_amount_minor,
-            r.fx_scale is null ? null : (int)r.fx_scale.Value)).ToList();
+            r.fx_scale is null ? null : (int)r.fx_scale.Value,
+            allocations.GetValueOrDefault(r.id))).ToList();
     }
 
     /// <summary>All voucher ids in reading order (date, number), used for previous/next navigation.</summary>
@@ -171,6 +194,30 @@ public sealed class VoucherRepository(BookSession session)
                         fxScale = isBaseCurrency ? null : line.FxScale,
                     },
                     tx));
+
+            if (line.CostAllocations is { Count: > 0 } allocations)
+            {
+                foreach (var allocation in allocations)
+                {
+                    await session.Connection.ExecuteAsync(
+                        new CommandDefinition(
+                            """
+                            INSERT INTO voucher_line_cost_allocations (
+                                id, voucher_line_id, cost_centre_id, amount_minor, sort_order)
+                            VALUES (
+                                @id, @voucherLineId, @costCentreId, @amountMinor, @sortOrder);
+                            """,
+                            new
+                            {
+                                id = Key(allocation.Id),
+                                voucherLineId = Key(line.Id),
+                                costCentreId = Key(allocation.CostCentreId),
+                                amountMinor = allocation.AmountMinor,
+                                sortOrder = allocation.SortOrder,
+                            },
+                            tx));
+                }
+            }
         }
     }
 
@@ -225,6 +272,13 @@ public sealed class VoucherRepository(BookSession session)
         string? fx_rate,
         long? fx_amount_minor,
         long? fx_scale);
+
+    private sealed record AllocationRow(
+        string id,
+        string voucher_line_id,
+        string cost_centre_id,
+        long amount_minor,
+        long sort_order);
 
     private static string Key(Guid id) => id.ToString("N", CultureInfo.InvariantCulture);
 

@@ -1,5 +1,6 @@
 using System.Text.Json;
 using TheBook.Core;
+using TheBook.Core.CostCentres;
 using TheBook.Data;
 using TheBook.Data.ImportExport;
 
@@ -38,7 +39,7 @@ public class JsonExporterTests : BookTest
         using var document = await JsonDocument.ParseAsync(exported);
         var root = document.RootElement;
 
-        Assert.Equal(3, root.GetProperty("schemaVersion").GetInt32());
+        Assert.Equal(4, root.GetProperty("schemaVersion").GetInt32());
 
         var book = root.GetProperty("book");
         Assert.Equal("Test Books", book.GetProperty("name").GetString());
@@ -99,7 +100,7 @@ public class JsonExporterTests : BookTest
         using var document = await JsonDocument.ParseAsync(exported);
         var root = document.RootElement;
 
-        Assert.Equal(3, root.GetProperty("schemaVersion").GetInt32());
+        Assert.Equal(4, root.GetProperty("schemaVersion").GetInt32());
         var lines = root.GetProperty("vouchers")[0].GetProperty("lines");
         var foreign = lines.EnumerateArray().Single(line => line.GetProperty("currencyCode").GetString() == "EUR");
         Assert.Equal(-110000, foreign.GetProperty("amountMinor").GetInt64());
@@ -111,6 +112,76 @@ public class JsonExporterTests : BookTest
         Assert.Equal(JsonValueKind.Null, baseline.GetProperty("fxRate").ValueKind);
         Assert.Equal(JsonValueKind.Null, baseline.GetProperty("fxAmountMinor").ValueKind);
         Assert.Equal(JsonValueKind.Null, baseline.GetProperty("fxScale").ValueKind);
+    }
+
+    [Fact]
+    public async Task Json_export_includes_cost_categories_centres_and_line_allocations()
+    {
+        await using var session = await BookSession.CreateAsync(TempBook(), Settings());
+        var accounts = new AccountRepository(session);
+        var cashId = (await accounts.InsertAsync(
+            new Account(Guid.NewGuid(), null, "1000", "Cash", AccountType.Asset, false, true, null))).Id;
+        var rentId = (await accounts.InsertAsync(
+            new Account(Guid.NewGuid(), null, "5000", "Rent", AccountType.Expense, false, true, null))).Id;
+
+        var costCentres = new CostCentreRepository(session);
+        var category = (await costCentres.EnsurePrimaryCategoryAsync()).Id;
+        var north = (await costCentres.InsertCentreAsync(
+            new CostCentreInfo(Guid.NewGuid(), category, null, "North", "N", false, true, 1))).Value!;
+        var south = (await costCentres.InsertCentreAsync(
+            new CostCentreInfo(Guid.NewGuid(), category, null, "South", "S", false, true, 2))).Value!;
+        await new BookFeaturesRepository(session).SetAsync(
+            BookFeatures.Default with { CostCentresEnabled = true });
+
+        var post = await new PostingService(session).PostManualAsync(new VoucherDraft(
+            VoucherType.Journal,
+            new DateOnly(2026, 1, 17),
+            "Rent split",
+            "CC-1",
+            [
+                new VoucherLineDraft(
+                    rentId,
+                    -1000,
+                    null,
+                    CostAllocations:
+                    [
+                        new CostCentreAllocationInput(north.Id, -600),
+                        new CostCentreAllocationInput(south.Id, -400),
+                    ]),
+                new VoucherLineDraft(cashId, 1000, null),
+            ]));
+        Assert.True(post.Success, string.Join(" ", post.Errors));
+
+        using var exported = new MemoryStream();
+        await JsonExporter.ExportBookAsync(session, exported);
+        exported.Position = 0;
+        using var document = await JsonDocument.ParseAsync(exported);
+        var root = document.RootElement;
+
+        var categories = root.GetProperty("costCategories");
+        Assert.Equal(1, categories.GetArrayLength());
+        Assert.Equal("Primary Cost Category", categories[0].GetProperty("name").GetString());
+
+        var centres = root.GetProperty("costCentres");
+        Assert.Equal(2, centres.GetArrayLength());
+        Assert.Contains(
+            centres.EnumerateArray(),
+            centre => centre.GetProperty("name").GetString() == "North"
+                      && centre.GetProperty("code").GetString() == "N");
+
+        var lines = root.GetProperty("vouchers")[0].GetProperty("lines");
+        var allocatedLine = lines.EnumerateArray()
+            .Single(line => line.GetProperty("accountId").GetString() == rentId.ToString("N"));
+        var allocations = allocatedLine.GetProperty("costAllocations");
+        Assert.Equal(2, allocations.GetArrayLength());
+        Assert.Equal(-600, allocations[0].GetProperty("amountMinor").GetInt64());
+        Assert.Equal(-400, allocations[1].GetProperty("amountMinor").GetInt64());
+        Assert.Equal(0, allocations[0].GetProperty("sortOrder").GetInt32());
+        Assert.Equal(1, allocations[1].GetProperty("sortOrder").GetInt32());
+
+        var unallocatedLine = lines.EnumerateArray()
+            .Single(line => line.GetProperty("accountId").GetString() == cashId.ToString("N"));
+        Assert.Equal(0, unallocatedLine.GetProperty("costAllocations").GetArrayLength());
     }
 
     [Fact]

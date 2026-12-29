@@ -38,8 +38,8 @@ public sealed class SchemaVersionTests : BookTest
 
         await using var upgraded = await BookSession.OpenAsync(path);
 
-        Assert.Equal(3, upgraded.Connection.ExecuteScalar<long>("PRAGMA user_version;"));
-        Assert.Equal([1, 2, 3], upgraded.Connection.Query<int>(
+        Assert.Equal(4, upgraded.Connection.ExecuteScalar<long>("PRAGMA user_version;"));
+        Assert.Equal([1, 2, 3, 4], upgraded.Connection.Query<int>(
             "SELECT version FROM schema_migrations ORDER BY version;").ToList());
         Assert.Equal("Test Books", upgraded.Settings.Name);
         Assert.Equal(settings.BooksStartDate, upgraded.Settings.BooksStartDate);
@@ -66,11 +66,17 @@ public sealed class SchemaVersionTests : BookTest
         Assert.Contains("audit_notes", tables);
         Assert.Contains("audit_events", tables);
         Assert.Contains("book_features", tables);
+        Assert.Contains("cost_categories", tables);
+        Assert.Contains("cost_centres", tables);
+        Assert.Contains("voucher_line_cost_allocations", tables);
 
         var lineColumns = upgraded.Connection.Query<string>(
             "SELECT name FROM pragma_table_info('voucher_lines') ORDER BY cid;").ToList();
         Assert.Contains("fx_amount_minor", lineColumns);
         Assert.Contains("fx_scale", lineColumns);
+        Assert.Equal(0, upgraded.Connection.ExecuteScalar<long>(
+            "SELECT COUNT(*) FROM voucher_line_cost_allocations;"));
+        Assert.Equal(0, upgraded.Connection.ExecuteScalar<long>("SELECT COUNT(*) FROM cost_categories;"));
 
         var note = await new AuditNoteService(upgraded).AddAsync(
             new DateOnly(2026, 4, 5),
@@ -87,7 +93,7 @@ public sealed class SchemaVersionTests : BookTest
     }
 
     [Fact]
-    public async Task Open_upgrades_version_2_book_to_version_3_without_data_loss()
+    public async Task Open_upgrades_version_2_book_to_current_without_data_loss()
     {
         var path = TempBook();
         Guid voucherId;
@@ -113,8 +119,8 @@ public sealed class SchemaVersionTests : BookTest
 
         await using var upgraded = await BookSession.OpenAsync(path);
 
-        Assert.Equal(3, upgraded.Connection.ExecuteScalar<long>("PRAGMA user_version;"));
-        Assert.Equal([1, 2, 3], upgraded.Connection.Query<int>(
+        Assert.Equal(4, upgraded.Connection.ExecuteScalar<long>("PRAGMA user_version;"));
+        Assert.Equal([1, 2, 3, 4], upgraded.Connection.Query<int>(
             "SELECT version FROM schema_migrations ORDER BY version;").ToList());
         Assert.Equal(1, upgraded.Connection.ExecuteScalar<long>("SELECT COUNT(*) FROM audit_notes;"));
         Assert.Equal(2, upgraded.Connection.ExecuteScalar<long>("SELECT COUNT(*) FROM audit_events;"));
@@ -138,6 +144,60 @@ public sealed class SchemaVersionTests : BookTest
             "SELECT name FROM pragma_table_info('voucher_lines') ORDER BY cid;").ToList();
         Assert.Contains("fx_amount_minor", lineColumns);
         Assert.Contains("fx_scale", lineColumns);
+        Assert.Equal(0, upgraded.Connection.ExecuteScalar<long>(
+            "SELECT COUNT(*) FROM voucher_line_cost_allocations;"));
+    }
+
+    [Fact]
+    public async Task Open_upgrades_version_3_book_to_version_4_without_data_loss()
+    {
+        var path = TempBook();
+        Guid cashId;
+        Guid voucherId;
+        var voucherNumber = string.Empty;
+        await using (var session = await BookSession.CreateAsync(path, Settings()))
+        {
+            (cashId, voucherId, voucherNumber) = await SeedBaseVoucherAsync(session);
+            await new BookFeaturesRepository(session).SetAsync(
+                BookFeatures.Default with { CostCentresEnabled = false, FxEnabled = true });
+            var note = await new AuditNoteService(session).AddAsync(
+                new DateOnly(2026, 4, 4),
+                cashId,
+                voucherId,
+                null,
+                AuditReason.BalanceVerified,
+                "Existing v3 note");
+            Assert.True(note.Success, string.Join(" ", note.Errors));
+
+            await DowngradeToV3Async(session);
+            Assert.Equal(3, session.Connection.ExecuteScalar<long>("PRAGMA user_version;"));
+            Assert.Equal(0, session.Connection.ExecuteScalar<long>(
+                "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name IN " +
+                "('cost_categories','cost_centres','voucher_line_cost_allocations');"));
+        }
+
+        await using var upgraded = await BookSession.OpenAsync(path);
+
+        Assert.Equal(4, upgraded.Connection.ExecuteScalar<long>("PRAGMA user_version;"));
+        Assert.Equal([1, 2, 3, 4], upgraded.Connection.Query<int>(
+            "SELECT version FROM schema_migrations ORDER BY version;").ToList());
+        Assert.Equal(1, upgraded.Connection.ExecuteScalar<long>("SELECT COUNT(*) FROM audit_notes;"));
+        Assert.Equal(1, upgraded.Connection.ExecuteScalar<long>("SELECT COUNT(*) FROM vouchers;"));
+
+        var voucher = await new VoucherRepository(upgraded).GetAsync(voucherId);
+        Assert.NotNull(voucher);
+        Assert.Equal(voucherNumber, voucher!.Number);
+        Assert.Equal(2, voucher.Lines.Count);
+        Assert.All(voucher.Lines, line => Assert.Null(line.CostAllocations));
+
+        var features = await new BookFeaturesRepository(upgraded).GetAsync();
+        Assert.True(features.FxEnabled);
+        Assert.False(features.CostCentresEnabled);
+        Assert.Equal(0, upgraded.Connection.ExecuteScalar<long>("SELECT COUNT(*) FROM cost_categories;"));
+
+        Assert.Equal(
+            "ATT-2026-0001",
+            upgraded.Connection.ExecuteScalar<string>("SELECT number FROM audit_notes LIMIT 1;"));
     }
 
     [Fact]
@@ -215,8 +275,9 @@ public sealed class SchemaVersionTests : BookTest
             """);
     }
 
-    private static Task DowngradeToV2Async(BookSession session)
+    private static async Task DowngradeToV2Async(BookSession session)
     {
+        await DowngradeToV3Async(session);
         session.Connection.Execute(
             """
             DROP TABLE book_features;
@@ -240,6 +301,18 @@ public sealed class SchemaVersionTests : BookTest
             CREATE INDEX ix_voucher_lines_account ON voucher_lines(account_id);
             DELETE FROM schema_migrations WHERE version = 3;
             PRAGMA user_version = 2;
+            """);
+    }
+
+    private static Task DowngradeToV3Async(BookSession session)
+    {
+        session.Connection.Execute(
+            """
+            DROP TABLE voucher_line_cost_allocations;
+            DROP TABLE cost_centres;
+            DROP TABLE cost_categories;
+            DELETE FROM schema_migrations WHERE version = 4;
+            PRAGMA user_version = 3;
             """);
         return Task.CompletedTask;
     }

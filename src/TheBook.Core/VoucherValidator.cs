@@ -1,4 +1,5 @@
 using System.Globalization;
+using TheBook.Core.CostCentres;
 
 namespace TheBook.Core;
 
@@ -18,14 +19,17 @@ public static class VoucherValidator
     /// also require <see cref="BookFeatures.FxEnabled"/> and complete, consistent FX
     /// metadata. The base amount is intentionally not recomputed from the foreign
     /// amount and rate: a bank-statement effective-rate override is allowed, and only
-    /// the base-currency sum must balance.
+    /// the base-currency sum must balance. Lines carrying cost-centre allocations also
+    /// require <see cref="BookFeatures.CostCentresEnabled"/> and a <paramref name="costCentres"/>
+    /// reference map so the splits can be validated against the master data.
     /// </summary>
     public static ValidationResult Validate(
         VoucherDraft draft,
         IReadOnlyDictionary<Guid, Account> accounts,
         BookSettings settings,
         bool isOpening = false,
-        BookFeatures? features = null)
+        BookFeatures? features = null,
+        IReadOnlyDictionary<Guid, CostCentreRef>? costCentres = null)
     {
         var errors = new List<string>();
         var effectiveFeatures = features ?? BookFeatures.Default;
@@ -44,6 +48,7 @@ public static class VoucherValidator
                 errors.Add($"Line {i + 1} has a zero amount.");
 
             ValidateCurrencyLine(i + 1, line, settings, effectiveFeatures, errors);
+            ValidateCostCentreLine(i + 1, line, effectiveFeatures, costCentres, errors);
 
             sum += line.AmountMinor;
 
@@ -144,6 +149,39 @@ public static class VoucherValidator
         else if (!FxConversion.TryParseRate(line.FxRate, out _))
         {
             errors.Add($"Line {lineNumber} FX rate must be a positive decimal number in invariant format.");
+        }
+    }
+
+    private static void ValidateCostCentreLine(
+        int lineNumber,
+        VoucherLineDraft line,
+        BookFeatures features,
+        IReadOnlyDictionary<Guid, CostCentreRef>? costCentres,
+        List<string> errors)
+    {
+        if (line.CostAllocations is not { Count: > 0 } allocations)
+        {
+            return;
+        }
+
+        if (!features.CostCentresEnabled)
+        {
+            errors.Add(
+                $"Line {lineNumber} carries cost centre allocations, but Cost Centres are disabled for this book.");
+            return;
+        }
+
+        if (costCentres is null)
+        {
+            errors.Add(
+                $"Line {lineNumber} carries cost centre allocations, but cost centre reference data is required for validation.");
+            return;
+        }
+
+        var validation = CostCentreAllocationValidator.Validate(line.AmountMinor, allocations, costCentres);
+        foreach (var error in validation.Errors)
+        {
+            errors.Add($"Line {lineNumber}: {error}");
         }
     }
 

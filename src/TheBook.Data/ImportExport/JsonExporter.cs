@@ -6,16 +6,16 @@ using TheBook.Core;
 namespace TheBook.Data.ImportExport;
 
 /// <summary>
-/// Exports the full book — settings, chart of accounts, vouchers, flow
-/// templates and runs, and numbering state — as one JSON document. Identifiers
-/// are the stored UUIDs, and records are written in stable order, so exporting
-/// the same book twice yields identical bytes. v1 exports only; there is no
-/// JSON import.
+/// Exports the full book — settings, chart of accounts, cost categories and
+/// centres, vouchers (including FX and cost-centre allocations), flow templates
+/// and runs, and numbering state — as one JSON document. Identifiers are the
+/// stored UUIDs, and records are written in stable order, so exporting the same
+/// book twice yields identical bytes. Export only; there is no JSON import.
 /// </summary>
 public static class JsonExporter
 {
     private const string SchemaName = "the-book.export";
-    private const int SchemaVersion = 3;
+    private const int SchemaVersion = 4;
 
     public static async Task ExportBookAsync(
         BookSession session,
@@ -32,6 +32,27 @@ public static class JsonExporter
                        description, sort_order, created_at, updated_at
                 FROM accounts
                 ORDER BY code;
+                """,
+                cancellationToken: cancellationToken));
+
+        var costCategories = await session.Connection.QueryAsync<CategoryExportRow>(
+            new CommandDefinition(
+                """
+                SELECT id, name, is_active, sort_order, created_at, updated_at
+                FROM cost_categories
+                ORDER BY sort_order, name COLLATE NOCASE, id;
+                """,
+                cancellationToken: cancellationToken));
+
+        var costCentres = await session.Connection.QueryAsync<CentreExportRow>(
+            new CommandDefinition(
+                """
+                SELECT id, category_id, parent_id, code, name, is_group, is_active,
+                       description, sort_order, created_at, updated_at
+                FROM cost_centres
+                ORDER BY category_id, sort_order,
+                         CASE WHEN code IS NULL THEN 1 ELSE 0 END,
+                         code COLLATE NOCASE, name COLLATE NOCASE, id;
                 """,
                 cancellationToken: cancellationToken));
 
@@ -55,6 +76,17 @@ public static class JsonExporter
                 """,
                 cancellationToken: cancellationToken)))
             .GroupBy(line => line.voucher_id)
+            .ToDictionary(group => group.Key, group => group.ToList());
+
+        var costAllocations = (await session.Connection.QueryAsync<AllocationExportRow>(
+            new CommandDefinition(
+                """
+                SELECT id, voucher_line_id, cost_centre_id, amount_minor, sort_order
+                FROM voucher_line_cost_allocations
+                ORDER BY voucher_line_id, sort_order, id;
+                """,
+                cancellationToken: cancellationToken)))
+            .GroupBy(allocation => allocation.voucher_line_id)
             .ToDictionary(group => group.Key, group => group.ToList());
 
         var templates = await session.Connection.QueryAsync<TemplateExportRow>(
@@ -128,6 +160,41 @@ public static class JsonExporter
 
         writer.WriteEndArray();
 
+        writer.WriteStartArray("costCategories");
+        foreach (var category in costCategories)
+        {
+            writer.WriteStartObject();
+            writer.WriteString("id", category.id);
+            writer.WriteString("name", category.name);
+            writer.WriteBoolean("isActive", category.is_active == 1);
+            writer.WriteNumber("sortOrder", category.sort_order);
+            writer.WriteString("createdAt", category.created_at);
+            writer.WriteString("updatedAt", category.updated_at);
+            writer.WriteEndObject();
+        }
+
+        writer.WriteEndArray();
+
+        writer.WriteStartArray("costCentres");
+        foreach (var centre in costCentres)
+        {
+            writer.WriteStartObject();
+            writer.WriteString("id", centre.id);
+            writer.WriteString("categoryId", centre.category_id);
+            writer.WriteString("parentId", centre.parent_id);
+            writer.WriteString("code", centre.code);
+            writer.WriteString("name", centre.name);
+            writer.WriteBoolean("isGroup", centre.is_group == 1);
+            writer.WriteBoolean("isActive", centre.is_active == 1);
+            writer.WriteString("description", centre.description);
+            writer.WriteNumber("sortOrder", centre.sort_order);
+            writer.WriteString("createdAt", centre.created_at);
+            writer.WriteString("updatedAt", centre.updated_at);
+            writer.WriteEndObject();
+        }
+
+        writer.WriteEndArray();
+
         writer.WriteStartArray("vouchers");
         foreach (var voucher in vouchers)
         {
@@ -165,6 +232,21 @@ public static class JsonExporter
                         writer.WriteNumber("fxScale", fxScale);
                     else
                         writer.WriteNull("fxScale");
+                    writer.WriteStartArray("costAllocations");
+                    if (costAllocations.TryGetValue(line.id, out var lineAllocations))
+                    {
+                        foreach (var allocation in lineAllocations)
+                        {
+                            writer.WriteStartObject();
+                            writer.WriteString("id", allocation.id);
+                            writer.WriteString("costCentreId", allocation.cost_centre_id);
+                            writer.WriteNumber("amountMinor", allocation.amount_minor);
+                            writer.WriteNumber("sortOrder", allocation.sort_order);
+                            writer.WriteEndObject();
+                        }
+                    }
+
+                    writer.WriteEndArray();
                     writer.WriteEndObject();
                 }
             }
@@ -237,6 +319,27 @@ public static class JsonExporter
         string created_at,
         string updated_at);
 
+    private sealed record CategoryExportRow(
+        string id,
+        string name,
+        long is_active,
+        long sort_order,
+        string created_at,
+        string updated_at);
+
+    private sealed record CentreExportRow(
+        string id,
+        string category_id,
+        string? parent_id,
+        string? code,
+        string name,
+        long is_group,
+        long is_active,
+        string? description,
+        long sort_order,
+        string created_at,
+        string updated_at);
+
     private sealed record VoucherExportRow(
         string id,
         string type,
@@ -261,6 +364,13 @@ public static class JsonExporter
         string? fx_rate,
         long? fx_amount_minor,
         long? fx_scale);
+
+    private sealed record AllocationExportRow(
+        string id,
+        string voucher_line_id,
+        string cost_centre_id,
+        long amount_minor,
+        long sort_order);
 
     private sealed record TemplateExportRow(
         string id,

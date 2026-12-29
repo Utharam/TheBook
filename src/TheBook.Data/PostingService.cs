@@ -4,6 +4,7 @@ using System.Text.Json;
 using Dapper;
 using Microsoft.Data.Sqlite;
 using TheBook.Core;
+using TheBook.Core.CostCentres;
 using TheBook.Core.Flow;
 using TheBook.Data.Audit;
 
@@ -38,8 +39,10 @@ public sealed class PostingService(BookSession session)
         {
             var accounts = await LoadAccountsAsync(tx, ct);
             var features = await LoadFeaturesAsync(tx, ct);
+            var costCentres = await LoadCostCentresAsync(tx, ct);
             var validation = VoucherValidator.Validate(
-                draft, accounts, session.Settings, isOpening: false, features: features);
+                draft, accounts, session.Settings, isOpening: false,
+                features: features, costCentres: costCentres);
             if (!validation.IsValid)
             {
                 await RollbackAsync(tx);
@@ -87,7 +90,8 @@ public sealed class PostingService(BookSession session)
         // opens a write transaction.
         var accounts = await LoadAccountsAsync(null, ct);
         var features = await LoadFeaturesAsync(null, ct);
-        var check = CheckFlow(template, inputs, accounts, features);
+        var costCentres = await LoadCostCentresAsync(null, ct);
+        var check = CheckFlow(template, inputs, accounts, features, costCentres);
         if (check.Errors.Count > 0)
         {
             return FailFlow(check.Errors);
@@ -100,7 +104,8 @@ public sealed class PostingService(BookSession session)
             // feature changes cannot slip in between the check above and the inserts below.
             var transactionAccounts = await LoadAccountsAsync(tx, ct);
             var transactionFeatures = await LoadFeaturesAsync(tx, ct);
-            check = CheckFlow(template, inputs, transactionAccounts, transactionFeatures);
+            var transactionCostCentres = await LoadCostCentresAsync(tx, ct);
+            check = CheckFlow(template, inputs, transactionAccounts, transactionFeatures, transactionCostCentres);
             if (check.Errors.Count > 0)
             {
                 await RollbackAsync(tx);
@@ -171,6 +176,7 @@ public sealed class PostingService(BookSession session)
 
         var accounts = await LoadAccountsAsync(tx, ct);
         var features = await LoadFeaturesAsync(tx, ct);
+        var costCentres = await LoadCostCentresAsync(tx, ct);
         var errors = new List<string>();
         var openingIndex = -1;
         for (var i = 0; i < drafts.Count; i++)
@@ -224,7 +230,8 @@ public sealed class PostingService(BookSession session)
                 accounts,
                 session.Settings,
                 isOpening: draft.Type == VoucherType.Opening,
-                features: features);
+                features: features,
+                costCentres: costCentres);
             if (!validation.IsValid)
             {
                 errors.AddRange(validation.Errors.Select(error => $"Voucher {i + 1}: {error}"));
@@ -270,8 +277,10 @@ public sealed class PostingService(BookSession session)
         {
             var accounts = await LoadAccountsAsync(tx, ct);
             var features = await LoadFeaturesAsync(tx, ct);
+            var costCentres = await LoadCostCentresAsync(tx, ct);
             var validation = VoucherValidator.Validate(
-                draft, accounts, session.Settings, isOpening: true, features: features);
+                draft, accounts, session.Settings, isOpening: true,
+                features: features, costCentres: costCentres);
             if (!validation.IsValid)
             {
                 await RollbackAsync(tx);
@@ -353,7 +362,8 @@ public sealed class PostingService(BookSession session)
 
             if (original.Lines.Any(line =>
                     line.AmountMinor == long.MinValue
-                    || line.FxAmountMinor is long fxAmount && fxAmount == long.MinValue))
+                    || line.FxAmountMinor is long fxAmount && fxAmount == long.MinValue
+                    || line.CostAllocations?.Any(allocation => allocation.AmountMinor == long.MinValue) == true))
             {
                 await RollbackAsync(tx);
                 return Fail("Cannot reverse a line with the minimum representable amount.");
@@ -371,7 +381,16 @@ public sealed class PostingService(BookSession session)
                     line.CurrencyCode,
                     line.FxRate,
                     line.FxAmountMinor is { } fxAmountMinor ? checked(-fxAmountMinor) : null,
-                    line.FxScale))
+                    line.FxScale,
+                    line.CostAllocations is { Count: > 0 }
+                        ? line.CostAllocations
+                            .Select(allocation => new VoucherLineCostAllocation(
+                                Guid.NewGuid(),
+                                allocation.CostCentreId,
+                                checked(-allocation.AmountMinor),
+                                allocation.SortOrder))
+                            .ToList()
+                        : null))
                 .ToList();
 
             var reversal = new Voucher(
@@ -434,11 +453,17 @@ public sealed class PostingService(BookSession session)
         CancellationToken ct) =>
         await new BookFeaturesRepository(session).GetAsync(tx, ct);
 
+    private async Task<IReadOnlyDictionary<Guid, CostCentreRef>> LoadCostCentresAsync(
+        SqliteTransaction? tx,
+        CancellationToken ct) =>
+        await new CostCentreRepository(session).GetRefsAsync(tx, ct);
+
     private FlowCheck CheckFlow(
         FlowTemplate template,
         FlowInputs inputs,
         IReadOnlyDictionary<Guid, Account> accounts,
-        BookFeatures features)
+        BookFeatures features,
+        IReadOnlyDictionary<Guid, CostCentreRef> costCentres)
     {
         if (template.Steps?.Any(step => step.Type == VoucherType.Opening) == true)
         {
@@ -463,7 +488,8 @@ public sealed class PostingService(BookSession session)
         foreach (var draft in resolution.Vouchers)
         {
             var draftValidation = VoucherValidator.Validate(
-                draft, accounts, session.Settings, isOpening: false, features: features);
+                draft, accounts, session.Settings, isOpening: false,
+                features: features, costCentres: costCentres);
             if (!draftValidation.IsValid)
             {
                 featureErrors.AddRange(draftValidation.Errors);
@@ -499,7 +525,16 @@ public sealed class PostingService(BookSession session)
                 line.CurrencyCode,
                 line.FxRate,
                 line.FxAmountMinor,
-                line.FxScale))
+                line.FxScale,
+                line.CostAllocations is { Count: > 0 }
+                    ? line.CostAllocations
+                        .Select((allocation, allocationIndex) => new VoucherLineCostAllocation(
+                            Guid.NewGuid(),
+                            allocation.CostCentreId,
+                            allocation.AmountMinor,
+                            allocationIndex))
+                        .ToList()
+                    : null))
             .ToList();
 
         var voucher = new Voucher(

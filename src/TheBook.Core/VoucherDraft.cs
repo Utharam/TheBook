@@ -1,3 +1,5 @@
+using TheBook.Core.CostCentres;
+
 namespace TheBook.Core;
 
 /// <summary>
@@ -5,6 +7,8 @@ namespace TheBook.Core;
 /// <see cref="AmountMinor"/> is always in the book's base currency. A foreign-currency
 /// line also carries its currency code, original foreign amount/scale, and the
 /// invariant decimal rate expressed as base-currency units per 1 foreign unit.
+/// Optional cost-centre <see cref="CostAllocations"/> must sum to <see cref="AmountMinor"/>
+/// (and carry the same sign) when present.
 /// </summary>
 public sealed record VoucherLineDraft(
     Guid AccountId,
@@ -13,7 +17,8 @@ public sealed record VoucherLineDraft(
     string? CurrencyCode = null,
     string? FxRate = null,
     long? FxAmountMinor = null,
-    int? FxScale = null);
+    int? FxScale = null,
+    IReadOnlyList<CostCentreAllocationInput>? CostAllocations = null);
 
 public sealed record VoucherDraft(
     VoucherType Type,

@@ -30,7 +30,8 @@ public sealed record CostCentreInfo(
     string? Code = null,
     bool IsGroup = false,
     bool IsActive = true,
-    int SortOrder = 0);
+    int SortOrder = 0,
+    string? Description = null);
 
 /// <summary>
 /// A single signed cost-centre split attached to a voucher line.
