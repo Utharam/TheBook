@@ -133,6 +133,22 @@
                             ToolTipService.ToolTip="Categories and cost centres for splitting journal lines" />
                     </StackPanel>
 
+                    <!-- Security -->
+                    <StackPanel Spacing="{StaticResource TheBook.Spacing.M}">
+                        <TextBlock
+                            Style="{StaticResource TheBook.SectionTitleTextBlockStyle}"
+                            Text="Security" />
+                        <TextBlock
+                            x:Name="SecuritySummaryText"
+                            Style="{StaticResource TheBook.HintTextBlockStyle}"
+                            Text="{Binding SecuritySummary}"
+                            TextWrapping="Wrap" />
+                        <Button
+                            x:Name="ProtectBookButton"
+                            Content="Protect this book&#x2026;"
+                            Click="OnProtectBookClick" />
+                    </StackPanel>
+
                     <!-- Backup -->
                     <StackPanel Spacing="{StaticResource TheBook.Spacing.M}">
                         <TextBlock

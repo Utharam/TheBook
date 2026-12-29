@@ -5,6 +5,7 @@ using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Navigation;
 using TheBook.Core;
+using TheBook.Data;
 using TheBook.Data.ImportExport.Tally;
 using TheBook_App.Services;
 using TheBook_App.ViewModels;
@@ -145,11 +146,52 @@ public sealed partial class CompanyLibraryPage : Page, IFocusLanding, IShortcutH
     {
         try
         {
-            await _viewModel.OpenBookAsync(item.Path);
+            await OpenBookWithPromptAsync(item.Path);
         }
         catch (Exception error)
         {
             await ShowErrorAsync("Could not open the book", error.Message);
+        }
+    }
+
+    /// <summary>
+    /// Opens a recent book, prompting for the profile password when its security
+    /// sidecar is present. A wrong password reopens the prompt with an error.
+    /// </summary>
+    private async Task OpenBookWithPromptAsync(string path)
+    {
+        string? errorText = null;
+        while (true)
+        {
+            if (!BookSecurityStore.IsProtected(path))
+            {
+                await _viewModel.OpenBookAsync(path);
+                return;
+            }
+
+            var envelope = await BookSecurityStore.ReadEnvelopeAsync(path);
+            var username = envelope?.Profiles.FirstOrDefault()?.Username;
+            var dialog = new BookLoginDialog(
+                Path.GetFileNameWithoutExtension(path),
+                username,
+                errorText)
+            {
+                XamlRoot = XamlRoot,
+            };
+            if (await dialog.ShowAsync() != ContentDialogResult.Primary)
+            {
+                return;
+            }
+
+            try
+            {
+                await _viewModel.OpenEncryptedBookAsync(path, dialog.Username, dialog.Password);
+                return;
+            }
+            catch (TheBook.Data.Exceptions.InvalidBookPasswordException)
+            {
+                errorText = "That profile name or password is not correct.";
+            }
         }
     }
 
@@ -319,14 +361,7 @@ public sealed partial class CompanyLibraryPage : Page, IFocusLanding, IShortcutH
     {
         if (sender is FrameworkElement { DataContext: RecentBookItem item })
         {
-            try
-            {
-                await _viewModel.OpenBookAsync(item.Path);
-            }
-            catch (Exception error)
-            {
-                await ShowErrorAsync("Could not open the book", error.Message);
-            }
+            await OpenItemAsync(item);
         }
     }
 

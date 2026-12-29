@@ -35,16 +35,33 @@ public static class ShareService
             Directory.CreateDirectory(directory);
         }
 
+        var sourceSidecar = BookSecurityStore.SidecarPath(source);
+        var destinationSidecar = BookSecurityStore.SidecarPath(destination);
         var temp = destination + ".tmp-" + Guid.NewGuid().ToString("N");
+        var tempSidecar = BookSecurityStore.SidecarPath(temp);
         try
         {
             File.Copy(source, temp);
+            if (File.Exists(sourceSidecar))
+            {
+                File.Copy(sourceSidecar, tempSidecar, overwrite: true);
+            }
+
             cancellationToken.ThrowIfCancellationRequested();
             File.Move(temp, destination, overwrite: true);
+            if (File.Exists(sourceSidecar))
+            {
+                File.Move(tempSidecar, destinationSidecar, overwrite: true);
+            }
+            else
+            {
+                TryDelete(destinationSidecar);
+            }
         }
         catch
         {
             TryDelete(temp);
+            TryDelete(tempSidecar);
             throw;
         }
 
@@ -63,6 +80,9 @@ public static class ShareService
         catch (IOException)
         {
             // A held or disappearing file is not worth masking the copy failure.
+        }
+        catch (UnauthorizedAccessException)
+        {
         }
     }
 }

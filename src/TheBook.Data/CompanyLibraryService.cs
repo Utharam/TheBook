@@ -231,6 +231,28 @@ public sealed class CompanyLibraryService
         }
     }
 
+    /// <summary>Opens a password-protected book with the supplied profile credentials.</summary>
+    public async Task<BookSession> OpenEncryptedAsync(
+        string path,
+        string username,
+        string password,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+
+        var session = await BookSession.OpenEncryptedAsync(path, username, password, cancellationToken);
+        try
+        {
+            await TrackAsync(session.Path, session.Settings.Name, cancellationToken);
+            return session;
+        }
+        catch
+        {
+            await session.DisposeAsync();
+            throw;
+        }
+    }
+
     public async Task<IReadOnlyList<RecentBook>> GetRecentAsync(CancellationToken cancellationToken = default)
     {
         var books = await _recentBooks.LoadAsync(cancellationToken);

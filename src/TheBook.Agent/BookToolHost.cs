@@ -20,6 +20,8 @@ public sealed class BookToolHost : IAsyncDisposable, IDisposable
 
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly Func<DateOnly> _today;
+    private readonly string? _bookUsername;
+    private readonly string? _bookPassword;
     private int _disposed;
 
     /// <param name="bookPath">Path to the <c>.ledger</c> file, or null for no book.</param>
@@ -31,13 +33,17 @@ public sealed class BookToolHost : IAsyncDisposable, IDisposable
     public BookToolHost(
         string? bookPath,
         string? settingsPath = null,
-        Func<DateOnly>? todayProvider = null)
+        Func<DateOnly>? todayProvider = null,
+        string? bookUsername = null,
+        string? bookPassword = null)
     {
         BookPath = string.IsNullOrWhiteSpace(bookPath) ? null : Path.GetFullPath(bookPath);
         SettingsPath = string.IsNullOrWhiteSpace(settingsPath)
             ? DefaultSettingsPath
             : Path.GetFullPath(settingsPath);
         _today = todayProvider ?? (() => DateOnly.FromDateTime(DateTime.Today));
+        _bookUsername = string.IsNullOrWhiteSpace(bookUsername) ? null : bookUsername.Trim();
+        _bookPassword = string.IsNullOrEmpty(bookPassword) ? null : bookPassword;
     }
 
     /// <summary>Full path of the configured book, or null when none was selected.</summary>
@@ -144,7 +150,13 @@ public sealed class BookToolHost : IAsyncDisposable, IDisposable
             return ToolResult.Error(NoBookMessage);
         }
 
-        await using var session = await BookSession.OpenReadOnlyAsync(BookPath, cancellationToken);
+        await using var session = BookSecurityStore.IsProtected(BookPath) && _bookPassword is not null
+            ? await BookSession.OpenReadOnlyAsync(
+                BookPath,
+                _bookUsername ?? BookSecurityStore.DefaultAdminUsername,
+                _bookPassword,
+                cancellationToken)
+            : await BookSession.OpenReadOnlyAsync(BookPath, cancellationToken);
         return definition.Name switch
         {
             ToolCatalog.BookSummary => await BookSummaryAsync(session, cancellationToken),

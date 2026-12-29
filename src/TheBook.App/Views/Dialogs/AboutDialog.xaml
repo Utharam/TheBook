@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentDialog
+    x:Class="TheBook_App.Views.Dialogs.AboutDialog"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="About The Book"
+    CloseButtonText="Close"
+    DefaultButton="Close">
+
+    <ContentDialog.Resources>
+        <x:Double x:Key="ContentDialogMaxWidth">600</x:Double>
+    </ContentDialog.Resources>
+
+    <StackPanel Spacing="14" MinWidth="480">
+        <StackPanel Orientation="Horizontal" Spacing="12">
+            <Border
+                Width="44"
+                Height="44"
+                CornerRadius="10"
+                Background="{ThemeResource TheBook.AccentFillBrush}">
+                <TextBlock
+                    Text="U"
+                    FontFamily="{StaticResource TheBook.MonoFontFamily}"
+                    FontSize="24"
+                    FontWeight="Bold"
+                    Foreground="{ThemeResource TheBook.AccentForegroundBrush}"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center" />
+            </Border>
+            <StackPanel VerticalAlignment="Center" Spacing="2">
+                <TextBlock Text="THE BOOK" Style="{StaticResource TheBook.KickerTextBlockStyle}" />
+                <TextBlock
+                    Text="A Utharam product"
+                    FontSize="18"
+                    FontWeight="SemiBold"
+                    Foreground="{ThemeResource TheBook.InkBrush}" />
+            </StackPanel>
+        </StackPanel>
+
+        <TextBlock
+            Text="Personal, offline, native double-entry accounting for Windows."
+            FontSize="13"
+            Foreground="{ThemeResource TheBook.InkSecondaryBrush}"
+            TextWrapping="Wrap" />
+
+        <Border Height="1" Background="{ThemeResource TheBook.LineBrush}" />
+
+        <StackPanel Spacing="6">
+            <TextBlock Text="INDEPENDENCE" Style="{StaticResource TheBook.KickerTextBlockStyle}" />
+            <TextBlock
+                Text="Utharam does not have any relation with Tally or any other accounting software. The Book is fully developed in-house. We take inspiration from keyboard shortcuts only, to respect accountants and their muscle memory."
+                FontSize="13"
+                Foreground="{ThemeResource TheBook.InkBrush}"
+                TextWrapping="Wrap"
+                LineHeight="20" />
+        </StackPanel>
+
+        <StackPanel Spacing="6">
+            <TextBlock Text="LICENSE" Style="{StaticResource TheBook.KickerTextBlockStyle}" />
+            <TextBlock
+                Text="Source-available under the PolyForm Noncommercial License 1.0.0. Free for personal and non-commercial use. Commercial use is not permitted."
+                FontSize="13"
+                Foreground="{ThemeResource TheBook.InkBrush}"
+                TextWrapping="Wrap"
+                LineHeight="20" />
+        </StackPanel>
+
+        <StackPanel Orientation="Horizontal" Spacing="10">
+            <HyperlinkButton
+                Content="utharam.in"
+                NavigateUri="https://utharam.in"
+                Padding="0"
+                FontSize="12"
+                Foreground="{ThemeResource TheBook.AccentInkBrush}" />
+            <TextBlock
+                Text="&#x00B7;"
+                FontSize="12"
+                Foreground="{ThemeResource TheBook.InkSecondaryBrush}"
+                VerticalAlignment="Center" />
+            <TextBlock
+                x:Name="VersionText"
+                FontSize="12"
+                Foreground="{ThemeResource TheBook.InkSecondaryBrush}"
+                VerticalAlignment="Center" />
+        </StackPanel>
+    </StackPanel>
+</ContentDialog>

@@ -75,17 +75,64 @@ public sealed partial class ShellPage : Page
     private void OnBookOpened()
     {
         var offerOpeningBalances = _shell.IsNewlyCreated;
+        var offerSecuritySetup = _shell.TakeOfferSecuritySetup();
         _shell.ClearNewlyCreated();
 
-        _ = DispatcherQueue.TryEnqueue(() =>
+        _ = DispatcherQueue.TryEnqueue(async () =>
         {
-            _ = NavigateToAsync("Home");
+            await NavigateToAsync("Home");
+
+            if (offerSecuritySetup)
+            {
+                await OfferSecuritySetupAsync();
+            }
 
             if (offerOpeningBalances)
             {
-                _ = OfferOpeningBalancesAsync();
+                await OfferOpeningBalancesAsync();
             }
         });
+    }
+
+    /// <summary>
+    /// Optional prompt after creating a book or importing Tally XML. Skipping
+    /// leaves the book unencrypted; the book can still be protected later from
+    /// Book Settings.
+    /// </summary>
+    private async Task OfferSecuritySetupAsync()
+    {
+        // Tally import raises BookOpened while its progress dialog is still
+        // closing; wait for that dialog to dismiss before opening ours.
+        for (var attempt = 0; attempt < 100 && HasOpenContentDialog(); attempt++)
+        {
+            await Task.Delay(100);
+        }
+
+        if (XamlRoot is null || HasOpenContentDialog() || _shell.Session is not { IsEncrypted: false } session)
+        {
+            return;
+        }
+
+        var dialog = new BookSecurityDialog { XamlRoot = XamlRoot };
+        var result = await dialog.ShowAsync();
+        if (result != ContentDialogResult.Primary || !dialog.IsValidated)
+        {
+            return;
+        }
+
+        try
+        {
+            await _shell.ProtectOpenBookAsync(dialog.Username, dialog.Password);
+            await ShowMessageAsync(
+                "Book protected",
+                $"“{session.Settings.Name}” is now encrypted. Keep profile “{dialog.Username}” and its " +
+                "password safe — there is no backdoor or recovery key. Backups of this book include " +
+                "a copy of its security profile; plaintext exports (CSV, JSON, Tally XML) are not encrypted.");
+        }
+        catch (Exception exception)
+        {
+            await ShowMessageAsync("Could not protect the book", exception.Message);
+        }
     }
 
     /// <summary>A dismissible first-run prompt; the new book is usable immediately.</summary>
@@ -580,7 +627,9 @@ public sealed partial class ShellPage : Page
             viewModel = new AgentConsoleViewModel(
                 AppHost.Services.GetRequiredService<AgentConsoleService>(),
                 () => _shell.Session?.Path,
-                () => _shell.BookName);
+                () => _shell.BookName,
+                () => _shell.ActiveSecurityUsername,
+                () => _shell.ActiveSecurityPassword);
             var dialog = new AgentConsoleDialog(viewModel)
             {
                 XamlRoot = XamlRoot,
@@ -780,6 +829,16 @@ public sealed partial class ShellPage : Page
             ["tally", "export", "xml", "masters", "transactions"],
             true,
             "action-export-tally"));
+        all.Add(new AppCommand(
+            "action.about",
+            "About The Book",
+            "Utharam attribution, independence and licence",
+            CommandGroup.Settings,
+            CommandScope.Global,
+            null,
+            ["about", "utharam", "license", "licence", "version", "tally"],
+            false,
+            "action-about"));
         return all;
     }
 
@@ -809,9 +868,23 @@ public sealed partial class ShellPage : Page
             case "action-export-tally":
                 await ExportTallyFromPaletteAsync();
                 return;
+            case "action-about":
+                await ShowAboutAsync();
+                return;
         }
 
         _dispatcher.Execute(command);
+    }
+
+    private async Task ShowAboutAsync()
+    {
+        if (XamlRoot is null)
+        {
+            return;
+        }
+
+        var dialog = new AboutDialog { XamlRoot = XamlRoot };
+        await dialog.ShowAsync();
     }
 
     private static string DestinationLabel(string tag) => tag switch

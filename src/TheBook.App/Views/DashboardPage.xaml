@@ -241,6 +241,12 @@
                             Margin="16,0,0,0" Padding="0" FontSize="12"
                             Foreground="{ThemeResource TheBook.AccentInkBrush}"
                             VerticalAlignment="Center" />
+                        <HyperlinkButton
+                            Content="About The Book"
+                            Click="OnAboutClick"
+                            Margin="12,0,0,0" Padding="0" FontSize="12"
+                            Foreground="{ThemeResource TheBook.AccentInkBrush}"
+                            VerticalAlignment="Center" />
                     </StackPanel>
 
                     <!-- Workspace essentials (Flows, Settings, masters, reports) -->

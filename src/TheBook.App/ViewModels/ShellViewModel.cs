@@ -1,6 +1,7 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using TheBook.Core;
 using TheBook.Data;
+using TheBook.Data.Exceptions;
 using TheBook.Data.ImportExport.Tally;
 
 namespace TheBook_App.ViewModels;
@@ -14,6 +15,10 @@ public partial class ShellViewModel : ObservableObject
 {
     private readonly CompanyLibraryService _library;
     private BookSession? _session;
+    private bool _offerSecuritySetup;
+    private string? _lastUnlockedPath;
+    private string? _lastUnlockedUsername;
+    private string? _lastUnlockedPassword;
 
     public ShellViewModel(CompanyLibraryService library)
     {
@@ -150,6 +155,24 @@ public partial class ShellViewModel : ObservableObject
 
     public BookSession? Session => _session;
 
+    /// <summary>
+    /// True once after a new book is created or imported, so the shell can offer
+    /// the optional security setup prompt.
+    /// </summary>
+    public bool TakeOfferSecuritySetup()
+    {
+        var offer = _offerSecuritySetup;
+        _offerSecuritySetup = false;
+        return offer;
+    }
+
+    /// <summary>In-memory credentials for the open protected book; never persisted.</summary>
+    internal string? ActiveSecurityUsername =>
+        _session?.IsEncrypted == true ? _session.ProfileName : null;
+
+    internal string? ActiveSecurityPassword =>
+        _session?.IsEncrypted == true ? _lastUnlockedPassword : null;
+
     public void RequestOpeningBalances(Guid? focusAccountId = null) =>
         OpeningBalancesRequested?.Invoke(focusAccountId);
 
@@ -186,6 +209,8 @@ public partial class ShellViewModel : ObservableObject
 
         var session = await _library.CreateAsync(path, settings);
         IsNewlyCreated = true;
+        _offerSecuritySetup = true;
+        ClearUnlockedCredentials();
         await SwapSessionAsync(session);
     }
 
@@ -200,6 +225,8 @@ public partial class ShellViewModel : ObservableObject
         // The imported book already has Tally's chart and opening balances, so
         // skip the starter-chart opening-balances prompt that follows CreateAsync.
         IsNewlyCreated = false;
+        _offerSecuritySetup = true;
+        ClearUnlockedCredentials();
         await SwapSessionAsync(session);
     }
 
@@ -222,6 +249,8 @@ public partial class ShellViewModel : ObservableObject
         var session = await _library.CreateFromTallyAsync(
             path, settings, masters, transactionsPath, options, progress, cancellationToken);
         IsNewlyCreated = false;
+        _offerSecuritySetup = true;
+        ClearUnlockedCredentials();
         await SwapSessionAsync(session);
     }
 
@@ -238,9 +267,63 @@ public partial class ShellViewModel : ObservableObject
             return;
         }
 
-        var session = await _library.OpenAsync(path);
+        BookSession session;
+        if (BookSecurityStore.IsProtected(fullPath))
+        {
+            if (string.Equals(_lastUnlockedPath, fullPath, StringComparison.OrdinalIgnoreCase) &&
+                !string.IsNullOrEmpty(_lastUnlockedUsername) &&
+                _lastUnlockedPassword is not null)
+            {
+                session = await _library.OpenEncryptedAsync(
+                    fullPath, _lastUnlockedUsername, _lastUnlockedPassword);
+            }
+            else
+            {
+                throw new BookPasswordRequiredException(
+                    "This book is protected. Enter a profile name and password to open it.");
+            }
+        }
+        else
+        {
+            session = await _library.OpenAsync(path);
+            ClearUnlockedCredentials();
+        }
+
         IsNewlyCreated = false;
         await SwapSessionAsync(session);
+    }
+
+    /// <summary>Opens a protected book with credentials collected by the login dialog.</summary>
+    public async Task OpenEncryptedBookAsync(string path, string username, string password)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        var fullPath = Path.GetFullPath(path);
+        var session = await _library.OpenEncryptedAsync(fullPath, username, password);
+        RememberUnlockedCredentials(fullPath, username, password);
+        IsNewlyCreated = false;
+        await SwapSessionAsync(session);
+    }
+
+    /// <summary>Encrypts the open in-memory-unencrypted book and remembers its profile.</summary>
+    public async Task ProtectOpenBookAsync(string username, string password)
+    {
+        var session = _session ?? throw new InvalidOperationException("Open a book first.");
+        await session.EnableEncryptionAsync(username, password);
+        RememberUnlockedCredentials(session.Path, username, password);
+    }
+
+    private void RememberUnlockedCredentials(string path, string username, string password)
+    {
+        _lastUnlockedPath = Path.GetFullPath(path);
+        _lastUnlockedUsername = username.Trim();
+        _lastUnlockedPassword = password;
+    }
+
+    private void ClearUnlockedCredentials()
+    {
+        _lastUnlockedPath = null;
+        _lastUnlockedUsername = null;
+        _lastUnlockedPassword = null;
     }
 
     /// <summary>Closes the open session, if any.</summary>
@@ -262,6 +345,8 @@ public partial class ShellViewModel : ObservableObject
         FeaturesChanged = null;
         Features = BookFeatures.Default;
         IsNewlyCreated = false;
+        _offerSecuritySetup = false;
+        ClearUnlockedCredentials();
         if (_session is not null)
         {
             var session = _session;

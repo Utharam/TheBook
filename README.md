@@ -8,7 +8,7 @@ The Book is built for one person to run their own books — and for the pleasure
 
 - .NET 10 / C#
 - WinUI 3 / Windows App SDK 2.7.0
-- SQLite (`Microsoft.Data.Sqlite`, Dapper)
+- SQLite (`Microsoft.Data.Sqlite.Core`, SQLite3 Multiple Ciphers, Dapper)
 - CommunityToolkit.Mvvm
 - xUnit
 - PDF/Excel report export (PDFsharp-MigraDoc 6.2.4 MIT, ClosedXML 0.105.1)
@@ -33,8 +33,16 @@ The Book is built for one person to run their own books — and for the pleasure
 - PDF and Excel (.xlsx) export for Trial Balance, Profit & Loss, and Balance Sheet
 - Go to command palette (`Alt+G`); Agent console (`Ctrl+K`) with read-only book tools, offline slash commands, and optional OpenAI-compatible chat; typed-entry keys `F4`–`F7`; Esc back / Home exit prompt, Enter selection, Ctrl+F Ledger search
 - Backup, share-a-copy, per-book report preferences
+- Optional per-book encryption and login: after creating a book or importing Tally XML, add an admin profile; protected books prompt for the profile password when opened
+- About The Book (Utharam attribution, independence statement and licence) from the Dashboard and Go To palette
 - Light / dark / system themes, persisted in local app settings
 - Per-user installer script (Inno Setup)
+
+## Book security
+
+Encryption is optional. After creating a company or importing Tally XML, The Book offers a **Protect this book?** prompt with a default `admin` profile; choosing **Not now** leaves the book unencrypted. An unencrypted open book can also be protected later from **Book Settings → Security**. Passwords are not stored and there is no backdoor or recovery key: losing all profile passwords makes the encrypted book unrecoverable.
+
+Protected books are encrypted as a whole with SQLCipher-compatible AES-256 (`SQLite3 Multiple Ciphers`), using a random 256-bit book key. A small `<book>.ledger.auth` sidecar stores each profile's salt, KDF parameters and AES-256-GCM wrapped copy of that key; the same key design supports additional profiles later. Backups and share copies stay encrypted and include the sidecar. CSV, JSON and Tally XML exports remain plaintext by design, so handle them separately. The in-app Agent console uses the active session's profile credentials for its read-only checks.
 
 ## Tally XML import
 
@@ -95,7 +103,7 @@ dotnet run --project src/TheBook.App/TheBook.App.csproj
 dotnet test TheBook.sln
 ```
 
-Current status: 690 tests passing (358 Core, 169 Data, 98 Reports, 65 Agent).
+Current status: 1,018 tests passing (532 Core, 275 Data, 146 Reports, 65 Agent).
 
 ## Keyboard
 
@@ -142,7 +150,12 @@ The per-user installer has been built and the install / launch / uninstall walkt
 - Report preferences: `%LOCALAPPDATA%\TheBook\report-preferences.json`
 - Agent settings (endpoint, model, API key): `%LOCALAPPDATA%\TheBook\agent-settings.json`
 - Crash log: `%LOCALAPPDATA%\TheBook\crash.log`
+- Protected books also carry `<book>.ledger.auth` (profile salts and wrapped book key)
 - Backups and shared copies are ordinary file copies; there is no cloud or sync
+
+## Licence
+
+The Book is source-available under the **PolyForm Noncommercial License 1.0.0** for personal and non-commercial use. Commercial use is not permitted without a separate licence. See [LICENSE.md](LICENSE.md).
 
 ## Later
 

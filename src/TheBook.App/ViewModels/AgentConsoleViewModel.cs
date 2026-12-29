@@ -73,6 +73,8 @@ public partial class AgentConsoleViewModel : ObservableObject, IDisposable
     private readonly AgentConsoleService _service;
     private readonly Func<string?> _bookPathProvider;
     private readonly Func<string> _bookNameProvider;
+    private readonly Func<string?> _bookUsernameProvider;
+    private readonly Func<string?> _bookPasswordProvider;
     private readonly List<AgentChatMessage> _conversation = [];
     private BookToolHost? _host;
     private string? _hostBookPath;
@@ -83,7 +85,9 @@ public partial class AgentConsoleViewModel : ObservableObject, IDisposable
     public AgentConsoleViewModel(
         AgentConsoleService service,
         Func<string?> bookPathProvider,
-        Func<string> bookNameProvider)
+        Func<string> bookNameProvider,
+        Func<string?>? bookUsernameProvider = null,
+        Func<string?>? bookPasswordProvider = null)
     {
         ArgumentNullException.ThrowIfNull(service);
         ArgumentNullException.ThrowIfNull(bookPathProvider);
@@ -91,6 +95,8 @@ public partial class AgentConsoleViewModel : ObservableObject, IDisposable
         _service = service;
         _bookPathProvider = bookPathProvider;
         _bookNameProvider = bookNameProvider;
+        _bookUsernameProvider = bookUsernameProvider ?? (() => null);
+        _bookPasswordProvider = bookPasswordProvider ?? (() => null);
     }
 
     public ObservableCollection<AgentTranscriptEntry> Entries { get; } = [];
@@ -371,7 +377,10 @@ public partial class AgentConsoleViewModel : ObservableObject, IDisposable
         if (_host is null || !string.Equals(_hostBookPath, normalized, StringComparison.OrdinalIgnoreCase))
         {
             _host?.Dispose();
-            _host = new BookToolHost(normalized);
+            _host = new BookToolHost(
+                normalized,
+                bookUsername: _bookUsernameProvider(),
+                bookPassword: _bookPasswordProvider());
             _hostBookPath = normalized;
         }
 

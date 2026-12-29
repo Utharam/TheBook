@@ -238,3 +238,21 @@ Sources: **T** = TallyPrime report research; **F** = FlowBook review; **B** = bo
 - Unit tests for every new pure helper (CSV escaping/BOM, variance copy, sort/filter/column shaping, audit-note numbering, review-scan heuristics, lock-date guard, comparative math).
 - Live WinUI smoke for keyboard paths and focus restoration on TB/P&L/BS, audit-note creation from Ledger/Daybook/palette, `F12` popover, `Ctrl+E`, `Ctrl+F`, and backup round-trip including audit notes/events.
 - No test mutations left in `Venkateshwara Traders.ledger`; restore theme and report preferences after runs.
+
+## 10. Next phase — beta queue (not yet built)
+
+**Shipped beta foundation:** optional per-book encryption + admin login (`BookSecurityStore`, SQLCipher 4 via SQLite3 Multiple Ciphers, `.ledger.auth` envelope, protected login, encrypted backups/copies, in-memory profile), **About The Book** on the Dashboard and Go To palette, and PolyForm Noncommercial 1.0.0 licence. Wealth Management remains a Dashboard provision only.
+
+**Next step (in user priority order):**
+1. **Reports** — comparative columns (`Current / Prior / Δ / Δ%`), Auto-Column monthly/quarterly, horizontal T-format, scale factor, JSON P&L/BS exports; finish the existing report backlog.
+2. **Tags** — `#Tag` dimension on voucher lines, exact tag filtering, mini P&L/BS by tag, tag dashboards/saved filters. User has high hopes; design tags carefully before building.
+3. **Banking + smart CSV import** — bank reconciliation with cleared flags and a validated smart bank CSV importer with closing-balance check and atomic posting.
+
+**Deferred after these / post-beta:**
+- Detailed **UI/UX and codebase audit** (agreed to wait until after the beta feature set).
+- Full **multi-profile management** UI (additional profiles, roles/permissions, password change) on the existing envelope architecture.
+- **Wealth Management** full module (asset register, manual valuations, revaluation runs, dividends, statement reconciler, F11 flag, Dashboard panel); no live prices or brokerage.
+- **Personalized Reports** builder (provision only today).
+- Closed-period `lock_date`, read-only multi-book comparison, ledger inline voucher peek, related ledgers, on-the-fly account creation.
+- Tally XML mapping gaps (FX, cost-centre and bill-allocation detail).
+- Decide whether the first public build is versioned/labelled **beta** once the next-step features are in.

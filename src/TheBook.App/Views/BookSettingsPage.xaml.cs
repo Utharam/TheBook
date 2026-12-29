@@ -163,6 +163,8 @@ public sealed partial class BookSettingsPage : Page
         DecimalPlacesBox.Text = _viewModel.DecimalPlaces;
         FiscalYearStartBox.Text = _viewModel.FiscalYearStartMonth;
         BooksStartDateBox.Text = _viewModel.BooksStartDate;
+        SecuritySummaryText.Text = _viewModel.SecuritySummary;
+        ProtectBookButton.Visibility = _viewModel.IsEncrypted ? Visibility.Collapsed : Visibility.Visible;
 
         LockHint.Text = _viewModel.LockExplanation;
         CurrencyBox.IsReadOnly = _viewModel.IsCoreLocked;
@@ -187,6 +189,24 @@ public sealed partial class BookSettingsPage : Page
         _viewModel.FiscalYearStartMonth = FiscalYearStartBox.Text;
         _viewModel.BooksStartDate = BooksStartDateBox.Text;
         await _viewModel.SaveCoreAsync();
+        await LoadAsync();
+        ShowStatus();
+    }
+
+    private async void OnProtectBookClick(object sender, RoutedEventArgs args)
+    {
+        if (!_viewModel.IsBookOpen || XamlRoot is null)
+        {
+            return;
+        }
+
+        var dialog = new BookSecurityDialog { XamlRoot = XamlRoot };
+        if (await dialog.ShowAsync() != ContentDialogResult.Primary || !dialog.IsValidated)
+        {
+            return;
+        }
+
+        await _viewModel.ProtectBookAsync(dialog.Username, dialog.Password);
         await LoadAsync();
         ShowStatus();
     }

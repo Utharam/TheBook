@@ -87,6 +87,13 @@ public partial class BookSettingsViewModel : ObservableObject
     [ObservableProperty]
     public partial bool HasError { get; set; }
 
+    [ObservableProperty]
+    public partial bool IsEncrypted { get; set; }
+
+    [ObservableProperty]
+    public partial string SecuritySummary { get; set; } =
+        "This book is not encrypted. Add a profile password to encrypt the .ledger file on disk.";
+
     /// <summary>Why the core properties are locked, shown once they are.</summary>
     public string LockExplanation => IsCoreLocked
         ? "The currency, decimal places, fiscal year start, and books start date are locked " +
@@ -313,6 +320,9 @@ public partial class BookSettingsViewModel : ObservableObject
             FiscalYearStartMonth = string.Empty;
             BooksStartDate = string.Empty;
             IsCoreLocked = false;
+            IsEncrypted = false;
+            SecuritySummary =
+                "This book is not encrypted. Add a profile password to encrypt the .ledger file on disk.";
         }
         else
         {
@@ -326,6 +336,11 @@ public partial class BookSettingsViewModel : ObservableObject
             BooksStartDate = session.Settings.BooksStartDate.ToString(
                 "yyyy-MM-dd", CultureInfo.InvariantCulture);
             IsCoreLocked = await repository.HasAnyVoucherAsync();
+            IsEncrypted = session.IsEncrypted || BookSecurityStore.IsProtected(session.Path);
+            SecuritySummary = IsEncrypted
+                ? $"This book is encrypted. Active profile: {session.ProfileName ?? "unknown"}. " +
+                  "The password and key are not stored in the book; keep the .ledger.auth sidecar with the book."
+                : "This book is not encrypted. Add a profile password to encrypt the .ledger file on disk.";
         }
 
         OnPropertyChanged(nameof(LockExplanation));
@@ -445,6 +460,26 @@ public partial class BookSettingsViewModel : ObservableObject
         var session = RequireSession();
         await BackupService.CreateBackupAsync(session, destinationPath);
         Succeed($"A backup was saved to {destinationPath}");
+    }
+
+    /// <summary>Encrypts the open book with a new admin profile.</summary>
+    public async Task ProtectBookAsync(string username, string password)
+    {
+        var session = RequireSession();
+        try
+        {
+            await _shell.ProtectOpenBookAsync(username, password);
+            IsEncrypted = true;
+            SecuritySummary =
+                $"This book is encrypted. Active profile: {session.ProfileName}. " +
+                "The password and key are not stored in the book; keep the .ledger.auth sidecar with the book.";
+            Succeed(
+                "The book is now encrypted. There is no backdoor or recovery key — keep the profile password safe.");
+        }
+        catch (Exception exception)
+        {
+            Fail($"The book could not be encrypted: {exception.Message}");
+        }
     }
 
     /// <summary>

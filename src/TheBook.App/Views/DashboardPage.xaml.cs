@@ -64,6 +64,17 @@ public sealed partial class DashboardPage : Page, IFocusLanding, IShortcutHints
     private void OnWealthTabClick(object sender, RoutedEventArgs args) =>
         VisualStateManager.GoToState(this, "Wealth", false);
 
+    private async void OnAboutClick(object sender, RoutedEventArgs args)
+    {
+        if (XamlRoot is null)
+        {
+            return;
+        }
+
+        var dialog = new TheBook_App.Views.Dialogs.AboutDialog { XamlRoot = XamlRoot };
+        await dialog.ShowAsync();
+    }
+
     private void OnRecentEntryClick(object sender, RoutedEventArgs args)
     {
         if ((sender as FrameworkElement)?.DataContext is HomeRecentEntry entry)

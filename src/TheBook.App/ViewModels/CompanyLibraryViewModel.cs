@@ -124,6 +124,12 @@ public partial class CompanyLibraryViewModel : ObservableObject
         await _shell.OpenBookAsync(path);
     }
 
+    public async Task OpenEncryptedBookAsync(string path, string username, string password)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        await _shell.OpenEncryptedBookAsync(path, username, password);
+    }
+
     public async Task RemoveRecentAsync(string path)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
