@@ -88,6 +88,12 @@ public partial class TrialBalanceViewModel : ReportViewModelBase
     [ObservableProperty]
     public partial bool IsExportEnabled { get; set; }
 
+    [ObservableProperty]
+    public partial string EmptyStateText { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial Visibility EmptyStateVisibility { get; set; } = Visibility.Collapsed;
+
     partial void OnBalanceBadgeTextChanged(string value) =>
         OnPropertyChanged(nameof(IsBalanced));
 
@@ -122,12 +128,14 @@ public partial class TrialBalanceViewModel : ReportViewModelBase
 
     private TrialBalanceDisplayOptions DisplayOptions =>
         new(
-            HideZeroRows,
-            ShowOpening,
-            ShowPeriodDrCr,
-            ShowNet,
-            ShowClosing,
-            LedgerWise);
+            HideZeroRows: HideZeroRows,
+            ShowOpening: ShowOpening,
+            ShowPeriodDrCr: ShowPeriodDrCr,
+            ShowNet: ShowNet,
+            ShowClosing: ShowClosing,
+            LedgerWise: LedgerWise,
+            FindQuery: FindText,
+            SortMode: SortMode);
 
     partial void OnHideZeroRowsChanged(bool value) => HandleOptionChanged();
 
@@ -261,14 +269,37 @@ public partial class TrialBalanceViewModel : ReportViewModelBase
             DisplayOptions);
         Roots = tree.Roots;
         RowAccounts = tree.AccountIds;
+        UpdateEmptyState();
         OnPropertyChanged(nameof(OptionsSummaryText));
+    }
+
+    private void UpdateEmptyState()
+    {
+        var noMatches = Roots is not { Count: > 0 } && !string.IsNullOrWhiteSpace(FindText);
+        EmptyStateText = noMatches ? $"No rows match \"{FindText.Trim()}\"." : string.Empty;
+        EmptyStateVisibility = noMatches ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    protected override void OnFindStateChanged()
+    {
+        if (!Ready || _shell.Session is null)
+        {
+            return;
+        }
+
+        var session = _shell.Session;
+        RebuildTree(session);
+        var (start, end) = ResolveWindow();
+        UpdateStatusText(start, end);
+        TreeRowsChanged?.Invoke();
     }
 
     private void UpdateStatusText(DateOnly start, DateOnly end)
     {
         var shown = CountRows(Roots);
         var total = _report.Rows.Count;
-        var countText = shown == total
+        var findActive = !string.IsNullOrWhiteSpace(FindText);
+        var countText = shown == total && !findActive
             ? $"{total} row{(total == 1 ? string.Empty : "s")}"
             : $"{shown} of {total} rows";
         StatusText = $"{countText} · {DatePresets.FormatWindow(start, end)} · {OptionsSummaryText}";

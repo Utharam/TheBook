@@ -1,6 +1,7 @@
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Microsoft.UI.Xaml;
 using TheBook.Contracts;
 using TheBook.Core;
 using TheBook.Data;
@@ -62,13 +63,23 @@ public partial class ProfitAndLossViewModel : ReportViewModelBase
     [ObservableProperty]
     public partial bool IsExportEnabled { get; set; }
 
+    [ObservableProperty]
+    public partial string EmptyStateText { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial Visibility EmptyStateVisibility { get; set; } = Visibility.Collapsed;
+
     /// <summary>Readable summary of the active F12 options for the popover and status line.</summary>
     public string OptionsSummaryText =>
         $"{(HideZeroRows ? "Hiding zeros" : "All rows")} · " +
         $"{(ShowCommonSize ? "Common-size % of revenue" : "Amounts only")}";
 
     private ProfitAndLossDisplayOptions DisplayOptions =>
-        new(HideZeroRows, ShowCommonSize);
+        new(
+            HideZeroRows: HideZeroRows,
+            ShowCommonSize: ShowCommonSize,
+            FindQuery: FindText,
+            SortMode: SortMode);
 
     partial void OnHideZeroRowsChanged(bool value) => HandleOptionChanged();
 
@@ -188,14 +199,37 @@ public partial class ProfitAndLossViewModel : ReportViewModelBase
             _report.Totals.RevenueMinor);
         Roots = tree.Roots;
         RowAccounts = tree.AccountIds;
+        UpdateEmptyState();
         OnPropertyChanged(nameof(OptionsSummaryText));
+    }
+
+    private void UpdateEmptyState()
+    {
+        var noMatches = Roots is not { Count: > 0 } && !string.IsNullOrWhiteSpace(FindText);
+        EmptyStateText = noMatches ? $"No rows match \"{FindText.Trim()}\"." : string.Empty;
+        EmptyStateVisibility = noMatches ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    protected override void OnFindStateChanged()
+    {
+        if (!Ready || _shell.Session is null)
+        {
+            return;
+        }
+
+        var session = _shell.Session;
+        RebuildTree(session);
+        var (start, end) = ResolveWindow();
+        UpdateStatusText(start, end);
+        TreeRowsChanged?.Invoke();
     }
 
     private void UpdateStatusText(DateOnly start, DateOnly end)
     {
         var shown = CountRows(Roots);
         var total = _report.Rows.Count;
-        var countText = shown == total
+        var findActive = !string.IsNullOrWhiteSpace(FindText);
+        var countText = shown == total && !findActive
             ? $"{total} row{(total == 1 ? string.Empty : "s")}"
             : $"{shown} of {total} rows";
         StatusText = $"{countText} · {DatePresets.FormatWindow(start, end)} · {OptionsSummaryText}";

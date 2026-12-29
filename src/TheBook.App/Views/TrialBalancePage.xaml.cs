@@ -7,6 +7,7 @@ using TheBook.Core;
 using TheBook_App.Controls;
 using TheBook_App.Services;
 using TheBook_App.ViewModels;
+using Windows.System;
 
 namespace TheBook_App.Views;
 
@@ -16,7 +17,8 @@ namespace TheBook_App.Views;
 /// Reached from the Reports hub. Keyboard: arrows move rows, Space/Enter opens a
 /// group or drills a leaf into its ledger, Right/Left expand/collapse,
 /// Ctrl+] / Ctrl+[ and Alt+F1 expand/collapse all, Alt+L toggles Group-wise /
-/// Ledger-wise, F12 opens Configure, Esc closes it, Ctrl+E opens the export menu.
+/// Ledger-wise, Ctrl+F opens Find and sort, Esc clears/closes it, [ / ] step
+/// the period, F12 opens Configure, Ctrl+E opens the export menu.
 /// Exports always include every row and standard column; Configure shapes the screen.
 /// </summary>
 public sealed partial class TrialBalancePage : Page, IFocusLanding, IShortcutHints, IPeriodFocus
@@ -54,7 +56,7 @@ public sealed partial class TrialBalancePage : Page, IFocusLanding, IShortcutHin
 
     public string ShortcutHints =>
         "↑ ↓ Select    Enter Open ledger    ← → Collapse / Expand    Alt+F1 Expand / collapse all    " +
-        "Alt+L Group / Ledger-wise    F12 Configure    Ctrl+E Export    Alt+F2 Period";
+        "Alt+L Group / Ledger-wise    Ctrl+F Find    [ ] Period    F12 Configure    Ctrl+E Export    Alt+F2 Period";
 
     private static List<TreeTableColumn> BuildColumns(TrialBalanceViewModel viewModel)
     {
@@ -125,7 +127,7 @@ public sealed partial class TrialBalancePage : Page, IFocusLanding, IShortcutHin
             BalanceTable.Columns = BuildColumns();
             ApplyFooterLayout();
             BalanceTable.SetRows(_viewModel.Roots ?? []);
-            if (!IsConfigureOpen)
+            if (!IsConfigureOpen && !_viewModel.IsFindBarOpen)
             {
                 _ = RestoreRememberedAccount(autoFocus: true);
             }
@@ -170,6 +172,66 @@ public sealed partial class TrialBalancePage : Page, IFocusLanding, IShortcutHin
             new LedgerNavigationRequest(accountId, start, end, "Trial balance"));
     }
 
+    private void OnFindAccelerator(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        args.Handled = true;
+        _viewModel.IsFindBarOpen = true;
+        _ = DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+        {
+            FindBox.Focus(FocusState.Keyboard);
+            FindBox.SelectAll();
+        });
+    }
+
+    private void OnFindBoxPreviewKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key == VirtualKey.Escape && HandleFindEscape())
+        {
+            e.Handled = true;
+        }
+    }
+
+    private bool HandleFindEscape()
+    {
+        if (!string.IsNullOrEmpty(_viewModel.FindText))
+        {
+            _viewModel.FindText = string.Empty;
+            return true;
+        }
+
+        if (_viewModel.IsFindBarOpen)
+        {
+            _viewModel.CloseFind();
+            _ = DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+                BalanceTable.FocusList());
+            return true;
+        }
+
+        return false;
+    }
+
+    private void OnPagePreviewKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Handled || ReportKeyInput.IsControlOrAltDown())
+        {
+            return;
+        }
+
+        var key = (int)e.Key;
+        if (key is not (ReportKeyInput.LeftBracketKey or ReportKeyInput.RightBracketKey))
+        {
+            return;
+        }
+
+        if (ReportKeyInput.IsTextEntryFocused(XamlRoot))
+        {
+            return;
+        }
+
+        e.Handled = true;
+        _viewModel.StepPeriod(key == ReportKeyInput.LeftBracketKey ? -1 : 1);
+    }
+
     private void OnExportAccelerator(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
     {
         args.Handled = true;
@@ -201,6 +263,12 @@ public sealed partial class TrialBalancePage : Page, IFocusLanding, IShortcutHin
 
     private void OnEscapeAccelerator(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
     {
+        if (HandleFindEscape())
+        {
+            args.Handled = true;
+            return;
+        }
+
         if (ConfigureButton.Flyout is Flyout { IsOpen: true } flyout)
         {
             flyout.Hide();

@@ -112,4 +112,174 @@ public class DatePresetsTests
         Assert.Equal(new DateOnly(2026, 5, 1), start);
         Assert.Equal(new DateOnly(2026, 5, 31), end);
     }
+
+    [Fact]
+    public void Step_today_moves_one_day_across_month_year_and_leap_boundaries()
+    {
+        Assert.Equal(
+            (new DateOnly(2027, 1, 1), new DateOnly(2027, 1, 1)),
+            DatePresets.Step(
+                DatePreset.Today,
+                new DateOnly(2026, 12, 31),
+                new DateOnly(2026, 12, 31),
+                1,
+                fiscalYearStartMonth: 1));
+
+        Assert.Equal(
+            (new DateOnly(2028, 2, 29), new DateOnly(2028, 2, 29)),
+            DatePresets.Step(
+                DatePreset.Today,
+                new DateOnly(2028, 2, 28),
+                new DateOnly(2028, 2, 28),
+                1,
+                fiscalYearStartMonth: 1));
+
+        Assert.Equal(
+            (new DateOnly(2028, 2, 29), new DateOnly(2028, 2, 29)),
+            DatePresets.Step(
+                DatePreset.Today,
+                new DateOnly(2028, 3, 1),
+                new DateOnly(2028, 3, 1),
+                -1,
+                fiscalYearStartMonth: 1));
+    }
+
+    [Fact]
+    public void Step_this_week_moves_seven_days()
+    {
+        Assert.Equal(
+            (new DateOnly(2026, 11, 23), new DateOnly(2026, 11, 29)),
+            DatePresets.Step(
+                DatePreset.ThisWeek,
+                new DateOnly(2026, 11, 16),
+                new DateOnly(2026, 11, 22),
+                1,
+                fiscalYearStartMonth: 1));
+
+        Assert.Equal(
+            (new DateOnly(2026, 11, 2), new DateOnly(2026, 11, 8)),
+            DatePresets.Step(
+                DatePreset.ThisWeek,
+                new DateOnly(2026, 11, 9),
+                new DateOnly(2026, 11, 15),
+                -1,
+                fiscalYearStartMonth: 1));
+    }
+
+    [Fact]
+    public void Step_this_month_keeps_whole_months_and_handles_month_end_and_leap_year()
+    {
+        Assert.Equal(
+            (new DateOnly(2026, 2, 1), new DateOnly(2026, 2, 28)),
+            DatePresets.Step(DatePreset.ThisMonth, new DateOnly(2026, 1, 1), new DateOnly(2026, 1, 31), 1, 1));
+        Assert.Equal(
+            (new DateOnly(2026, 3, 1), new DateOnly(2026, 3, 31)),
+            DatePresets.Step(DatePreset.ThisMonth, new DateOnly(2026, 2, 1), new DateOnly(2026, 2, 28), 1, 1));
+        Assert.Equal(
+            (new DateOnly(2028, 2, 1), new DateOnly(2028, 2, 29)),
+            DatePresets.Step(DatePreset.ThisMonth, new DateOnly(2028, 1, 1), new DateOnly(2028, 1, 31), 1, 1));
+        Assert.Equal(
+            (new DateOnly(2028, 2, 1), new DateOnly(2028, 2, 29)),
+            DatePresets.Step(DatePreset.ThisMonth, new DateOnly(2028, 3, 1), new DateOnly(2028, 3, 31), -1, 1));
+        Assert.Equal(new DateOnly(2026, 2, 28), DatePresets.ShiftMonths(new DateOnly(2026, 1, 31), 1));
+        Assert.Equal(new DateOnly(2024, 2, 29), DatePresets.ShiftMonths(new DateOnly(2024, 1, 31), 1));
+    }
+
+    [Fact]
+    public void Step_this_fiscal_year_moves_one_fiscal_year_for_the_book_start_month()
+    {
+        Assert.Equal(
+            (new DateOnly(2027, 4, 1), new DateOnly(2028, 3, 31)),
+            DatePresets.Step(
+                DatePreset.ThisFiscalYear,
+                new DateOnly(2026, 4, 1),
+                new DateOnly(2027, 3, 31),
+                1,
+                4));
+        Assert.Equal(
+            (new DateOnly(2025, 4, 1), new DateOnly(2026, 3, 31)),
+            DatePresets.Step(
+                DatePreset.ThisFiscalYear,
+                new DateOnly(2026, 4, 1),
+                new DateOnly(2027, 3, 31),
+                -1,
+                4));
+
+        // A March-start fiscal year ending in a leap February stays month-end.
+        Assert.Equal(
+            (new DateOnly(2023, 3, 1), new DateOnly(2024, 2, 29)),
+            DatePresets.Step(
+                DatePreset.ThisFiscalYear,
+                new DateOnly(2024, 3, 1),
+                new DateOnly(2025, 2, 28),
+                -1,
+                3));
+    }
+
+    [Fact]
+    public void Step_custom_shifts_by_the_inclusive_window_length()
+    {
+        Assert.Equal(
+            (new DateOnly(2026, 4, 11), new DateOnly(2026, 4, 20)),
+            DatePresets.Step(
+                DatePreset.Custom,
+                new DateOnly(2026, 4, 1),
+                new DateOnly(2026, 4, 10),
+                1,
+                1));
+        Assert.Equal(
+            (new DateOnly(2026, 3, 22), new DateOnly(2026, 3, 31)),
+            DatePresets.Step(
+                DatePreset.Custom,
+                new DateOnly(2026, 4, 1),
+                new DateOnly(2026, 4, 10),
+                -1,
+                1));
+        Assert.Equal(
+            (new DateOnly(2026, 6, 1), new DateOnly(2026, 7, 1)),
+            DatePresets.Step(
+                DatePreset.Custom,
+                new DateOnly(2026, 5, 1),
+                new DateOnly(2026, 5, 31),
+                1,
+                1));
+    }
+
+    [Fact]
+    public void Step_all_time_and_zero_delta_are_no_ops()
+    {
+        Assert.Equal(
+            (DateOnly.MinValue, DateOnly.MaxValue),
+            DatePresets.Step(
+                DatePreset.AllTime,
+                DateOnly.MinValue,
+                DateOnly.MaxValue,
+                1,
+                1));
+        Assert.Equal(
+            (new DateOnly(2026, 4, 1), new DateOnly(2026, 4, 30)),
+            DatePresets.Step(
+                DatePreset.ThisMonth,
+                new DateOnly(2026, 4, 1),
+                new DateOnly(2026, 4, 30),
+                0,
+                1));
+    }
+
+    [Fact]
+    public void Quick_balance_sheet_presets_resolve_month_and_fiscal_year_ends()
+    {
+        Assert.Equal(
+            new DateOnly(2026, 11, 30),
+            DatePresets.EndOfPreviousMonth(new DateOnly(2026, 12, 29)));
+        Assert.Equal(
+            new DateOnly(2028, 2, 29),
+            DatePresets.EndOfPreviousMonth(new DateOnly(2028, 3, 15)));
+        Assert.Equal(
+            new DateOnly(2026, 3, 31),
+            DatePresets.EndOfPreviousFiscalYear(new DateOnly(2026, 12, 29), fiscalYearStartMonth: 4));
+        Assert.Equal(
+            new DateOnly(2025, 12, 31),
+            DatePresets.EndOfPreviousFiscalYear(new DateOnly(2026, 12, 29), fiscalYearStartMonth: 1));
+    }
 }

@@ -8,6 +8,7 @@ using TheBook.Reports;
 using TheBook_App.Controls;
 using TheBook_App.Services;
 using TheBook_App.ViewModels;
+using Windows.System;
 
 namespace TheBook_App.Views;
 
@@ -15,7 +16,9 @@ namespace TheBook_App.Views;
 /// The balance-sheet report: assets, liabilities, and equity as of a chosen date,
 /// with retained-earnings rows, totals, a balance badge, optional common-size
 /// percentage of total assets, and exports. Keyboard drill-down matches the other
-/// statements; F12 opens Configure and Esc closes it. Exports always include every
+/// statements; Ctrl+F opens Find and sort, Esc clears/closes it, [ / ] step the
+/// as-of date by month, quick presets jump to Today / last month end / last FY
+/// end, F12 opens Configure and Esc closes it. Exports always include every
 /// row and standard column; Configure shapes the screen.
 /// </summary>
 public sealed partial class BalanceSheetPage : Page, IFocusLanding, IShortcutHints, IPeriodFocus
@@ -51,7 +54,7 @@ public sealed partial class BalanceSheetPage : Page, IFocusLanding, IShortcutHin
 
     public string ShortcutHints =>
         "↑ ↓ Select    Enter Open ledger    ← → Collapse / Expand    Alt+F1 Expand / collapse all    " +
-        "F12 Configure    Ctrl+E Export    Alt+F2 As of";
+        "Ctrl+F Find    [ ] Period    F12 Configure    Ctrl+E Export    Alt+F2 As of";
 
     private static List<TreeTableColumn> BuildColumns(BalanceSheetViewModel viewModel)
     {
@@ -102,7 +105,7 @@ public sealed partial class BalanceSheetPage : Page, IFocusLanding, IShortcutHin
             BalanceTable.Columns = BuildColumns();
             ApplyFooterLayout();
             BalanceTable.SetRows(_viewModel.Roots ?? []);
-            if (!IsConfigureOpen)
+            if (!IsConfigureOpen && !_viewModel.IsFindBarOpen)
             {
                 _ = RestoreRememberedAccount(autoFocus: true);
             }
@@ -160,6 +163,75 @@ public sealed partial class BalanceSheetPage : Page, IFocusLanding, IShortcutHin
         }
     }
 
+    private void OnFindAccelerator(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        args.Handled = true;
+        _viewModel.IsFindBarOpen = true;
+        _ = DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+        {
+            FindBox.Focus(FocusState.Keyboard);
+            FindBox.SelectAll();
+        });
+    }
+
+    private void OnFindBoxPreviewKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key == VirtualKey.Escape && HandleFindEscape())
+        {
+            e.Handled = true;
+        }
+    }
+
+    private bool HandleFindEscape()
+    {
+        if (!string.IsNullOrEmpty(_viewModel.FindText))
+        {
+            _viewModel.FindText = string.Empty;
+            return true;
+        }
+
+        if (_viewModel.IsFindBarOpen)
+        {
+            _viewModel.CloseFind();
+            _ = DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+                BalanceTable.FocusList());
+            return true;
+        }
+
+        return false;
+    }
+
+    private void OnPagePreviewKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Handled || ReportKeyInput.IsControlOrAltDown())
+        {
+            return;
+        }
+
+        var key = (int)e.Key;
+        if (key is not (ReportKeyInput.LeftBracketKey or ReportKeyInput.RightBracketKey))
+        {
+            return;
+        }
+
+        if (ReportKeyInput.IsTextEntryFocused(XamlRoot))
+        {
+            return;
+        }
+
+        e.Handled = true;
+        _ = _viewModel.StepAsOfAsync(key == ReportKeyInput.LeftBracketKey ? -1 : 1);
+    }
+
+    private async void OnAsOfTodayClick(object sender, RoutedEventArgs args) =>
+        await _viewModel.GoToTodayAsync();
+
+    private async void OnAsOfLastMonthClick(object sender, RoutedEventArgs args) =>
+        await _viewModel.GoToEndOfLastMonthAsync();
+
+    private async void OnAsOfLastFiscalYearClick(object sender, RoutedEventArgs args) =>
+        await _viewModel.GoToLastFiscalYearEndAsync();
+
     private void OnExportAccelerator(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
     {
         args.Handled = true;
@@ -185,6 +257,12 @@ public sealed partial class BalanceSheetPage : Page, IFocusLanding, IShortcutHin
 
     private void OnEscapeAccelerator(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
     {
+        if (HandleFindEscape())
+        {
+            args.Handled = true;
+            return;
+        }
+
         if (ConfigureButton.Flyout is Flyout { IsOpen: true } flyout)
         {
             flyout.Hide();

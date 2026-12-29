@@ -9,6 +9,7 @@
     mc:Ignorable="d">
 
     <Page.KeyboardAccelerators>
+        <KeyboardAccelerator Key="F" Modifiers="Control" Invoked="OnFindAccelerator" />
         <KeyboardAccelerator Key="E" Modifiers="Control" Invoked="OnExportAccelerator" />
         <KeyboardAccelerator Key="F1" Modifiers="Menu" Invoked="OnToggleExpandAllAccelerator" />
         <KeyboardAccelerator Key="L" Modifiers="Menu" Invoked="OnToggleLedgerWiseAccelerator" />
@@ -16,7 +17,10 @@
         <KeyboardAccelerator Key="Escape" Invoked="OnEscapeAccelerator" />
     </Page.KeyboardAccelerators>
 
-    <Grid Background="{ThemeResource TheBook.PaperBrush}" Padding="{StaticResource TheBook.PagePadding}">
+    <Grid
+        Background="{ThemeResource TheBook.PaperBrush}"
+        Padding="{StaticResource TheBook.PagePadding}"
+        PreviewKeyDown="OnPagePreviewKeyDown">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
@@ -144,6 +148,47 @@
         </StackPanel>
 
         <StackPanel Grid.Row="2" Margin="0,0,0,8">
+            <Border
+                Visibility="{Binding FindBarVisibility}"
+                Background="{ThemeResource TheBook.SurfaceBrush}"
+                BorderBrush="{ThemeResource TheBook.LineBrush}"
+                BorderThickness="1"
+                CornerRadius="6"
+                Padding="8,6"
+                Margin="0,0,0,8"
+                HorizontalAlignment="Left">
+                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <FontIcon
+                        Glyph="&#xE721;"
+                        FontSize="13"
+                        Foreground="{ThemeResource TheBook.InkSecondaryBrush}"
+                        VerticalAlignment="Center" />
+                    <TextBox
+                        x:Name="FindBox"
+                        Width="260"
+                        PlaceholderText="Find account code or name (Ctrl+F)"
+                        AutomationProperties.Name="Find trial balance rows"
+                        Text="{Binding FindText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                        PreviewKeyDown="OnFindBoxPreviewKeyDown" />
+                    <ComboBox
+                        x:Name="SortBox"
+                        MinWidth="170"
+                        ItemsSource="{Binding SortLabels}"
+                        SelectedIndex="{Binding SortIndex, Mode=TwoWay}"
+                        AutomationProperties.Name="Sort trial balance rows"
+                        ToolTipService.ToolTip="Sort rows" />
+                    <Button
+                        Content="Clear"
+                        Command="{Binding ClearFindCommand}"
+                        ToolTipService.ToolTip="Clear find text (Esc)"
+                        AutomationProperties.Name="Clear find" />
+                    <Button
+                        Content="Close"
+                        Command="{Binding CloseFindCommand}"
+                        ToolTipService.ToolTip="Close find bar"
+                        AutomationProperties.Name="Close find bar" />
+                </StackPanel>
+            </Border>
             <TextBlock
                 Text="{Binding ErrorText}"
                 Visibility="{Binding ErrorTextVisibility}"
@@ -256,5 +301,23 @@
                 </Grid>
             </controls:TreeTable.Footer>
         </controls:TreeTable>
+
+        <StackPanel
+            Grid.Row="3"
+            HorizontalAlignment="Center"
+            VerticalAlignment="Center"
+            Spacing="4"
+            IsHitTestVisible="False"
+            Visibility="{Binding EmptyStateVisibility}">
+            <TextBlock
+                Text="{Binding EmptyStateText}"
+                FontWeight="SemiBold"
+                Foreground="{ThemeResource TheBook.InkBrush}"
+                HorizontalAlignment="Center" />
+            <TextBlock
+                Text="Clear the find filter or press Esc."
+                Style="{StaticResource TheBook.HintTextBlockStyle}"
+                HorizontalAlignment="Center" />
+        </StackPanel>
     </Grid>
 </Page>

@@ -12,7 +12,9 @@ public sealed record TrialBalanceDisplayOptions(
     bool ShowPeriodDrCr = true,
     bool ShowNet = false,
     bool ShowClosing = true,
-    bool LedgerWise = false)
+    bool LedgerWise = false,
+    string FindQuery = "",
+    ReportSortMode SortMode = ReportSortMode.Default)
 {
     public static readonly TrialBalanceDisplayOptions Default = new();
 }
@@ -20,7 +22,9 @@ public sealed record TrialBalanceDisplayOptions(
 /// <summary>Screen-level display options for the profit and loss.</summary>
 public sealed record ProfitAndLossDisplayOptions(
     bool HideZeroRows = false,
-    bool ShowCommonSize = false)
+    bool ShowCommonSize = false,
+    string FindQuery = "",
+    ReportSortMode SortMode = ReportSortMode.Default)
 {
     public static readonly ProfitAndLossDisplayOptions Default = new();
 }
@@ -28,7 +32,9 @@ public sealed record ProfitAndLossDisplayOptions(
 /// <summary>Screen-level display options for the balance sheet.</summary>
 public sealed record BalanceSheetDisplayOptions(
     bool HideZeroRows = false,
-    bool ShowCommonSize = false)
+    bool ShowCommonSize = false,
+    string FindQuery = "",
+    ReportSortMode SortMode = ReportSortMode.Default)
 {
     public static readonly BalanceSheetDisplayOptions Default = new();
 }
@@ -73,8 +79,9 @@ public static class ReportShaping
     /// whose opening, debit, credit, and closing values are all zero, and prunes
     /// groups with no visible descendants. Ledger-wise mode keeps only posting
     /// (non-group) rows, resets them to level zero, and orders them by code then
-    /// name for a deterministic flat list. Row values and report totals are never
-    /// altered.
+    /// name for a deterministic flat list. Find/sort then applies to the shaped
+    /// rows, so hidden zeros stay hidden and ledger-wise stays flat. Row values
+    /// and report totals are never altered.
     /// </summary>
     public static IReadOnlyList<TrialBalanceRow> ShapeTrialBalanceRows(
         IReadOnlyList<TrialBalanceRow> rows,
@@ -83,6 +90,7 @@ public static class ReportShaping
         ArgumentNullException.ThrowIfNull(rows);
         ArgumentNullException.ThrowIfNull(options);
 
+        IReadOnlyList<TrialBalanceRow> shaped;
         if (options.LedgerWise)
         {
             var leaves = rows
@@ -95,27 +103,31 @@ public static class ReportShaping
                 .ThenBy(row => row.AccountId)
                 .Select(row => row with { Level = 0, IsGroup = false });
 
-            return leaves.ToList();
+            shaped = leaves.ToList();
         }
-
-        if (!options.HideZeroRows)
+        else if (!options.HideZeroRows)
         {
-            return rows;
+            shaped = rows;
+        }
+        else
+        {
+            shaped = FilterZeroRows(
+                rows,
+                row => row.Level,
+                row => row.IsGroup,
+                IsZero,
+                row => $"Trial balance row '{row.Code} {row.Name}' skips a level.");
         }
 
-        return FilterZeroRows(
-            rows,
-            row => row.Level,
-            row => row.IsGroup,
-            IsZero,
-            row => $"Trial balance row '{row.Code} {row.Name}' skips a level.");
+        return ReportTreeFilter.FilterAndSort(shaped, options.FindQuery, options.SortMode);
     }
 
     /// <summary>
     /// Shapes profit-and-loss rows for display. Zero-value leaves are hidden
     /// and groups whose descendants are all hidden are pruned; a group with
-    /// visible descendants stays even when its own total nets to zero. Report
-    /// totals are unchanged.
+    /// visible descendants stays even when its own total nets to zero.
+    /// Find/sort then shapes the remaining tree without altering values or
+    /// report totals.
     /// </summary>
     public static IReadOnlyList<ProfitAndLossRow> ShapeProfitAndLossRows(
         IReadOnlyList<ProfitAndLossRow> rows,
@@ -124,23 +136,24 @@ public static class ReportShaping
         ArgumentNullException.ThrowIfNull(rows);
         ArgumentNullException.ThrowIfNull(options);
 
-        if (!options.HideZeroRows)
-        {
-            return rows;
-        }
+        IReadOnlyList<ProfitAndLossRow> shaped = options.HideZeroRows
+            ? FilterZeroRows(
+                rows,
+                row => row.Level,
+                row => row.IsGroup,
+                row => row.AmountMinor == 0,
+                row => $"Profit and loss row '{row.Code} {row.Name}' skips a level.")
+            : rows;
 
-        return FilterZeroRows(
-            rows,
-            row => row.Level,
-            row => row.IsGroup,
-            row => row.AmountMinor == 0,
-            row => $"Profit and loss row '{row.Code} {row.Name}' skips a level.");
+        return ReportTreeFilter.FilterAndSort(shaped, options.FindQuery, options.SortMode);
     }
 
     /// <summary>
     /// Shapes balance-sheet rows for display. Zero-balance rows, including zero
     /// synthetic retained-earnings rows, are hidden; sections and groups with
-    /// no visible descendants are pruned. Report totals are unchanged.
+    /// no visible descendants are pruned. Find/sort then shapes the remaining
+    /// tree while preserving section order and synthetic earnings placement.
+    /// Report totals are unchanged.
     /// </summary>
     public static IReadOnlyList<BalanceSheetRow> ShapeBalanceSheetRows(
         IReadOnlyList<BalanceSheetRow> rows,
@@ -149,17 +162,16 @@ public static class ReportShaping
         ArgumentNullException.ThrowIfNull(rows);
         ArgumentNullException.ThrowIfNull(options);
 
-        if (!options.HideZeroRows)
-        {
-            return rows;
-        }
+        IReadOnlyList<BalanceSheetRow> shaped = options.HideZeroRows
+            ? FilterZeroRows(
+                rows,
+                row => row.Level,
+                row => row.IsGroup,
+                row => row.AmountMinor == 0,
+                row => $"Balance sheet row '{row.Code} {row.Name}' skips a level.")
+            : rows;
 
-        return FilterZeroRows(
-            rows,
-            row => row.Level,
-            row => row.IsGroup,
-            row => row.AmountMinor == 0,
-            row => $"Balance sheet row '{row.Code} {row.Name}' skips a level.");
+        return ReportTreeFilter.FilterAndSort(shaped, options.FindQuery, options.SortMode);
     }
 
     private static bool IsZero(TrialBalanceRow row) =>

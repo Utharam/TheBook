@@ -100,6 +100,54 @@ public partial class BalanceSheetViewModel : ObservableObject
     [ObservableProperty]
     public partial string StatusText { get; set; } = string.Empty;
 
+    [ObservableProperty]
+    public partial string EmptyStateText { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial Visibility EmptyStateVisibility { get; set; } = Visibility.Collapsed;
+
+    /// <summary>Whether the inline Find bar is expanded on the screen.</summary>
+    [ObservableProperty]
+    public partial bool IsFindBarOpen { get; set; }
+
+    public Visibility FindBarVisibility =>
+        IsFindBarOpen ? Visibility.Visible : Visibility.Collapsed;
+
+    partial void OnIsFindBarOpenChanged(bool value) =>
+        OnPropertyChanged(nameof(FindBarVisibility));
+
+    /// <summary>Session-only account code/name filter for the rendered tree.</summary>
+    [ObservableProperty]
+    public partial string FindText { get; set; } = string.Empty;
+
+    /// <summary>Session-only sort choice index (see <see cref="SortLabels"/>).</summary>
+    [ObservableProperty]
+    public partial int SortIndex { get; set; }
+
+    public IReadOnlyList<string> SortLabels => ReportFormatting.SortLabels;
+
+    public ReportSortMode SortMode => ReportFormatting.SortModeFromIndex(SortIndex);
+
+    partial void OnFindTextChanged(string value) => HandleFindChanged();
+
+    partial void OnSortIndexChanged(int value)
+    {
+        OnPropertyChanged(nameof(SortMode));
+        HandleFindChanged();
+    }
+
+    /// <summary>Clears the account filter text without closing the Find bar.</summary>
+    [RelayCommand]
+    public void ClearFind() => FindText = string.Empty;
+
+    /// <summary>Clears any filter and collapses the Find bar.</summary>
+    [RelayCommand]
+    public void CloseFind()
+    {
+        FindText = string.Empty;
+        IsFindBarOpen = false;
+    }
+
     public bool IsBalanced { get; private set; }
 
     /// <summary>Readable summary of the active F12 options for the popover and status line.</summary>
@@ -108,7 +156,11 @@ public partial class BalanceSheetViewModel : ObservableObject
         $"{(ShowCommonSize ? "Common-size % of total assets" : "Amounts only")}";
 
     private BalanceSheetDisplayOptions DisplayOptions =>
-        new(HideZeroRows, ShowCommonSize);
+        new(
+            HideZeroRows: HideZeroRows,
+            ShowCommonSize: ShowCommonSize,
+            FindQuery: FindText,
+            SortMode: SortMode);
 
     partial void OnHideZeroRowsChanged(bool value) => HandleOptionChanged();
 
@@ -197,6 +249,55 @@ public partial class BalanceSheetViewModel : ObservableObject
         await ReloadAsync();
     }
 
+    /// <summary>
+    /// Steps the balance-sheet as-of date by whole calendar months, clamping
+    /// month-end dates to the target month's last day, and persists the new
+    /// BalanceSheetAsOf.
+    /// </summary>
+    public Task StepAsOfAsync(int months) =>
+        SetAsOfAsync(DatePresets.ShiftMonths(DateOnly.FromDateTime(AsOf.Date), months));
+
+    /// <summary>Sets the as-of date and persists BalanceSheetAsOf.</summary>
+    public async Task SetAsOfAsync(DateOnly date)
+    {
+        if (!_ready || _shell.Session is null)
+        {
+            return;
+        }
+
+        var current = DateOnly.FromDateTime(AsOf.Date);
+        if (date == current)
+        {
+            return;
+        }
+
+        _suppressReload = true;
+        try
+        {
+            AsOf = new DateTimeOffset(date.Year, date.Month, date.Day, 0, 0, 0, TimeSpan.Zero);
+        }
+        finally
+        {
+            _suppressReload = false;
+        }
+
+        await ApplyAsOfAsync();
+    }
+
+    /// <summary>Quick preset: today's as-of date.</summary>
+    public Task GoToTodayAsync() =>
+        SetAsOfAsync(DateOnly.FromDateTime(DateTime.Now));
+
+    /// <summary>Quick preset: last day of the previous calendar month.</summary>
+    public Task GoToEndOfLastMonthAsync() =>
+        SetAsOfAsync(DatePresets.EndOfPreviousMonth(DateOnly.FromDateTime(DateTime.Now)));
+
+    /// <summary>Quick preset: last day of the previous fiscal year (book setting).</summary>
+    public Task GoToLastFiscalYearEndAsync() =>
+        SetAsOfAsync(DatePresets.EndOfPreviousFiscalYear(
+            DateOnly.FromDateTime(DateTime.Now),
+            _shell.Session?.Settings.FiscalYearStartMonth ?? 1));
+
     private async Task ReloadAsync()
     {
         var generation = ++_reloadGeneration;
@@ -245,14 +346,36 @@ public partial class BalanceSheetViewModel : ObservableObject
         Roots = tree.Roots;
         RowAccounts = tree.AccountIds;
         RowActions = BuildRowActions(_report.Rows, tree);
+        UpdateEmptyState();
         OnPropertyChanged(nameof(OptionsSummaryText));
+    }
+
+    private void UpdateEmptyState()
+    {
+        var noMatches = Roots is not { Count: > 0 } && !string.IsNullOrWhiteSpace(FindText);
+        EmptyStateText = noMatches ? $"No rows match \"{FindText.Trim()}\"." : string.Empty;
+        EmptyStateVisibility = noMatches ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void HandleFindChanged()
+    {
+        if (!_ready || _shell.Session is null)
+        {
+            return;
+        }
+
+        var session = _shell.Session;
+        RebuildTree(session);
+        UpdateStatusText(DateOnly.FromDateTime(AsOf.Date));
+        TreeRowsChanged?.Invoke();
     }
 
     private void UpdateStatusText(DateOnly asOf)
     {
         var shown = CountRows(Roots);
         var total = _report.Rows.Count;
-        var countText = shown == total
+        var findActive = !string.IsNullOrWhiteSpace(FindText);
+        var countText = shown == total && !findActive
             ? $"{total} row{(total == 1 ? string.Empty : "s")}"
             : $"{shown} of {total} rows";
         StatusText = $"As of {asOf.ToString("yyyy-MM-dd", CultureInfo.CurrentCulture)} " +

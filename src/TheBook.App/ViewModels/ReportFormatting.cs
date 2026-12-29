@@ -1,5 +1,6 @@
 using System.Globalization;
 using TheBook.Core;
+using TheBook.Reports;
 
 namespace TheBook_App.ViewModels;
 
@@ -9,6 +10,22 @@ namespace TheBook_App.ViewModels;
 /// </summary>
 internal static class ReportFormatting
 {
+    /// <summary>Find-bar sort labels, in <see cref="ReportSortMode"/> enum order.</summary>
+    public static IReadOnlyList<string> SortLabels { get; } =
+    [
+        "Default",
+        "Name A-Z",
+        "Name Z-A",
+        "Amount high-low",
+        "Amount low-high",
+    ];
+
+    /// <summary>Maps the sort picker index to a valid sort mode, defaulting to Default.</summary>
+    public static ReportSortMode SortModeFromIndex(int index) =>
+        Enum.IsDefined(typeof(ReportSortMode), index)
+            ? (ReportSortMode)index
+            : ReportSortMode.Default;
+
     public static string Amount(long magnitude, BookSettings settings) =>
         new Money(magnitude, settings.DecimalPlaces, settings.Currency).Format(CultureInfo.CurrentCulture);
 

@@ -1,7 +1,9 @@
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 using Microsoft.UI.Xaml;
 using TheBook.Core;
 using TheBook.Data;
+using TheBook.Reports;
 
 namespace TheBook_App.ViewModels;
 
@@ -67,6 +69,53 @@ public abstract partial class ReportViewModelBase : ObservableObject
 
     [ObservableProperty]
     public partial string StatusText { get; set; } = string.Empty;
+
+    /// <summary>Whether the inline Find bar is expanded on the screen.</summary>
+    [ObservableProperty]
+    public partial bool IsFindBarOpen { get; set; }
+
+    public Visibility FindBarVisibility =>
+        IsFindBarOpen ? Visibility.Visible : Visibility.Collapsed;
+
+    partial void OnIsFindBarOpenChanged(bool value) =>
+        OnPropertyChanged(nameof(FindBarVisibility));
+
+    /// <summary>Session-only account code/name filter for the rendered tree.</summary>
+    [ObservableProperty]
+    public partial string FindText { get; set; } = string.Empty;
+
+    /// <summary>Session-only sort choice index (see <see cref="SortLabels"/>).</summary>
+    [ObservableProperty]
+    public partial int SortIndex { get; set; }
+
+    public IReadOnlyList<string> SortLabels => ReportFormatting.SortLabels;
+
+    public ReportSortMode SortMode => ReportFormatting.SortModeFromIndex(SortIndex);
+
+    partial void OnFindTextChanged(string value) => OnFindStateChanged();
+
+    partial void OnSortIndexChanged(int value)
+    {
+        OnPropertyChanged(nameof(SortMode));
+        OnFindStateChanged();
+    }
+
+    /// <summary>Rebuilds the displayed tree when the session find/sort changes.</summary>
+    protected virtual void OnFindStateChanged()
+    {
+    }
+
+    /// <summary>Clears the account filter text without closing the Find bar.</summary>
+    [RelayCommand]
+    public void ClearFind() => FindText = string.Empty;
+
+    /// <summary>Clears any filter and collapses the Find bar.</summary>
+    [RelayCommand]
+    public void CloseFind()
+    {
+        FindText = string.Empty;
+        IsFindBarOpen = false;
+    }
 
     public bool HasBook => _shell.Session is not null;
 
@@ -164,6 +213,72 @@ public abstract partial class ReportViewModelBase : ObservableObject
         (DatePreset)PresetIndex == DatePreset.Custom
             ? (StartDate, EndDate)
             : ResolvePreset(PresetIndex);
+
+    /// <summary>
+    /// Steps the active report window by <paramref name="delta"/> preset-sized
+    /// units and transitions stepped presets to Custom so the stepped window is
+    /// persisted in the existing per-report CustomStart/CustomEnd fields. All
+    /// Time is a no-op. Returns true when the window changed.
+    /// </summary>
+    public bool StepPeriod(int delta)
+    {
+        if (!Ready || _shell.Session is null || delta == 0)
+        {
+            return false;
+        }
+
+        var preset = (DatePreset)PresetIndex;
+        if (preset == DatePreset.AllTime)
+        {
+            return false;
+        }
+
+        var (start, end) = ResolveWindow();
+        var (nextStart, nextEnd) = DatePresets.Step(
+            preset,
+            start,
+            end,
+            delta,
+            Settings?.FiscalYearStartMonth ?? 1);
+        if (nextStart == start && nextEnd == end)
+        {
+            return false;
+        }
+
+        if (preset == DatePreset.Custom)
+        {
+            _suppressDateReload = true;
+            try
+            {
+                StartDate = nextStart;
+                EndDate = nextEnd;
+            }
+            finally
+            {
+                _suppressDateReload = false;
+            }
+        }
+        else
+        {
+            // Hold preference writes while both the preset and the stepped dates
+            // move together, then reload once so ApplyWindowAsync persists the
+            // final Custom window.
+            _suppressPreferenceWrites = true;
+            try
+            {
+                PresetIndex = (int)DatePreset.Custom;
+                StartDate = nextStart;
+                EndDate = nextEnd;
+            }
+            finally
+            {
+                _suppressPreferenceWrites = false;
+            }
+        }
+
+        RequestFilterReload();
+        return true;
+    }
 
     private (DateOnly Start, DateOnly End) ResolvePreset(int index) =>
         DatePresets.Resolve(
