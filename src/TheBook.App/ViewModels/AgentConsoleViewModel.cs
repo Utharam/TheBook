@@ -21,6 +21,7 @@ public sealed record AgentTranscriptEntry(AgentTranscriptKind Kind, string Heade
 
 /// <summary>Values shown in the Agent settings panel; never contains a summary of the raw key.</summary>
 public sealed record AgentSettingsEditorState(
+    AgentProvider Provider,
     string Endpoint,
     string Model,
     string ApiKey,
@@ -54,8 +55,8 @@ public partial class AgentConsoleViewModel : ObservableObject, IDisposable
           /recent    Recently opened books
 
         Anything else is sent to the configured agent with the read-only book tools.
-        Configure endpoint, model, and API key with /settings or the gear button.
-        Environment fallbacks: THEBOOK_AGENT_ENDPOINT, THEBOOK_AGENT_MODEL, THEBOOK_AGENT_API_KEY.
+        Configure provider (OpenAI, Claude, Google Gemini, OpenCode), endpoint, model, and API key with /settings or the gear button.
+        Environment fallbacks: THEBOOK_AGENT_PROVIDER, THEBOOK_AGENT_ENDPOINT, THEBOOK_AGENT_MODEL, THEBOOK_AGENT_API_KEY.
         Alt+G opens Go To navigation; Ctrl+K opens this Agent console.
         """;
 
@@ -151,9 +152,11 @@ public partial class AgentConsoleViewModel : ObservableObject, IDisposable
             : environmentKey
                 ? "set (environment)"
                 : "not set";
-        var summary = $"Effective: {resolved.Endpoint} · model {resolved.Model} · API key {keyStatus}";
+        var providerName = AgentProviderCatalog.DisplayName(resolved.Provider);
+        var summary = $"Effective: {providerName} · {resolved.Endpoint} · model {resolved.Model} · API key {keyStatus}";
 
         return new AgentSettingsEditorState(
+            resolved.Provider,
             string.IsNullOrWhiteSpace(saved.Endpoint) ? resolved.Endpoint : saved.Endpoint.Trim(),
             string.IsNullOrWhiteSpace(saved.Model) ? resolved.Model : saved.Model.Trim(),
             saved.ApiKey ?? string.Empty,
@@ -162,6 +165,7 @@ public partial class AgentConsoleViewModel : ObservableObject, IDisposable
 
     /// <summary>Persists editor values (blank becomes unset) and returns a safe status line.</summary>
     public async Task<string> SaveSettingsAsync(
+        AgentProvider provider,
         string endpoint,
         string model,
         string apiKey,
@@ -170,9 +174,10 @@ public partial class AgentConsoleViewModel : ObservableObject, IDisposable
         var settings = new AgentSettings(
             string.IsNullOrWhiteSpace(endpoint) ? null : endpoint.Trim(),
             string.IsNullOrWhiteSpace(apiKey) ? null : apiKey.Trim(),
-            string.IsNullOrWhiteSpace(model) ? null : model.Trim());
+            string.IsNullOrWhiteSpace(model) ? null : model.Trim(),
+            provider);
         await _service.SaveSettingsAsync(settings, cancellationToken);
-        return $"Saved to {_service.SettingsStore.FilePath}";
+        return $"Saved {AgentProviderCatalog.DisplayName(provider)} settings to {_service.SettingsStore.FilePath}";
     }
 
     /// <summary>

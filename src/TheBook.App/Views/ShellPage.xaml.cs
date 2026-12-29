@@ -614,6 +614,14 @@ public sealed partial class ShellPage : Page
     /// conversation and read-only tool host; the shell only guards against
     /// duplicate dialogs and supplies the current open-book context.
     /// </summary>
+    private async void OnAgentClick(object sender, RoutedEventArgs args)
+    {
+        if (!HasOpenContentDialog())
+        {
+            await OpenAgentConsoleAsync();
+        }
+    }
+
     private async Task OpenAgentConsoleAsync()
     {
         if (XamlRoot is null || _agentConsoleOpen || HasOpenContentDialog())

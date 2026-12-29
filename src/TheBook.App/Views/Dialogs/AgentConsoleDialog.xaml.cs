@@ -4,6 +4,7 @@ using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
+using TheBook.Data;
 using TheBook_App.ViewModels;
 using Windows.System;
 using Windows.UI.Core;
@@ -19,6 +20,7 @@ public sealed partial class AgentConsoleDialog : ContentDialog
 {
     private readonly AgentConsoleViewModel _viewModel;
     private bool _closed;
+    private bool _loadingSettings;
 
     public AgentConsoleDialog(AgentConsoleViewModel viewModel)
     {
@@ -26,6 +28,7 @@ public sealed partial class AgentConsoleDialog : ContentDialog
         _viewModel = viewModel;
 
         InitializeComponent();
+        ProviderBox.ItemsSource = AgentProviderCatalog.All;
 
         Root.DataContext = viewModel;
         TranscriptList.ItemsSource = viewModel.Entries;
@@ -133,16 +136,50 @@ public sealed partial class AgentConsoleDialog : ContentDialog
                 return;
             }
 
-            EffectiveSettingsText.Text = state.EffectiveSummary;
-            EndpointBox.Text = state.Endpoint;
-            ModelBox.Text = state.Model;
-            ApiKeyBox.Password = state.ApiKey;
+            ApplySettingsState(state);
             SettingsStatusText.Text = string.Empty;
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
             SettingsStatusText.Text = "Could not load settings: " + exception.Message;
         }
+    }
+
+    private void ApplySettingsState(AgentSettingsEditorState state)
+    {
+        _loadingSettings = true;
+        try
+        {
+            var preset = AgentProviderCatalog.Get(state.Provider);
+            ProviderBox.SelectedItem = preset;
+            EffectiveSettingsText.Text = state.EffectiveSummary;
+            EndpointBox.Text = state.Endpoint;
+            ModelBox.Text = state.Model;
+            ApiKeyBox.Password = state.ApiKey;
+            EndpointBox.PlaceholderText = preset.DefaultEndpoint;
+            ModelBox.PlaceholderText = preset.DefaultModel;
+            ApiKeyBox.PlaceholderText = $"API key for {preset.DisplayName} (or {preset.ApiKeyEnvironmentVariable})";
+        }
+        finally
+        {
+            _loadingSettings = false;
+        }
+    }
+
+    private void OnProviderSelectionChanged(object sender, SelectionChangedEventArgs args)
+    {
+        if (_loadingSettings || ProviderBox.SelectedItem is not AgentProviderPreset preset)
+        {
+            return;
+        }
+
+        EndpointBox.Text = preset.DefaultEndpoint;
+        ModelBox.Text = preset.DefaultModel;
+        EndpointBox.PlaceholderText = preset.DefaultEndpoint;
+        ModelBox.PlaceholderText = preset.DefaultModel;
+        ApiKeyBox.Password = string.Empty;
+        ApiKeyBox.PlaceholderText = $"API key for {preset.DisplayName} (or {preset.ApiKeyEnvironmentVariable})";
+        SettingsStatusText.Text = string.Empty;
     }
 
     private void OnSettingsClick(object sender, RoutedEventArgs args) =>
@@ -162,7 +199,10 @@ public sealed partial class AgentConsoleDialog : ContentDialog
         SettingsStatusText.Text = "Saving…";
         try
         {
+            var provider = (ProviderBox.SelectedItem as AgentProviderPreset)?.Provider
+                ?? AgentProvider.OpenAI;
             var message = await _viewModel.SaveSettingsAsync(
+                provider,
                 EndpointBox.Text,
                 ModelBox.Text,
                 ApiKeyBox.Password);
@@ -177,10 +217,7 @@ public sealed partial class AgentConsoleDialog : ContentDialog
                 return;
             }
 
-            EffectiveSettingsText.Text = state.EffectiveSummary;
-            EndpointBox.Text = state.Endpoint;
-            ModelBox.Text = state.Model;
-            ApiKeyBox.Password = state.ApiKey;
+            ApplySettingsState(state);
             SettingsStatusText.Text = message;
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)

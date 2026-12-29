@@ -253,6 +253,12 @@
                             Style="{StaticResource TheBook.HintTextBlockStyle}"
                             TextWrapping="Wrap" />
 
+                        <ComboBox
+                            x:Name="ProviderBox"
+                            Header="Provider"
+                            HorizontalAlignment="Stretch"
+                            DisplayMemberPath="DisplayName"
+                            SelectionChanged="OnProviderSelectionChanged" />
                         <TextBox
                             x:Name="EndpointBox"
                             Header="Endpoint"
@@ -287,7 +293,7 @@
                         <TextBlock
                             Style="{StaticResource TheBook.HintTextBlockStyle}"
                             TextWrapping="Wrap"
-                            Text="Stored only on this PC in %LOCALAPPDATA%\TheBook\agent-settings.json — never in your book or transcript. Saved non-empty values win over THEBOOK_AGENT_ENDPOINT, THEBOOK_AGENT_MODEL, and THEBOOK_AGENT_API_KEY; otherwise those environment variables apply, then defaults (https://api.openai.com/v1 · gpt-4o-mini). Remote endpoints need a key; localhost / 127.0.0.1 / ::1 can run without one." />
+                            Text="Supports OpenAI, Claude (Anthropic), Google Gemini and OpenCode through their OpenAI-compatible chat endpoints. Stored only on this PC in %LOCALAPPDATA%\TheBook\agent-settings.json — never in your book or transcript. Saved values win over THEBOOK_AGENT_PROVIDER/ENDPOINT/MODEL/API_KEY and provider variables (OPENAI_API_KEY, ANTHROPIC_API_KEY, GEMINI_API_KEY, OPENCODE_API_KEY); remote endpoints need a key, while localhost / 127.0.0.1 / ::1 may run without one." />
                     </StackPanel>
                 </ScrollViewer>
             </Border>

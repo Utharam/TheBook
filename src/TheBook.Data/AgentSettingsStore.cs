@@ -13,13 +13,15 @@ namespace TheBook.Data;
 public sealed record AgentSettings(
     string? Endpoint = null,
     string? ApiKey = null,
-    string? Model = null)
+    string? Model = null,
+    AgentProvider? Provider = null)
 {
     public const string DefaultEndpoint = "https://api.openai.com/v1";
     public const string DefaultModel = "gpt-4o-mini";
     public const string EndpointEnvironmentVariable = "THEBOOK_AGENT_ENDPOINT";
     public const string ApiKeyEnvironmentVariable = "THEBOOK_AGENT_API_KEY";
     public const string ModelEnvironmentVariable = "THEBOOK_AGENT_MODEL";
+    public const string ProviderEnvironmentVariable = "THEBOOK_AGENT_PROVIDER";
 
     /// <summary>Unset saved settings; effective values come from the resolver.</summary>
     public static AgentSettings Default { get; } = new();
@@ -32,7 +34,11 @@ public sealed record AgentSettings(
 /// wins over the default (endpoint https://api.openai.com/v1, model
 /// gpt-4o-mini, empty API key).
 /// </summary>
-public sealed record ResolvedAgentSettings(string Endpoint, string? ApiKey, string Model)
+public sealed record ResolvedAgentSettings(
+    string Endpoint,
+    string? ApiKey,
+    string Model,
+    AgentProvider Provider = AgentProvider.OpenAI)
 {
     public bool HasApiKey => !string.IsNullOrWhiteSpace(ApiKey);
 
@@ -171,20 +177,23 @@ public sealed class AgentSettingsStore
     {
         ArgumentNullException.ThrowIfNull(saved);
 
+        var provider = saved.Provider
+            ?? AgentProviderCatalog.Parse(_environment(AgentSettings.ProviderEnvironmentVariable));
+        var preset = AgentProviderCatalog.Get(provider);
         var endpoint = FirstNonEmpty(
             saved.Endpoint,
             _environment(AgentSettings.EndpointEnvironmentVariable),
-            AgentSettings.DefaultEndpoint)!;
+            preset.DefaultEndpoint)!;
         var apiKey = FirstNonEmpty(
             saved.ApiKey,
             _environment(AgentSettings.ApiKeyEnvironmentVariable),
-            null);
+            _environment(preset.ApiKeyEnvironmentVariable));
         var model = FirstNonEmpty(
             saved.Model,
             _environment(AgentSettings.ModelEnvironmentVariable),
-            AgentSettings.DefaultModel)!;
+            preset.DefaultModel)!;
 
-        return new ResolvedAgentSettings(endpoint, apiKey, model);
+        return new ResolvedAgentSettings(endpoint, apiKey, model, provider);
     }
 
     private async Task<AgentSettings> LoadCoreAsync(CancellationToken cancellationToken)

@@ -36,6 +36,71 @@ public class AgentSettingsStoreTests : BookTest
         Assert.False(resolved.IsLocalEndpoint);
     }
 
+    [Theory]
+    [InlineData(AgentProvider.OpenAI, "https://api.openai.com/v1", "gpt-4o-mini", "OPENAI_API_KEY")]
+    [InlineData(AgentProvider.Claude, "https://api.anthropic.com/v1", "claude-sonnet-4-6", "ANTHROPIC_API_KEY")]
+    [InlineData(AgentProvider.Google, "https://generativelanguage.googleapis.com/v1beta/openai", "gemini-3.5-flash", "GEMINI_API_KEY")]
+    [InlineData(AgentProvider.OpenCode, "https://opencode.ai/inference/openai/v1", "deepseek-v4.1-flash", "OPENCODE_API_KEY")]
+    public async Task Provider_presets_supply_endpoint_model_and_provider_key_fallback(
+        AgentProvider provider,
+        string expectedEndpoint,
+        string expectedModel,
+        string providerKeyVariable)
+    {
+        var preset = AgentProviderCatalog.Get(provider);
+        Assert.Equal(expectedEndpoint, preset.DefaultEndpoint);
+        Assert.Equal(expectedModel, preset.DefaultModel);
+        Assert.Equal(providerKeyVariable, preset.ApiKeyEnvironmentVariable);
+
+        var store = new AgentSettingsStore(
+            SettingsPath(),
+            Env((providerKeyVariable, "provider-key")));
+        await store.SaveAsync(new AgentSettings(Provider: provider));
+
+        var resolved = await store.ResolveAsync();
+        Assert.Equal(provider, resolved.Provider);
+        Assert.Equal(expectedEndpoint, resolved.Endpoint);
+        Assert.Equal(expectedModel, resolved.Model);
+        Assert.Equal("provider-key", resolved.ApiKey);
+    }
+
+    [Fact]
+    public async Task Provider_environment_variable_resolves_provider_and_preset()
+    {
+        var store = new AgentSettingsStore(
+            SettingsPath(),
+            Env(
+                ("THEBOOK_AGENT_PROVIDER", "gemini"),
+                ("GEMINI_API_KEY", "gem-key")));
+
+        var resolved = await store.ResolveAsync();
+
+        Assert.Equal(AgentProvider.Google, resolved.Provider);
+        Assert.Equal("https://generativelanguage.googleapis.com/v1beta/openai", resolved.Endpoint);
+        Assert.Equal("gemini-3.5-flash", resolved.Model);
+        Assert.Equal("gem-key", resolved.ApiKey);
+    }
+
+    [Fact]
+    public async Task Provider_round_trips_and_saved_fields_win_over_preset_defaults()
+    {
+        var path = SettingsPath();
+        var store = new AgentSettingsStore(path, Env());
+        await store.SaveAsync(new AgentSettings(
+            "https://custom.example/v1",
+            "custom-key",
+            "custom-model",
+            AgentProvider.OpenCode));
+
+        var loaded = await new AgentSettingsStore(path, Env()).LoadAsync();
+        Assert.Equal(AgentProvider.OpenCode, loaded.Provider);
+        var resolved = new AgentSettingsStore(path, Env()).Resolve(loaded);
+        Assert.Equal(AgentProvider.OpenCode, resolved.Provider);
+        Assert.Equal("https://custom.example/v1", resolved.Endpoint);
+        Assert.Equal("custom-model", resolved.Model);
+        Assert.Equal("custom-key", resolved.ApiKey);
+    }
+
     [Fact]
     public async Task Settings_round_trip_through_one_json_file()
     {

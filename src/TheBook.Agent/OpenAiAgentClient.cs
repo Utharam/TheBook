@@ -206,6 +206,14 @@ public sealed class OpenAiAgentClient : IDisposable
         if (_apiKey.Length > 0)
         {
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _apiKey);
+            if (_settings.Provider == AgentProvider.Claude)
+            {
+                // Anthropic's OpenAI-compatible endpoint accepts the OpenAI
+                // bearer token; sending its native key/version headers as well
+                // keeps the request valid across compatibility-layer versions.
+                request.Headers.TryAddWithoutValidation("x-api-key", _apiKey);
+                request.Headers.TryAddWithoutValidation("anthropic-version", "2023-06-01");
+            }
         }
 
         HttpResponseMessage response;

@@ -88,6 +88,36 @@ public sealed class OpenAiAgentClientTests : ToolTestBase
         }
     }
 
+    [Fact]
+    public async Task Claude_provider_posts_chat_completions_with_bearer_and_native_headers()
+    {
+        var handler = ScriptedHandler.Json(
+            """{"choices":[{"message":{"content":"Claude reply"}}]}""");
+        using var http = new HttpClient(handler);
+        using var client = new OpenAiAgentClient(
+            new ResolvedAgentSettings(
+                "https://api.anthropic.com/v1",
+                TestKey,
+                "claude-sonnet-4-6",
+                AgentProvider.Claude),
+            http);
+        await using var host = new BookToolHost(
+            null,
+            Path.Combine(TempDirectory(), "settings.json"),
+            () => FixedToday);
+
+        var result = await client.SendAsync([new AgentChatMessage("user", "hi")], host);
+
+        Assert.Equal("Claude reply", result.Reply);
+        var request = Assert.Single(handler.Requests);
+        Assert.Equal("https://api.anthropic.com/v1/chat/completions", request.Uri!.ToString());
+        Assert.Equal($"Bearer {TestKey}", request.Authorization);
+        Assert.Equal(TestKey, request.XApiKey);
+        Assert.Equal("2023-06-01", request.AnthropicVersion);
+        var body = Body(request);
+        Assert.Equal("claude-sonnet-4-6", body.GetProperty("model").GetString());
+    }
+
     [Theory]
     [InlineData("https://api.openai.com/v1/", "https://api.openai.com/v1/chat/completions")]
     [InlineData("https://api.openai.com/v1", "https://api.openai.com/v1/chat/completions")]
@@ -514,12 +544,16 @@ public sealed class OpenAiAgentClientTests : ToolTestBase
             var body = request.Content is null
                 ? null
                 : await request.Content.ReadAsStringAsync(cancellationToken);
+            request.Headers.TryGetValues("x-api-key", out var apiKeyValues);
+            request.Headers.TryGetValues("anthropic-version", out var anthropicVersions);
             Requests.Add(new CapturedRequest(
                 request.Method,
                 request.RequestUri,
                 request.Headers.Authorization?.ToString(),
                 request.Content?.Headers.ContentType?.MediaType,
-                body));
+                body,
+                apiKeyValues?.FirstOrDefault(),
+                anthropicVersions?.FirstOrDefault()));
 
             if (_script.Count == 0)
             {
@@ -535,5 +569,7 @@ public sealed class OpenAiAgentClientTests : ToolTestBase
         Uri? Uri,
         string? Authorization,
         string? ContentType,
-        string? Body);
+        string? Body,
+        string? XApiKey = null,
+        string? AnthropicVersion = null);
 }

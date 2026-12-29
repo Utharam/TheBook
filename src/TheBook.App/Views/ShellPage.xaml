@@ -54,6 +54,7 @@
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
 
                 <StackPanel
@@ -117,8 +118,23 @@
                 </StackPanel>
 
                 <Button
-                    x:Name="CommandPaletteButton"
+                    x:Name="AgentButton"
                     Grid.Column="3"
+                    Margin="0,0,8,0"
+                    VerticalAlignment="Center"
+                    Style="{StaticResource TheBook.TactileButtonStyle}"
+                    Click="OnAgentClick"
+                    ToolTipService.ToolTip="Ask The Book Agent (Ctrl+K)"
+                    AutomationProperties.Name="Agent">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <FontIcon Glyph="&#xE8BD;" FontSize="13" />
+                        <TextBlock Text="Agent" />
+                    </StackPanel>
+                </Button>
+
+                <Button
+                    x:Name="CommandPaletteButton"
+                    Grid.Column="4"
                     Margin="0,0,8,0"
                     VerticalAlignment="Center"
                     Style="{StaticResource TheBook.TactileButtonStyle}"
@@ -127,13 +143,13 @@
                     AutomationProperties.Name="Go to command palette">
                     <StackPanel Orientation="Horizontal" Spacing="6">
                         <FontIcon Glyph="&#xE721;" FontSize="13" />
-                        <TextBlock Text="Go to…" />
+                        <TextBlock Text="Go to&#x2026;" />
                     </StackPanel>
                 </Button>
 
                 <Button
                     x:Name="ThemeToggleButton"
-                    Grid.Column="4"
+                    Grid.Column="5"
                     VerticalAlignment="Center"
                     Style="{StaticResource TheBook.TactileButtonStyle}"
                     Click="OnThemeToggleClick" />
