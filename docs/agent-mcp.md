@@ -39,15 +39,23 @@ environment variable is used. With neither set, the server still starts:
 `list_recent_books` works, and every other tool returns a tool error explaining
 how to select a book.
 
+For an **encrypted (protected) book**, set `THEBOOK_BOOK_PASSWORD` (and optional
+`THEBOOK_BOOK_USER`, default `admin`) in the MCP client's environment. These
+environment variables are used only by the read-only server; passwords are
+never accepted as command-line arguments. A protected book without the password
+returns a tool error and the server prints a stderr hint. The desktop app's
+in-app Agent console unlocks a protected book from the active login session
+automatically.
+
 Stdout carries **only** compact JSON-RPC message lines (one per line, `\n`
 terminated). Diagnostics and the startup line go to stderr. `--help` prints
 usage and exits without starting the server.
 
-## In-app Agent console (`Ctrl+K`)
+## In-app Agent console (Agent button / `Ctrl+K`)
 
-The desktop app opens **The Book Agent** with `Ctrl+K` in either layout
-(`Alt+G` still opens the Go to command palette). The console is strictly
-read-only — the header says "Read-only book access — posts nothing" — and it
+The desktop app opens **The Book Agent** with the **Agent** header button or `Ctrl+K`
+in either layout (`Alt+G` still opens the Go to command palette). The console is
+strictly read-only — the header says "Read-only book access — posts nothing" — and it
 never posts, edits, or deletes vouchers or accounts. Its transcript and chat
 history live only for that dialog session and are discarded on close or
 `/clear`. The current book's name and path are shown in the header; the tool
@@ -77,9 +85,11 @@ and `/recent` work even when no book is open.
 
 ### Free-text chat configuration
 
-Any non-slash text is sent to an OpenAI-compatible chat-completions endpoint
-with the same nine read-only tools exposed as function tools (`tool_choice:
-"auto"`). The client:
+Any non-slash text is sent to the selected provider's OpenAI-compatible
+chat-completions endpoint with the same nine read-only tools exposed as function
+tools (`tool_choice: "auto"`). Supported providers are **OpenAI**, **Claude
+(Anthropic)**, **Google Gemini**, and **OpenCode**; endpoints and model names
+stay editable in Agent settings. The client:
 
 - POSTs to `{endpoint}/chat/completions`, trimming trailing slashes; an endpoint
   that already ends in `/chat/completions` is used as-is.
@@ -98,21 +108,28 @@ with the same nine read-only tools exposed as function tools (`tool_choice:
   errors. HTTP failures include the status code and a redacted body snippet of
   at most 500 characters.
 
-Configuration is edited with `/settings` or the gear button:
+Configuration is edited with `/settings` or the gear button. Choosing a provider
+fills that provider's editable default endpoint and model and clears the key box
+so a key for the previous provider is not sent to the new one:
 
-| Field | Default | Environment fallback | Saved in |
+| Provider | Default endpoint | Default model | Key environment variable |
 | --- | --- | --- | --- |
-| Endpoint | `https://api.openai.com/v1` | `THEBOOK_AGENT_ENDPOINT` | `%LOCALAPPDATA%\TheBook\agent-settings.json` |
-| Model | `gpt-4o-mini` | `THEBOOK_AGENT_MODEL` | same file |
-| API key | empty | `THEBOOK_AGENT_API_KEY` | same file (plain JSON, per user) |
+| OpenAI | `https://api.openai.com/v1` | `gpt-4o-mini` | `OPENAI_API_KEY` |
+| Claude (Anthropic) | `https://api.anthropic.com/v1` | `claude-sonnet-4-6` | `ANTHROPIC_API_KEY` |
+| Google Gemini | `https://generativelanguage.googleapis.com/v1beta/openai` | `gemini-3.5-flash` | `GEMINI_API_KEY` |
+| OpenCode | `https://opencode.ai/inference/openai/v1` | `deepseek-v4.1-flash` | `OPENCODE_API_KEY` |
 
-Precedence is per field: a saved **non-empty** value wins over the matching
-environment variable, which wins over the default. Blank saved fields fall back
-to the environment and then the default. The settings panel shows the effective
-endpoint and model and only whether a key is set ("saved", "environment", or
-"not set") — never the key itself. Saving writes the file atomically under a
-lock; a missing, corrupt, or unreadable file falls back to unset settings, and
-unknown JSON fields are ignored. The file is never stored in the `.ledger` book.
+Saved in `%LOCALAPPDATA%\TheBook\agent-settings.json` (plain JSON, per user):
+provider, endpoint, model and optional API key. Precedence is per field: a saved
+**non-empty** value wins over `THEBOOK_AGENT_PROVIDER`, `THEBOOK_AGENT_ENDPOINT`,
+`THEBOOK_AGENT_MODEL`, or `THEBOOK_AGENT_API_KEY`; those environment variables
+win over the provider-specific key variable above; then the preset default
+applies. Blank saved fields fall back accordingly. The settings panel shows the
+effective provider, endpoint and model and only whether a key is set ("saved",
+"environment", or "not set") — never the key itself. Saving writes the file
+atomically under a lock; a missing, corrupt, or unreadable file falls back to
+unset settings, and unknown JSON fields are ignored. The file is never stored in
+the `.ledger` book.
 
 An API key is **required for remote endpoints** and **optional for local
 endpoints** (`localhost`, `*.localhost`, `127.0.0.0/8`, or `::1`). For example,
@@ -179,6 +196,21 @@ assembly instead:
   }
 }
 ```
+
+For an encrypted book, add its profile password (and optional profile name) to
+the MCP client's environment block instead of the args:
+
+```json
+"env": {
+  "THEBOOK_BOOK_USER": "admin",
+  "THEBOOK_BOOK_PASSWORD": "your-profile-password"
+}
+```
+
+The server is strictly read-only in v1: exposed tools are `list_recent_books`,
+`book_summary`, `list_accounts`, `search_vouchers`, `daybook`, `trial_balance`,
+`profit_and_loss`, `balance_sheet`, and `ledger_statement`. There are no posting,
+edit, delete, or settings tools.
 
 ## Protocol
 

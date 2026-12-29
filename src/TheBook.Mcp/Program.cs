@@ -1,5 +1,6 @@
 using System.Text;
 using TheBook.Agent;
+using TheBook.Data;
 
 namespace TheBook.Mcp;
 
@@ -61,10 +62,24 @@ internal static class Program
             // Redirected or unusual consoles may not allow encoding changes.
         }
 
-        await using var host = new BookToolHost(bookPath);
+        var bookUsername = Environment.GetEnvironmentVariable("THEBOOK_BOOK_USER");
+        var bookPassword = Environment.GetEnvironmentVariable("THEBOOK_BOOK_PASSWORD");
+        bookUsername = string.IsNullOrWhiteSpace(bookUsername) ? null : bookUsername.Trim();
+        bookPassword = string.IsNullOrEmpty(bookPassword) ? null : bookPassword;
+
+        await using var host = new BookToolHost(
+            bookPath,
+            bookUsername: bookUsername,
+            bookPassword: bookPassword);
         Console.Error.WriteLine(host.BookPath is null
             ? "TheBook.Mcp ready on stdio. No book selected: pass --book <path> or set THEBOOK_BOOK."
             : $"TheBook.Mcp ready on stdio. Book: {host.BookPath}");
+        if (host.BookPath is not null && BookSecurityStore.IsProtected(host.BookPath) && bookPassword is null)
+        {
+            Console.Error.WriteLine(
+                "TheBook.Mcp: this book is encrypted. Set THEBOOK_BOOK_PASSWORD (and optional " +
+                "THEBOOK_BOOK_USER, default admin) in the MCP client's environment to allow read-only access.");
+        }
 
         var server = new McpProtocolServer(Console.In, Console.Out, host, Console.Error);
         using var cancellation = new CancellationTokenSource();
@@ -91,5 +106,6 @@ internal static class Program
         writer.WriteLine("Usage: TheBook.Mcp [--book <path-to-.ledger>]");
         writer.WriteLine("Runs a read-only Model Context Protocol server over stdio (newline-delimited JSON-RPC 2.0).");
         writer.WriteLine("If --book is omitted, the THEBOOK_BOOK environment variable is used.");
+        writer.WriteLine("Encrypted books: set THEBOOK_BOOK_PASSWORD and optional THEBOOK_BOOK_USER (default admin).");
     }
 }
