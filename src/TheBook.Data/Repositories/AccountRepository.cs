@@ -14,7 +14,7 @@ public sealed class AccountRepository(BookSession session)
         var rows = await session.Connection.QueryAsync<AccountRow>(
             new CommandDefinition(
                 """
-                SELECT id, parent_id, code, name, type, is_group, is_active, description
+                SELECT id, parent_id, code, name, type, is_group, is_active, description, is_bill_wise
                 FROM accounts
                 ORDER BY code;
                 """,
@@ -32,7 +32,7 @@ public sealed class AccountRepository(BookSession session)
         var row = await session.Connection.QuerySingleOrDefaultAsync<AccountRow>(
             new CommandDefinition(
                 """
-                SELECT id, parent_id, code, name, type, is_group, is_active, description
+                SELECT id, parent_id, code, name, type, is_group, is_active, description, is_bill_wise
                 FROM accounts
                 WHERE id = @id;
                 """,
@@ -56,10 +56,10 @@ public sealed class AccountRepository(BookSession session)
                 """
                 INSERT INTO accounts (
                     id, parent_id, code, name, type, is_group, is_active, description,
-                    sort_order, created_at, updated_at)
+                    is_bill_wise, sort_order, created_at, updated_at)
                 VALUES (
                     @id, @parentId, @code, @name, @type, @isGroup, @isActive, @description,
-                    0, @now, @now);
+                    @isBillWise, 0, @now, @now);
                 """,
                 new
                 {
@@ -71,6 +71,7 @@ public sealed class AccountRepository(BookSession session)
                     isGroup = ToInt(account.IsGroup),
                     isActive = ToInt(account.IsActive),
                     description = account.Description,
+                    isBillWise = ToInt(account.IsBillWise),
                     now,
                 },
                 tx,
@@ -98,6 +99,7 @@ public sealed class AccountRepository(BookSession session)
                     type = @type,
                     is_group = @isGroup,
                     description = @description,
+                    is_bill_wise = @isBillWise,
                     updated_at = @now
                 WHERE id = @id;
                 """,
@@ -110,6 +112,7 @@ public sealed class AccountRepository(BookSession session)
                     type = account.Type.ToString(),
                     isGroup = ToInt(account.IsGroup),
                     description = account.Description,
+                    isBillWise = ToInt(account.IsBillWise),
                     now,
                 },
                 tx,
@@ -149,7 +152,8 @@ public sealed class AccountRepository(BookSession session)
         string type,
         long is_group,
         long is_active,
-        string? description)
+        string? description,
+        long is_bill_wise)
     {
         public Account ToAccount() => new(
             Guid.ParseExact(id, "N"),
@@ -159,7 +163,8 @@ public sealed class AccountRepository(BookSession session)
             Enum.Parse<AccountType>(type),
             is_group == 1,
             is_active == 1,
-            description);
+            description,
+            is_bill_wise == 1);
     }
 
     private static string? NullIfEmpty(Guid? id) =>

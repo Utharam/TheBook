@@ -7,15 +7,16 @@ namespace TheBook.Data.ImportExport;
 
 /// <summary>
 /// Exports the full book — settings, chart of accounts, cost categories and
-/// centres, vouchers (including FX and cost-centre allocations), flow templates
-/// and runs, and numbering state — as one JSON document. Identifiers are the
-/// stored UUIDs, and records are written in stable order, so exporting the same
-/// book twice yields identical bytes. Export only; there is no JSON import.
+/// centres, bills and allocations, vouchers (including FX, cost-centre, and
+/// bill allocations), flow templates and runs, and numbering state — as one
+/// JSON document. Identifiers are the stored UUIDs, and records are written in
+/// stable order, so exporting the same book twice yields identical bytes.
+/// Export only; there is no JSON import.
 /// </summary>
 public static class JsonExporter
 {
     private const string SchemaName = "the-book.export";
-    private const int SchemaVersion = 4;
+    private const int SchemaVersion = 5;
 
     public static async Task ExportBookAsync(
         BookSession session,
@@ -29,9 +30,20 @@ public static class JsonExporter
             new CommandDefinition(
                 """
                 SELECT id, parent_id, code, name, type, is_group, is_active,
-                       description, sort_order, created_at, updated_at
+                       description, is_bill_wise, sort_order, created_at, updated_at
                 FROM accounts
                 ORDER BY code;
+                """,
+                cancellationToken: cancellationToken));
+
+        var bills = await session.Connection.QueryAsync<BillExportRow>(
+            new CommandDefinition(
+                """
+                SELECT b.id, b.account_id, b.bill_number, b.bill_date, b.due_date,
+                       b.original_amount_minor, b.created_by_line_id, b.created_at
+                FROM bills b
+                INNER JOIN accounts a ON a.id = b.account_id
+                ORDER BY a.code, b.bill_date, b.bill_number COLLATE NOCASE, b.id;
                 """,
                 cancellationToken: cancellationToken));
 
@@ -83,6 +95,17 @@ public static class JsonExporter
                 """
                 SELECT id, voucher_line_id, cost_centre_id, amount_minor, sort_order
                 FROM voucher_line_cost_allocations
+                ORDER BY voucher_line_id, sort_order, id;
+                """,
+                cancellationToken: cancellationToken)))
+            .GroupBy(allocation => allocation.voucher_line_id)
+            .ToDictionary(group => group.Key, group => group.ToList());
+
+        var billAllocations = (await session.Connection.QueryAsync<BillAllocationExportRow>(
+            new CommandDefinition(
+                """
+                SELECT id, voucher_line_id, bill_id, allocation_type, amount_minor, sort_order
+                FROM bill_allocations
                 ORDER BY voucher_line_id, sort_order, id;
                 """,
                 cancellationToken: cancellationToken)))
@@ -151,10 +174,28 @@ public static class JsonExporter
             writer.WriteString("type", account.type);
             writer.WriteBoolean("isGroup", account.is_group == 1);
             writer.WriteBoolean("isActive", account.is_active == 1);
+            writer.WriteBoolean("isBillWise", account.is_bill_wise == 1);
             writer.WriteString("description", account.description);
             writer.WriteNumber("sortOrder", account.sort_order);
             writer.WriteString("createdAt", account.created_at);
             writer.WriteString("updatedAt", account.updated_at);
+            writer.WriteEndObject();
+        }
+
+        writer.WriteEndArray();
+
+        writer.WriteStartArray("bills");
+        foreach (var bill in bills)
+        {
+            writer.WriteStartObject();
+            writer.WriteString("id", bill.id);
+            writer.WriteString("accountId", bill.account_id);
+            writer.WriteString("billNumber", bill.bill_number);
+            writer.WriteString("billDate", bill.bill_date);
+            writer.WriteString("dueDate", bill.due_date);
+            writer.WriteNumber("originalAmountMinor", bill.original_amount_minor);
+            writer.WriteString("createdByLineId", bill.created_by_line_id);
+            writer.WriteString("createdAt", bill.created_at);
             writer.WriteEndObject();
         }
 
@@ -247,6 +288,22 @@ public static class JsonExporter
                     }
 
                     writer.WriteEndArray();
+                    writer.WriteStartArray("billAllocations");
+                    if (billAllocations.TryGetValue(line.id, out var lineBillAllocations))
+                    {
+                        foreach (var allocation in lineBillAllocations)
+                        {
+                            writer.WriteStartObject();
+                            writer.WriteString("id", allocation.id);
+                            writer.WriteString("allocationType", allocation.allocation_type);
+                            writer.WriteString("billId", allocation.bill_id);
+                            writer.WriteNumber("amountMinor", allocation.amount_minor);
+                            writer.WriteNumber("sortOrder", allocation.sort_order);
+                            writer.WriteEndObject();
+                        }
+                    }
+
+                    writer.WriteEndArray();
                     writer.WriteEndObject();
                 }
             }
@@ -315,9 +372,20 @@ public static class JsonExporter
         long is_group,
         long is_active,
         string? description,
+        long is_bill_wise,
         long sort_order,
         string created_at,
         string updated_at);
+
+    private sealed record BillExportRow(
+        string id,
+        string account_id,
+        string bill_number,
+        string bill_date,
+        string? due_date,
+        long original_amount_minor,
+        string? created_by_line_id,
+        string created_at);
 
     private sealed record CategoryExportRow(
         string id,
@@ -369,6 +437,14 @@ public static class JsonExporter
         string id,
         string voucher_line_id,
         string cost_centre_id,
+        long amount_minor,
+        long sort_order);
+
+    private sealed record BillAllocationExportRow(
+        string id,
+        string voucher_line_id,
+        string? bill_id,
+        string allocation_type,
         long amount_minor,
         long sort_order);
 

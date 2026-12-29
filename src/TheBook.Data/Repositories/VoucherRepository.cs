@@ -2,6 +2,7 @@ using System.Globalization;
 using Dapper;
 using Microsoft.Data.Sqlite;
 using TheBook.Core;
+using TheBook.Core.Bills;
 
 namespace TheBook.Data;
 
@@ -101,6 +102,39 @@ public sealed class VoucherRepository(BookSession session)
                         (int)a.sort_order))
                     .ToList());
 
+        var billAllocations = (await session.Connection.QueryAsync<BillAllocationRow>(
+            new CommandDefinition(
+                """
+                SELECT a.id, a.voucher_line_id, a.bill_id, a.allocation_type,
+                       a.amount_minor, a.sort_order,
+                       b.bill_number, b.bill_date, b.due_date
+                FROM bill_allocations a
+                INNER JOIN voucher_lines l ON l.id = a.voucher_line_id
+                LEFT JOIN bills b ON b.id = a.bill_id
+                WHERE l.voucher_id = @id
+                ORDER BY a.voucher_line_id, a.sort_order, a.id;
+                """,
+                new { id = Key(id) },
+                tx)))
+            .GroupBy(a => a.voucher_line_id)
+            .ToDictionary(
+                group => group.Key,
+                group => (IReadOnlyList<VoucherLineBillAllocation>)group
+                    .Select(a => new VoucherLineBillAllocation(
+                        Guid.ParseExact(a.id, "N"),
+                        BillAllocationTypeCodes.ParseCode(a.allocation_type),
+                        a.amount_minor,
+                        a.bill_id is null ? null : Guid.ParseExact(a.bill_id, "N"),
+                        a.bill_number,
+                        a.bill_date is null
+                            ? null
+                            : DateOnly.ParseExact(a.bill_date, "yyyy-MM-dd", CultureInfo.InvariantCulture),
+                        a.due_date is null
+                            ? null
+                            : DateOnly.ParseExact(a.due_date, "yyyy-MM-dd", CultureInfo.InvariantCulture),
+                        (int)a.sort_order))
+                    .ToList());
+
         return rows.Select(r => new VoucherLine(
             Guid.ParseExact(r.id, "N"),
             Guid.ParseExact(r.voucher_id, "N"),
@@ -112,7 +146,8 @@ public sealed class VoucherRepository(BookSession session)
             r.fx_rate,
             r.fx_amount_minor,
             r.fx_scale is null ? null : (int)r.fx_scale.Value,
-            allocations.GetValueOrDefault(r.id))).ToList();
+            allocations.GetValueOrDefault(r.id),
+            billAllocations.GetValueOrDefault(r.id))).ToList();
     }
 
     /// <summary>All voucher ids in reading order (date, number), used for previous/next navigation.</summary>
@@ -219,6 +254,91 @@ public sealed class VoucherRepository(BookSession session)
                 }
             }
         }
+
+        // Bill headers are inserted after the voucher lines (so created_by_line_id
+        // can reference the new line) and before the allocation rows (so bill_id
+        // references resolve). A mirrored reversal reuses the existing bill row.
+        for (var i = 0; i < voucher.Lines.Count; i++)
+        {
+            var line = voucher.Lines[i];
+            if (line.BillAllocations is not { Count: > 0 } billAllocations)
+            {
+                continue;
+            }
+
+            foreach (var allocation in billAllocations)
+            {
+                if (allocation.Type != BillAllocationType.NewRef)
+                {
+                    continue;
+                }
+
+                if (allocation.BillId is not Guid billId || billId == Guid.Empty)
+                {
+                    throw new InvalidOperationException(
+                        $"A NewRef bill allocation on line {line.SortOrder + 1} requires a bill id.");
+                }
+
+                var exists = await session.Connection.ExecuteScalarAsync<long>(
+                    new CommandDefinition(
+                        "SELECT COUNT(*) FROM bills WHERE id = @id;",
+                        new { id = Key(billId) },
+                        tx));
+                if (exists > 0)
+                {
+                    continue;
+                }
+
+                if (string.IsNullOrWhiteSpace(allocation.BillNumber))
+                {
+                    throw new InvalidOperationException(
+                        $"A NewRef bill allocation on line {line.SortOrder + 1} requires a bill number.");
+                }
+
+                await new BillRepository(session).InsertBillAsync(
+                    billId,
+                    line.AccountId,
+                    allocation.BillNumber,
+                    allocation.BillDate ?? voucher.Date,
+                    allocation.DueDate,
+                    allocation.AmountMinor,
+                    line.Id,
+                    tx);
+            }
+        }
+
+        for (var i = 0; i < voucher.Lines.Count; i++)
+        {
+            var line = voucher.Lines[i];
+            if (line.BillAllocations is not { Count: > 0 } billAllocations)
+            {
+                continue;
+            }
+
+            foreach (var allocation in billAllocations)
+            {
+                await session.Connection.ExecuteAsync(
+                    new CommandDefinition(
+                        """
+                        INSERT INTO bill_allocations (
+                            id, voucher_line_id, bill_id, allocation_type,
+                            amount_minor, sort_order)
+                        VALUES (
+                            @id, @voucherLineId, @billId, @allocationType,
+                            @amountMinor, @sortOrder);
+                        """,
+                        new
+                        {
+                            id = Key(allocation.Id),
+                            voucherLineId = Key(line.Id),
+                            billId = NullKey(allocation.BillId),
+                            allocationType = BillAllocationTypeCodes.Code(allocation.Type),
+                            amountMinor = allocation.AmountMinor,
+                            sortOrder = allocation.SortOrder,
+                        },
+                        tx));
+            }
+        }
     }
 
     public async Task SetReversedAsync(Guid id, SqliteTransaction? tx = null)
@@ -279,6 +399,17 @@ public sealed class VoucherRepository(BookSession session)
         string cost_centre_id,
         long amount_minor,
         long sort_order);
+
+    private sealed record BillAllocationRow(
+        string id,
+        string voucher_line_id,
+        string? bill_id,
+        string allocation_type,
+        long amount_minor,
+        long sort_order,
+        string? bill_number,
+        string? bill_date,
+        string? due_date);
 
     private static string Key(Guid id) => id.ToString("N", CultureInfo.InvariantCulture);
 

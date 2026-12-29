@@ -11,7 +11,8 @@ public sealed record Account(
     AccountType Type,
     bool IsGroup,
     bool IsActive,
-    string? Description);
+    string? Description,
+    bool IsBillWise = false);
 
 /// <summary>
 /// An account together with its nested children, as built by <see cref="CoatTree.Build"/>.

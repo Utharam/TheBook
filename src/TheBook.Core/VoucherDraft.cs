@@ -1,3 +1,4 @@
+using TheBook.Core.Bills;
 using TheBook.Core.CostCentres;
 
 namespace TheBook.Core;
@@ -18,7 +19,8 @@ public sealed record VoucherLineDraft(
     string? FxRate = null,
     long? FxAmountMinor = null,
     int? FxScale = null,
-    IReadOnlyList<CostCentreAllocationInput>? CostAllocations = null);
+    IReadOnlyList<CostCentreAllocationInput>? CostAllocations = null,
+    IReadOnlyList<BillAllocationInput>? BillAllocations = null);
 
 public sealed record VoucherDraft(
     VoucherType Type,

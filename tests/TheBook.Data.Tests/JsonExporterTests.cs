@@ -1,5 +1,6 @@
 using System.Text.Json;
 using TheBook.Core;
+using TheBook.Core.Bills;
 using TheBook.Core.CostCentres;
 using TheBook.Data;
 using TheBook.Data.ImportExport;
@@ -39,7 +40,7 @@ public class JsonExporterTests : BookTest
         using var document = await JsonDocument.ParseAsync(exported);
         var root = document.RootElement;
 
-        Assert.Equal(4, root.GetProperty("schemaVersion").GetInt32());
+        Assert.Equal(5, root.GetProperty("schemaVersion").GetInt32());
 
         var book = root.GetProperty("book");
         Assert.Equal("Test Books", book.GetProperty("name").GetString());
@@ -100,7 +101,7 @@ public class JsonExporterTests : BookTest
         using var document = await JsonDocument.ParseAsync(exported);
         var root = document.RootElement;
 
-        Assert.Equal(4, root.GetProperty("schemaVersion").GetInt32());
+        Assert.Equal(5, root.GetProperty("schemaVersion").GetInt32());
         var lines = root.GetProperty("vouchers")[0].GetProperty("lines");
         var foreign = lines.EnumerateArray().Single(line => line.GetProperty("currencyCode").GetString() == "EUR");
         Assert.Equal(-110000, foreign.GetProperty("amountMinor").GetInt64());
@@ -182,6 +183,133 @@ public class JsonExporterTests : BookTest
         var unallocatedLine = lines.EnumerateArray()
             .Single(line => line.GetProperty("accountId").GetString() == cashId.ToString("N"));
         Assert.Equal(0, unallocatedLine.GetProperty("costAllocations").GetArrayLength());
+    }
+
+    [Fact]
+    public async Task Json_export_includes_bill_wise_accounts_bills_and_line_allocations()
+    {
+        await using var session = await BookSession.CreateAsync(TempBook(), Settings());
+        var accounts = new AccountRepository(session);
+        var cashId = (await accounts.InsertAsync(new Account(
+            Guid.NewGuid(), null, "1000", "Cash", AccountType.Asset, false, true, null))).Id;
+        var customerId = (await accounts.InsertAsync(new Account(
+            Guid.NewGuid(), null, "1200", "Customers", AccountType.Asset, false, true, null,
+            IsBillWise: true))).Id;
+        var salesId = (await accounts.InsertAsync(new Account(
+            Guid.NewGuid(), null, "4000", "Sales", AccountType.Revenue, false, true, null))).Id;
+        await new BookFeaturesRepository(session).SetAsync(
+            BookFeatures.Default with { BillByBillEnabled = true });
+
+        var posting = new PostingService(session);
+        var invoice = await posting.PostManualAsync(new VoucherDraft(
+            VoucherType.Journal,
+            new DateOnly(2026, 1, 20),
+            "Credit sale",
+            "INV-1",
+            [
+                new VoucherLineDraft(
+                    customerId, -1000, null,
+                    BillAllocations:
+                    [
+                        new BillAllocationInput(
+                            BillAllocationType.NewRef,
+                            -1000,
+                            NewBillNumber: "INV-1",
+                            NewBillDate: new DateOnly(2026, 1, 20),
+                            NewDueDate: new DateOnly(2026, 2, 19)),
+                    ]),
+                new VoucherLineDraft(salesId, 1000, null),
+            ]));
+        Assert.True(invoice.Success, string.Join(" ", invoice.Errors));
+        var billId = invoice.Voucher!.Lines[0].BillAllocations!.Single().BillId!.Value;
+
+        var settlement = await posting.PostManualAsync(new VoucherDraft(
+            VoucherType.Receipt,
+            new DateOnly(2026, 1, 25),
+            "Part payment",
+            null,
+            [
+                new VoucherLineDraft(cashId, -400, null),
+                new VoucherLineDraft(
+                    customerId, 400, null,
+                    BillAllocations:
+                    [
+                        new BillAllocationInput(
+                            BillAllocationType.AgainstRef, 400, BillId: billId),
+                    ]),
+            ]));
+        Assert.True(settlement.Success, string.Join(" ", settlement.Errors));
+
+        var onAccount = await posting.PostManualAsync(new VoucherDraft(
+            VoucherType.Receipt,
+            new DateOnly(2026, 1, 26),
+            "Advance received",
+            null,
+            [
+                new VoucherLineDraft(cashId, -100, null),
+                new VoucherLineDraft(
+                    customerId, 100, null,
+                    BillAllocations:
+                    [
+                        new BillAllocationInput(BillAllocationType.OnAccount, 100),
+                    ]),
+            ]));
+        Assert.True(onAccount.Success, string.Join(" ", onAccount.Errors));
+
+        using var exported = new MemoryStream();
+        await JsonExporter.ExportBookAsync(session, exported);
+        exported.Position = 0;
+        using var document = await JsonDocument.ParseAsync(exported);
+        var root = document.RootElement;
+
+        Assert.Equal(5, root.GetProperty("schemaVersion").GetInt32());
+
+        var accountArray = root.GetProperty("accounts");
+        var customerJson = accountArray.EnumerateArray()
+            .Single(account => account.GetProperty("code").GetString() == "1200");
+        Assert.True(customerJson.GetProperty("isBillWise").GetBoolean());
+        var cashJson = accountArray.EnumerateArray()
+            .Single(account => account.GetProperty("code").GetString() == "1000");
+        Assert.False(cashJson.GetProperty("isBillWise").GetBoolean());
+
+        var bills = root.GetProperty("bills");
+        Assert.Equal(1, bills.GetArrayLength());
+        var bill = bills[0];
+        Assert.Equal(billId.ToString("N"), bill.GetProperty("id").GetString());
+        Assert.Equal(customerId.ToString("N"), bill.GetProperty("accountId").GetString());
+        Assert.Equal("INV-1", bill.GetProperty("billNumber").GetString());
+        Assert.Equal("2026-01-20", bill.GetProperty("billDate").GetString());
+        Assert.Equal("2026-02-19", bill.GetProperty("dueDate").GetString());
+        Assert.Equal(-1000, bill.GetProperty("originalAmountMinor").GetInt64());
+
+        var vouchers = root.GetProperty("vouchers");
+        var invoiceLine = vouchers.EnumerateArray()
+            .Single(v => v.GetProperty("reference").GetString() == "INV-1")
+            .GetProperty("lines").EnumerateArray()
+            .Single(line => line.GetProperty("accountId").GetString() == customerId.ToString("N"));
+        var newRef = invoiceLine.GetProperty("billAllocations");
+        Assert.Equal(1, newRef.GetArrayLength());
+        Assert.Equal("NewRef", newRef[0].GetProperty("allocationType").GetString());
+        Assert.Equal(-1000, newRef[0].GetProperty("amountMinor").GetInt64());
+        Assert.Equal(billId.ToString("N"), newRef[0].GetProperty("billId").GetString());
+        Assert.Equal(0, newRef[0].GetProperty("sortOrder").GetInt32());
+
+        var settlementLine = vouchers.EnumerateArray()
+            .Single(v => v.GetProperty("narration").GetString() == "Part payment")
+            .GetProperty("lines").EnumerateArray()
+            .Single(line => line.GetProperty("accountId").GetString() == customerId.ToString("N"));
+        var againstRef = settlementLine.GetProperty("billAllocations");
+        Assert.Equal("AgainstRef", againstRef[0].GetProperty("allocationType").GetString());
+        Assert.Equal(400, againstRef[0].GetProperty("amountMinor").GetInt64());
+        Assert.Equal(billId.ToString("N"), againstRef[0].GetProperty("billId").GetString());
+
+        var onAccountLine = vouchers.EnumerateArray()
+            .Single(v => v.GetProperty("narration").GetString() == "Advance received")
+            .GetProperty("lines").EnumerateArray()
+            .Single(line => line.GetProperty("accountId").GetString() == customerId.ToString("N"));
+        var onAccountAllocations = onAccountLine.GetProperty("billAllocations");
+        Assert.Equal("OnAccount", onAccountAllocations[0].GetProperty("allocationType").GetString());
+        Assert.Equal(JsonValueKind.Null, onAccountAllocations[0].GetProperty("billId").ValueKind);
     }
 
     [Fact]

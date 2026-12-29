@@ -19,6 +19,8 @@
                       LogicalName="TheBook.Data.Migrations.003_book_features_fx.sql" />
     <EmbeddedResource Include="Migrations\004_cost_centres.sql"
                       LogicalName="TheBook.Data.Migrations.004_cost_centres.sql" />
+    <EmbeddedResource Include="Migrations\005_bill_by_bill.sql"
+                      LogicalName="TheBook.Data.Migrations.005_bill_by_bill.sql" />
   </ItemGroup>
 
   <PropertyGroup>

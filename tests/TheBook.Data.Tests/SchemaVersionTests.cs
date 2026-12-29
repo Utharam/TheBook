@@ -2,6 +2,8 @@ using Dapper;
 using Microsoft.Data.Sqlite;
 using TheBook.Core;
 using TheBook.Core.Audit;
+using TheBook.Core.Bills;
+using TheBook.Core.CostCentres;
 using TheBook.Data.Audit;
 using TheBook.Data.Exceptions;
 
@@ -38,8 +40,8 @@ public sealed class SchemaVersionTests : BookTest
 
         await using var upgraded = await BookSession.OpenAsync(path);
 
-        Assert.Equal(4, upgraded.Connection.ExecuteScalar<long>("PRAGMA user_version;"));
-        Assert.Equal([1, 2, 3, 4], upgraded.Connection.Query<int>(
+        Assert.Equal(5, upgraded.Connection.ExecuteScalar<long>("PRAGMA user_version;"));
+        Assert.Equal([1, 2, 3, 4, 5], upgraded.Connection.Query<int>(
             "SELECT version FROM schema_migrations ORDER BY version;").ToList());
         Assert.Equal("Test Books", upgraded.Settings.Name);
         Assert.Equal(settings.BooksStartDate, upgraded.Settings.BooksStartDate);
@@ -119,8 +121,8 @@ public sealed class SchemaVersionTests : BookTest
 
         await using var upgraded = await BookSession.OpenAsync(path);
 
-        Assert.Equal(4, upgraded.Connection.ExecuteScalar<long>("PRAGMA user_version;"));
-        Assert.Equal([1, 2, 3, 4], upgraded.Connection.Query<int>(
+        Assert.Equal(5, upgraded.Connection.ExecuteScalar<long>("PRAGMA user_version;"));
+        Assert.Equal([1, 2, 3, 4, 5], upgraded.Connection.Query<int>(
             "SELECT version FROM schema_migrations ORDER BY version;").ToList());
         Assert.Equal(1, upgraded.Connection.ExecuteScalar<long>("SELECT COUNT(*) FROM audit_notes;"));
         Assert.Equal(2, upgraded.Connection.ExecuteScalar<long>("SELECT COUNT(*) FROM audit_events;"));
@@ -178,8 +180,8 @@ public sealed class SchemaVersionTests : BookTest
 
         await using var upgraded = await BookSession.OpenAsync(path);
 
-        Assert.Equal(4, upgraded.Connection.ExecuteScalar<long>("PRAGMA user_version;"));
-        Assert.Equal([1, 2, 3, 4], upgraded.Connection.Query<int>(
+        Assert.Equal(5, upgraded.Connection.ExecuteScalar<long>("PRAGMA user_version;"));
+        Assert.Equal([1, 2, 3, 4, 5], upgraded.Connection.Query<int>(
             "SELECT version FROM schema_migrations ORDER BY version;").ToList());
         Assert.Equal(1, upgraded.Connection.ExecuteScalar<long>("SELECT COUNT(*) FROM audit_notes;"));
         Assert.Equal(1, upgraded.Connection.ExecuteScalar<long>("SELECT COUNT(*) FROM vouchers;"));
@@ -198,6 +200,140 @@ public sealed class SchemaVersionTests : BookTest
         Assert.Equal(
             "ATT-2026-0001",
             upgraded.Connection.ExecuteScalar<string>("SELECT number FROM audit_notes LIMIT 1;"));
+    }
+
+    [Fact]
+    public async Task Open_upgrades_version_4_book_to_version_5_preserving_fx_and_cost_centres()
+    {
+        var path = TempBook();
+        Guid costVoucherId;
+        Guid fxVoucherId;
+        Guid northId;
+        string costVoucherNumber;
+        string fxVoucherNumber;
+        var settings = Settings();
+
+        await using (var session = await BookSession.CreateAsync(path, settings))
+        {
+            var accounts = new AccountRepository(session);
+            var cashId = (await accounts.InsertAsync(new Account(
+                Guid.NewGuid(), null, "1000", "Cash", AccountType.Asset, false, true, null))).Id;
+            var rentId = (await accounts.InsertAsync(new Account(
+                Guid.NewGuid(), null, "5000", "Rent", AccountType.Expense, false, true, null))).Id;
+            var salesId = (await accounts.InsertAsync(new Account(
+                Guid.NewGuid(), null, "4000", "Sales", AccountType.Revenue, false, true, null))).Id;
+            await accounts.InsertAsync(new Account(
+                Guid.NewGuid(), null, "1200", "Customers", AccountType.Asset, false, true, null));
+
+            await new BookFeaturesRepository(session).SetAsync(BookFeatures.Default with
+            {
+                FxEnabled = true,
+                CostCentresEnabled = true,
+            });
+
+            var centres = new CostCentreRepository(session);
+            var categoryId = (await centres.EnsurePrimaryCategoryAsync()).Id;
+            northId = (await centres.InsertCentreAsync(
+                new CostCentreInfo(Guid.NewGuid(), categoryId, null, "North", "N"))).Value!.Id;
+
+            var posting = new PostingService(session);
+            var costPosted = await posting.PostManualAsync(new VoucherDraft(
+                VoucherType.Journal,
+                new DateOnly(2026, 4, 2),
+                "Rent split",
+                "CC-1",
+                [
+                    new VoucherLineDraft(
+                        rentId, -1000, null,
+                        CostAllocations: [new CostCentreAllocationInput(northId, -1000)]),
+                    new VoucherLineDraft(cashId, 1000, null),
+                ]));
+            Assert.True(costPosted.Success, string.Join(" ", costPosted.Errors));
+            costVoucherId = costPosted.Voucher!.Id;
+            costVoucherNumber = costPosted.Voucher.Number;
+
+            var fxPosted = await posting.PostManualAsync(new VoucherDraft(
+                VoucherType.Journal,
+                new DateOnly(2026, 4, 3),
+                "Foreign sale",
+                "FX-1",
+                [
+                    new VoucherLineDraft(cashId, -110000, null, "EUR", "1.10", -100000, 2),
+                    new VoucherLineDraft(salesId, 110000, null),
+                ]));
+            Assert.True(fxPosted.Success, string.Join(" ", fxPosted.Errors));
+            fxVoucherId = fxPosted.Voucher!.Id;
+            fxVoucherNumber = fxPosted.Voucher.Number;
+
+            await DowngradeToV4Async(session);
+            Assert.Equal(4, session.Connection.ExecuteScalar<long>("PRAGMA user_version;"));
+            Assert.Equal(0, session.Connection.ExecuteScalar<long>(
+                "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name IN ('bills','bill_allocations');"));
+            Assert.DoesNotContain(
+                "is_bill_wise",
+                session.Connection.Query<string>(
+                    "SELECT name FROM pragma_table_info('accounts');").ToList());
+        }
+
+        await using var upgraded = await BookSession.OpenAsync(path);
+
+        Assert.Equal(5, upgraded.Connection.ExecuteScalar<long>("PRAGMA user_version;"));
+        Assert.Equal([1, 2, 3, 4, 5], upgraded.Connection.Query<int>(
+            "SELECT version FROM schema_migrations ORDER BY version;").ToList());
+
+        var costVoucher = await new VoucherRepository(upgraded).GetAsync(costVoucherId);
+        Assert.NotNull(costVoucher);
+        Assert.Equal(costVoucherNumber, costVoucher!.Number);
+        var costAllocations = costVoucher.Lines[0].CostAllocations;
+        Assert.NotNull(costAllocations);
+        Assert.Equal([(northId, -1000L)], costAllocations!.Select(a => (a.CostCentreId, a.AmountMinor)).ToList());
+
+        var fxVoucher = await new VoucherRepository(upgraded).GetAsync(fxVoucherId);
+        Assert.NotNull(fxVoucher);
+        Assert.Equal(fxVoucherNumber, fxVoucher!.Number);
+        var fxLine = fxVoucher.Lines.Single(line => line.CurrencyCode == "EUR");
+        Assert.Equal("1.10", fxLine.FxRate);
+        Assert.Equal(-100000, fxLine.FxAmountMinor);
+        Assert.Equal(2, fxLine.FxScale);
+
+        var features = await new BookFeaturesRepository(upgraded).GetAsync();
+        Assert.True(features.FxEnabled);
+        Assert.True(features.CostCentresEnabled);
+        Assert.False(features.BillByBillEnabled);
+
+        var customer = (await new AccountRepository(upgraded).GetAllAsync())
+            .Single(account => account.Code == "1200");
+        Assert.False(customer.IsBillWise);
+        Assert.Equal(0, upgraded.Connection.ExecuteScalar<long>("SELECT COUNT(*) FROM bills;"));
+        Assert.Equal(0, upgraded.Connection.ExecuteScalar<long>("SELECT COUNT(*) FROM bill_allocations;"));
+
+        // The upgraded schema accepts bill-by-bill data immediately.
+        var accountsAfter = new AccountRepository(upgraded);
+        await accountsAfter.UpdateAsync(customer with { IsBillWise = true });
+        await new BookFeaturesRepository(upgraded).SetAsync(
+            features with { BillByBillEnabled = true });
+        var sale = await new PostingService(upgraded).PostManualAsync(new VoucherDraft(
+            VoucherType.Journal,
+            new DateOnly(2026, 4, 5),
+            "Credit sale",
+            "INV-9",
+            [
+                new VoucherLineDraft(customer.Id, -5000, null, BillAllocations:
+                [
+                    new BillAllocationInput(
+                        BillAllocationType.NewRef,
+                        -5000,
+                        NewBillNumber: "INV-9",
+                        NewBillDate: new DateOnly(2026, 4, 5)),
+                ]),
+                new VoucherLineDraft(
+                    (await accountsAfter.GetAllAsync()).Single(a => a.Code == "4000").Id,
+                    5000,
+                    null),
+            ]));
+        Assert.True(sale.Success, string.Join(" ", sale.Errors));
+        Assert.Equal(1, upgraded.Connection.ExecuteScalar<long>("SELECT COUNT(*) FROM bills;"));
+        Assert.Equal(1, upgraded.Connection.ExecuteScalar<long>("SELECT COUNT(*) FROM bill_allocations;"));
     }
 
     [Fact]
@@ -304,8 +440,22 @@ public sealed class SchemaVersionTests : BookTest
             """);
     }
 
-    private static Task DowngradeToV3Async(BookSession session)
+    private static Task DowngradeToV4Async(BookSession session)
     {
+        session.Connection.Execute(
+            """
+            DROP TABLE bill_allocations;
+            DROP TABLE bills;
+            ALTER TABLE accounts DROP COLUMN is_bill_wise;
+            DELETE FROM schema_migrations WHERE version = 5;
+            PRAGMA user_version = 4;
+            """);
+        return Task.CompletedTask;
+    }
+
+    private static async Task DowngradeToV3Async(BookSession session)
+    {
+        await DowngradeToV4Async(session);
         session.Connection.Execute(
             """
             DROP TABLE voucher_line_cost_allocations;
@@ -314,6 +464,5 @@ public sealed class SchemaVersionTests : BookTest
             DELETE FROM schema_migrations WHERE version = 4;
             PRAGMA user_version = 3;
             """);
-        return Task.CompletedTask;
     }
 }

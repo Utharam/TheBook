@@ -1,4 +1,5 @@
 using System.Globalization;
+using TheBook.Core.Bills;
 using TheBook.Core.CostCentres;
 
 namespace TheBook.Core;
@@ -22,6 +23,11 @@ public static class VoucherValidator
     /// the base-currency sum must balance. Lines carrying cost-centre allocations also
     /// require <see cref="BookFeatures.CostCentresEnabled"/> and a <paramref name="costCentres"/>
     /// reference map so the splits can be validated against the master data.
+    /// Lines carrying bill allocations require <see cref="BookFeatures.BillByBillEnabled"/>
+    /// on a bill-wise account and a <paramref name="billRefs"/> map (all existing bills,
+    /// including settled ones) so the references can be validated. When the feature is
+    /// enabled, every line on a bill-wise account must carry non-empty allocations that
+    /// sum to the line amount.
     /// </summary>
     public static ValidationResult Validate(
         VoucherDraft draft,
@@ -29,7 +35,8 @@ public static class VoucherValidator
         BookSettings settings,
         bool isOpening = false,
         BookFeatures? features = null,
-        IReadOnlyDictionary<Guid, CostCentreRef>? costCentres = null)
+        IReadOnlyDictionary<Guid, CostCentreRef>? costCentres = null,
+        IReadOnlyDictionary<Guid, BillRef>? billRefs = null)
     {
         var errors = new List<string>();
         var effectiveFeatures = features ?? BookFeatures.Default;
@@ -55,6 +62,13 @@ public static class VoucherValidator
             if (!accounts.TryGetValue(line.AccountId, out var account))
             {
                 errors.Add($"Line {i + 1} references an unknown account.");
+                if (line.BillAllocations is { Count: > 0 }
+                    && !effectiveFeatures.BillByBillEnabled)
+                {
+                    errors.Add(
+                        $"Line {i + 1} carries bill allocations, but Bill-by-Bill is disabled for this book.");
+                }
+
                 continue;
             }
 
@@ -62,6 +76,8 @@ public static class VoucherValidator
                 errors.Add($"Line {i + 1} references a group account.");
             if (!account.IsActive)
                 errors.Add($"Line {i + 1} references an inactive account.");
+
+            ValidateBillLine(i + 1, line, account, effectiveFeatures, billRefs, errors);
         }
 
         if (sum != 0)
@@ -182,6 +198,58 @@ public static class VoucherValidator
         foreach (var error in validation.Errors)
         {
             errors.Add($"Line {lineNumber}: {error}");
+        }
+    }
+
+    private static void ValidateBillLine(
+        int lineNumber,
+        VoucherLineDraft line,
+        Account account,
+        BookFeatures features,
+        IReadOnlyDictionary<Guid, BillRef>? billRefs,
+        List<string> errors)
+    {
+        var allocations = line.BillAllocations;
+        if (allocations is { Count: > 0 })
+        {
+            if (!features.BillByBillEnabled)
+            {
+                errors.Add(
+                    $"Line {lineNumber} carries bill allocations, but Bill-by-Bill is disabled for this book.");
+                return;
+            }
+
+            if (!account.IsBillWise)
+            {
+                errors.Add(
+                    $"Line {lineNumber} carries bill allocations, but account '{account.Name}' is not bill-wise.");
+                return;
+            }
+
+            if (billRefs is null)
+            {
+                errors.Add(
+                    $"Line {lineNumber} carries bill allocations, but bill reference data is required for validation.");
+                return;
+            }
+
+            var validation = BillAllocationValidator.Validate(
+                account.Id,
+                line.AmountMinor,
+                allocations,
+                billRefs);
+            foreach (var error in validation.Errors)
+            {
+                errors.Add($"Line {lineNumber}: {error}");
+            }
+
+            return;
+        }
+
+        if (features.BillByBillEnabled && account.IsBillWise)
+        {
+            errors.Add(
+                $"Line {lineNumber} is on the bill-wise account '{account.Name}' and requires bill allocations.");
         }
     }
 

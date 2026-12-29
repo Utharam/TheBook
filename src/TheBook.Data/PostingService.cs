@@ -4,6 +4,7 @@ using System.Text.Json;
 using Dapper;
 using Microsoft.Data.Sqlite;
 using TheBook.Core;
+using TheBook.Core.Bills;
 using TheBook.Core.CostCentres;
 using TheBook.Core.Flow;
 using TheBook.Data.Audit;
@@ -40,16 +41,25 @@ public sealed class PostingService(BookSession session)
             var accounts = await LoadAccountsAsync(tx, ct);
             var features = await LoadFeaturesAsync(tx, ct);
             var costCentres = await LoadCostCentresAsync(tx, ct);
+            var bills = await LoadBillsAsync(tx, ct);
             var validation = VoucherValidator.Validate(
                 draft, accounts, session.Settings, isOpening: false,
-                features: features, costCentres: costCentres);
+                features: features, costCentres: costCentres, billRefs: bills.Refs);
             if (!validation.IsValid)
             {
                 await RollbackAsync(tx);
                 return new PostResult(false, null, validation.Errors);
             }
 
-            var voucher = await InsertVoucherAsync(draft, isOpening: false, tx, ct);
+            var duplicateErrors = FindNewBillNumberConflicts([draft], accounts);
+            if (duplicateErrors.Count > 0)
+            {
+                await RollbackAsync(tx);
+                return new PostResult(false, null, duplicateErrors);
+            }
+
+            var voucher = await InsertVoucherAsync(
+                draft, isOpening: false, tx, ct, bills: bills.Bills);
             await tx.CommitAsync(ct);
             return new PostResult(true, voucher, []);
         }
@@ -91,7 +101,8 @@ public sealed class PostingService(BookSession session)
         var accounts = await LoadAccountsAsync(null, ct);
         var features = await LoadFeaturesAsync(null, ct);
         var costCentres = await LoadCostCentresAsync(null, ct);
-        var check = CheckFlow(template, inputs, accounts, features, costCentres);
+        var bills = await LoadBillsAsync(null, ct);
+        var check = CheckFlow(template, inputs, accounts, features, costCentres, bills.Refs);
         if (check.Errors.Count > 0)
         {
             return FailFlow(check.Errors);
@@ -105,11 +116,21 @@ public sealed class PostingService(BookSession session)
             var transactionAccounts = await LoadAccountsAsync(tx, ct);
             var transactionFeatures = await LoadFeaturesAsync(tx, ct);
             var transactionCostCentres = await LoadCostCentresAsync(tx, ct);
-            check = CheckFlow(template, inputs, transactionAccounts, transactionFeatures, transactionCostCentres);
+            var transactionBills = await LoadBillsAsync(tx, ct);
+            check = CheckFlow(
+                template, inputs, transactionAccounts, transactionFeatures,
+                transactionCostCentres, transactionBills.Refs);
             if (check.Errors.Count > 0)
             {
                 await RollbackAsync(tx);
                 return FailFlow(check.Errors);
+            }
+
+            var duplicateErrors = FindNewBillNumberConflicts(check.Drafts, transactionAccounts);
+            if (duplicateErrors.Count > 0)
+            {
+                await RollbackAsync(tx);
+                return FailFlow(duplicateErrors);
             }
 
             var run = new FlowRun(
@@ -128,7 +149,8 @@ public sealed class PostingService(BookSession session)
                     isOpening: false,
                     tx,
                     ct,
-                    flowRunId: run.Id));
+                    flowRunId: run.Id,
+                    bills: transactionBills.Bills));
             }
 
             await new AuditEventRepository(session).AppendAsync(
@@ -177,6 +199,7 @@ public sealed class PostingService(BookSession session)
         var accounts = await LoadAccountsAsync(tx, ct);
         var features = await LoadFeaturesAsync(tx, ct);
         var costCentres = await LoadCostCentresAsync(tx, ct);
+        var bills = await LoadBillsAsync(tx, ct);
         var errors = new List<string>();
         var openingIndex = -1;
         for (var i = 0; i < drafts.Count; i++)
@@ -231,11 +254,17 @@ public sealed class PostingService(BookSession session)
                 session.Settings,
                 isOpening: draft.Type == VoucherType.Opening,
                 features: features,
-                costCentres: costCentres);
+                costCentres: costCentres,
+                billRefs: bills.Refs);
             if (!validation.IsValid)
             {
                 errors.AddRange(validation.Errors.Select(error => $"Voucher {i + 1}: {error}"));
             }
+        }
+
+        if (errors.Count == 0)
+        {
+            errors.AddRange(FindNewBillNumberConflicts(drafts, accounts));
         }
 
         if (errors.Count > 0)
@@ -247,7 +276,8 @@ public sealed class PostingService(BookSession session)
         foreach (var draft in drafts)
         {
             var isOpening = draft.Type == VoucherType.Opening;
-            vouchers.Add(await InsertVoucherAsync(draft, isOpening, tx, ct));
+            vouchers.Add(await InsertVoucherAsync(
+                draft, isOpening, tx, ct, bills: bills.Bills));
         }
 
         return new ImportPostResult(true, vouchers, []);
@@ -278,13 +308,21 @@ public sealed class PostingService(BookSession session)
             var accounts = await LoadAccountsAsync(tx, ct);
             var features = await LoadFeaturesAsync(tx, ct);
             var costCentres = await LoadCostCentresAsync(tx, ct);
+            var bills = await LoadBillsAsync(tx, ct);
             var validation = VoucherValidator.Validate(
                 draft, accounts, session.Settings, isOpening: true,
-                features: features, costCentres: costCentres);
+                features: features, costCentres: costCentres, billRefs: bills.Refs);
             if (!validation.IsValid)
             {
                 await RollbackAsync(tx);
                 return new PostResult(false, null, validation.Errors);
+            }
+
+            var duplicateErrors = FindNewBillNumberConflicts([draft], accounts);
+            if (duplicateErrors.Count > 0)
+            {
+                await RollbackAsync(tx);
+                return new PostResult(false, null, duplicateErrors);
             }
 
             var existingOpening = await session.Connection.ExecuteScalarAsync<int>(
@@ -298,7 +336,8 @@ public sealed class PostingService(BookSession session)
                 return Fail("An opening voucher already exists. Reverse it before posting a new one.");
             }
 
-            var voucher = await InsertVoucherAsync(draft, isOpening: true, tx, ct);
+            var voucher = await InsertVoucherAsync(
+                draft, isOpening: true, tx, ct, bills: bills.Bills);
             await tx.CommitAsync(ct);
             return new PostResult(true, voucher, []);
         }
@@ -356,6 +395,13 @@ public sealed class PostingService(BookSession session)
                 return Fail("The voucher already has a reversal.");
             }
 
+            var billConflicts = await FindBillReversalConflictsAsync(original, tx, ct);
+            if (billConflicts.Count > 0)
+            {
+                await RollbackAsync(tx);
+                return new PostResult(false, null, billConflicts);
+            }
+
             const string prefix = "REV";
             var fiscalYear = FiscalYear.Label(reversalDate, session.Settings.FiscalYearStartMonth);
             var sequence = await new SequenceRepository(session).NextAsync(tx, prefix, fiscalYear, ct);
@@ -363,7 +409,8 @@ public sealed class PostingService(BookSession session)
             if (original.Lines.Any(line =>
                     line.AmountMinor == long.MinValue
                     || line.FxAmountMinor is long fxAmount && fxAmount == long.MinValue
-                    || line.CostAllocations?.Any(allocation => allocation.AmountMinor == long.MinValue) == true))
+                    || line.CostAllocations?.Any(allocation => allocation.AmountMinor == long.MinValue) == true
+                    || line.BillAllocations?.Any(allocation => allocation.AmountMinor == long.MinValue) == true))
             {
                 await RollbackAsync(tx);
                 return Fail("Cannot reverse a line with the minimum representable amount.");
@@ -388,6 +435,19 @@ public sealed class PostingService(BookSession session)
                                 Guid.NewGuid(),
                                 allocation.CostCentreId,
                                 checked(-allocation.AmountMinor),
+                                allocation.SortOrder))
+                            .ToList()
+                        : null,
+                    line.BillAllocations is { Count: > 0 }
+                        ? line.BillAllocations
+                            .Select(allocation => new VoucherLineBillAllocation(
+                                Guid.NewGuid(),
+                                allocation.Type,
+                                checked(-allocation.AmountMinor),
+                                allocation.BillId,
+                                allocation.BillNumber,
+                                allocation.BillDate,
+                                allocation.DueDate,
                                 allocation.SortOrder))
                             .ToList()
                         : null))
@@ -458,12 +518,153 @@ public sealed class PostingService(BookSession session)
         CancellationToken ct) =>
         await new CostCentreRepository(session).GetRefsAsync(tx, ct);
 
+    private async Task<(IReadOnlyDictionary<Guid, BillRef> Refs, IReadOnlyDictionary<Guid, BillInfo> Bills)>
+        LoadBillsAsync(SqliteTransaction? tx, CancellationToken ct)
+    {
+        var summaries = await new BillRepository(session).GetBillsAsync(
+            accountId: null, includeSettled: true, asOf: null, tx: tx, ct: ct);
+        var infos = summaries.ToDictionary(
+            bill => bill.Id,
+            bill => new BillInfo(
+                bill.Id,
+                bill.AccountId,
+                bill.BillNumber,
+                bill.BillDate,
+                bill.DueDate,
+                bill.OriginalAmountMinor));
+        var refs = summaries.ToDictionary(
+            bill => bill.Id,
+            bill => new BillRef(
+                bill.Id,
+                bill.AccountId,
+                bill.BillNumber,
+                bill.OpenBalanceMinor));
+        return (refs, infos);
+    }
+
+    private static List<string> FindNewBillNumberConflicts(
+        IReadOnlyList<VoucherDraft> drafts,
+        IReadOnlyDictionary<Guid, Account> accounts)
+    {
+        var errors = new List<string>();
+        var usedInBatch = new Dictionary<Guid, HashSet<string>>();
+
+        foreach (var draft in drafts)
+        {
+            foreach (var line in draft.Lines)
+            {
+                if (line.BillAllocations is not { Count: > 0 } allocations)
+                {
+                    continue;
+                }
+
+                // Duplicates within one line are already reported by the pure
+                // validator; this catches duplicates across lines and vouchers.
+                var lineNumbers = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var allocation in allocations)
+                {
+                    if (allocation.Type != BillAllocationType.NewRef
+                        || string.IsNullOrWhiteSpace(allocation.NewBillNumber))
+                    {
+                        continue;
+                    }
+
+                    var number = allocation.NewBillNumber.Trim();
+                    if (!lineNumbers.Add(number))
+                    {
+                        continue;
+                    }
+
+                    if (!usedInBatch.TryGetValue(line.AccountId, out var used))
+                    {
+                        used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                        usedInBatch[line.AccountId] = used;
+                    }
+
+                    if (!used.Add(number))
+                    {
+                        var accountLabel = accounts.TryGetValue(line.AccountId, out var account)
+                            ? $"'{account.Code} {account.Name}'"
+                            : $"'{line.AccountId}'";
+                        errors.Add(
+                            $"Bill number '{number}' is used more than once for account {accountLabel} in this posting.");
+                    }
+                }
+            }
+        }
+
+        return errors;
+    }
+
+    private async Task<List<string>> FindBillReversalConflictsAsync(
+        Voucher original,
+        SqliteTransaction tx,
+        CancellationToken ct)
+    {
+        var errors = new List<string>();
+        foreach (var line in original.Lines)
+        {
+            if (line.BillAllocations is not { Count: > 0 } allocations)
+            {
+                continue;
+            }
+
+            foreach (var allocation in allocations)
+            {
+                if (allocation.Type != BillAllocationType.NewRef
+                    || allocation.BillId is not Guid billId
+                    || billId == Guid.Empty)
+                {
+                    continue;
+                }
+
+                var settlingNumbers = (await session.Connection.QueryAsync<string>(
+                    new CommandDefinition(
+                        """
+                        SELECT v.number
+                        FROM vouchers v
+                        WHERE v.id IN (
+                                SELECT vl.voucher_id
+                                FROM bill_allocations ba
+                                INNER JOIN voucher_lines vl ON vl.id = ba.voucher_line_id
+                                WHERE ba.bill_id = @billId
+                                  AND ba.allocation_type = 'AgainstRef')
+                          AND v.id <> @originalId
+                          AND v.is_reversed = 0
+                          AND v.is_reversal = 0
+                        ORDER BY v.date, v.number;
+                        """,
+                        new
+                        {
+                            billId = Key(billId),
+                            originalId = Key(original.Id),
+                        },
+                        tx,
+                        cancellationToken: ct))).ToList();
+                if (settlingNumbers.Count == 0)
+                {
+                    continue;
+                }
+
+                var billNumber = !string.IsNullOrWhiteSpace(allocation.BillNumber)
+                    ? allocation.BillNumber!
+                    : billId.ToString("N", CultureInfo.InvariantCulture);
+                errors.Add(
+                    $"Cannot reverse {original.Number}: bill {billNumber} is settled by voucher(s) " +
+                    $"{string.Join(", ", settlingNumbers)}. Reverse those settlements first.");
+            }
+        }
+
+        return errors;
+    }
+
     private FlowCheck CheckFlow(
         FlowTemplate template,
         FlowInputs inputs,
         IReadOnlyDictionary<Guid, Account> accounts,
         BookFeatures features,
-        IReadOnlyDictionary<Guid, CostCentreRef> costCentres)
+        IReadOnlyDictionary<Guid, CostCentreRef> costCentres,
+        IReadOnlyDictionary<Guid, BillRef> billRefs)
     {
         if (template.Steps?.Any(step => step.Type == VoucherType.Opening) == true)
         {
@@ -489,7 +690,7 @@ public sealed class PostingService(BookSession session)
         {
             var draftValidation = VoucherValidator.Validate(
                 draft, accounts, session.Settings, isOpening: false,
-                features: features, costCentres: costCentres);
+                features: features, costCentres: costCentres, billRefs: billRefs);
             if (!draftValidation.IsValid)
             {
                 featureErrors.AddRange(draftValidation.Errors);
@@ -506,7 +707,8 @@ public sealed class PostingService(BookSession session)
         bool isOpening,
         SqliteTransaction tx,
         CancellationToken ct,
-        Guid? flowRunId = null)
+        Guid? flowRunId = null,
+        IReadOnlyDictionary<Guid, BillInfo>? bills = null)
     {
         var type = isOpening ? VoucherType.Opening : draft.Type;
         var prefix = VoucherNumbering.PrefixFor(type, isReversal: false);
@@ -515,26 +717,76 @@ public sealed class PostingService(BookSession session)
 
         var voucherId = Guid.NewGuid();
         var lines = draft.Lines
-            .Select((line, index) => new VoucherLine(
-                Guid.NewGuid(),
-                voucherId,
-                line.AccountId,
-                line.AmountMinor,
-                line.Memo,
-                index,
-                line.CurrencyCode,
-                line.FxRate,
-                line.FxAmountMinor,
-                line.FxScale,
-                line.CostAllocations is { Count: > 0 }
-                    ? line.CostAllocations
-                        .Select((allocation, allocationIndex) => new VoucherLineCostAllocation(
+            .Select((line, index) =>
+            {
+                IReadOnlyList<VoucherLineBillAllocation>? billAllocations = null;
+                if (line.BillAllocations is { Count: > 0 } proposed)
+                {
+                    var mapped = new List<VoucherLineBillAllocation>(proposed.Count);
+                    for (var allocationIndex = 0; allocationIndex < proposed.Count; allocationIndex++)
+                    {
+                        var allocation = proposed[allocationIndex];
+                        Guid? billId = allocation.Type switch
+                        {
+                            BillAllocationType.NewRef => Guid.NewGuid(),
+                            BillAllocationType.AgainstRef => allocation.BillId,
+                            _ => null,
+                        };
+                        string? billNumber = null;
+                        DateOnly? billDate = null;
+                        DateOnly? dueDate = null;
+                        if (allocation.Type == BillAllocationType.NewRef)
+                        {
+                            billNumber = allocation.NewBillNumber?.Trim();
+                            billDate = allocation.NewBillDate ?? draft.Date;
+                            dueDate = allocation.NewDueDate;
+                        }
+                        else if (allocation.Type == BillAllocationType.AgainstRef
+                                 && allocation.BillId is Guid referenceId
+                                 && bills is not null
+                                 && bills.TryGetValue(referenceId, out var referencedBill))
+                        {
+                            billNumber = referencedBill.BillNumber;
+                            billDate = referencedBill.BillDate;
+                            dueDate = referencedBill.DueDate;
+                        }
+
+                        mapped.Add(new VoucherLineBillAllocation(
                             Guid.NewGuid(),
-                            allocation.CostCentreId,
+                            allocation.Type,
                             allocation.AmountMinor,
-                            allocationIndex))
-                        .ToList()
-                    : null))
+                            billId,
+                            billNumber,
+                            billDate,
+                            dueDate,
+                            allocationIndex));
+                    }
+
+                    billAllocations = mapped;
+                }
+
+                return new VoucherLine(
+                    Guid.NewGuid(),
+                    voucherId,
+                    line.AccountId,
+                    line.AmountMinor,
+                    line.Memo,
+                    index,
+                    line.CurrencyCode,
+                    line.FxRate,
+                    line.FxAmountMinor,
+                    line.FxScale,
+                    line.CostAllocations is { Count: > 0 }
+                        ? line.CostAllocations
+                            .Select((allocation, allocationIndex) => new VoucherLineCostAllocation(
+                                Guid.NewGuid(),
+                                allocation.CostCentreId,
+                                allocation.AmountMinor,
+                                allocationIndex))
+                            .ToList()
+                        : null,
+                    billAllocations);
+            })
             .ToList();
 
         var voucher = new Voucher(
@@ -606,6 +858,13 @@ public sealed class PostingService(BookSession session)
         if (message.Contains("ux_vouchers_reversal", StringComparison.Ordinal))
         {
             return "The voucher already has a reversal.";
+        }
+
+        if (message.Contains("ux_bills_account_number", StringComparison.Ordinal)
+            || message.Contains("bills.account_id", StringComparison.Ordinal))
+        {
+            return "A bill with the same number already exists for this account. " +
+                   "Bill numbers must be unique per account (case-insensitive).";
         }
 
         return $"A database error prevented {action}: {message}";
