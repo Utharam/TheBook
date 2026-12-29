@@ -241,12 +241,6 @@
                             Margin="16,0,0,0" Padding="0" FontSize="12"
                             Foreground="{ThemeResource TheBook.AccentInkBrush}"
                             VerticalAlignment="Center" />
-                        <HyperlinkButton
-                            Content="About The Book"
-                            Click="OnAboutClick"
-                            Margin="12,0,0,0" Padding="0" FontSize="12"
-                            Foreground="{ThemeResource TheBook.AccentInkBrush}"
-                            VerticalAlignment="Center" />
                     </StackPanel>
 
                     <!-- Workspace essentials (Flows, Settings, masters, reports) -->
@@ -607,8 +601,18 @@
                     </StackPanel>
 
                     <Border Height="1" Margin="0,32,0,0" Background="{ThemeResource TheBook.LineBrush}" />
-                    <TextBlock Text="Esc goes to the Gateway &#183; F4&#x2013;F7 new entry &#183; Alt+1 dashboard" FontSize="11"
-                        Foreground="{ThemeResource TheBook.InkSecondaryBrush}" Margin="0,10,0,0" TextWrapping="Wrap" />
+                    <Grid Margin="0,10,0,0" ColumnSpacing="16">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="Esc goes to the Gateway &#183; F4&#x2013;F7 new entry &#183; Alt+1 dashboard" FontSize="11"
+                            Foreground="{ThemeResource TheBook.InkSecondaryBrush}" TextWrapping="Wrap"
+                            VerticalAlignment="Center" />
+                        <HyperlinkButton Grid.Column="1" Content="About The Book" Click="OnAboutClick"
+                            Padding="0" FontSize="11" Foreground="{ThemeResource TheBook.AccentInkBrush}"
+                            VerticalAlignment="Center" />
+                    </Grid>
                     </StackPanel>
 
                     <!-- Wealth management coming-soon provision -->

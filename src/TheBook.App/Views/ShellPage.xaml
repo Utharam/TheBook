@@ -5,6 +5,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:controls="using:TheBook_App.Controls"
     mc:Ignorable="d">
 
     <Page.KeyboardAccelerators>
@@ -57,31 +58,27 @@
 
                 <StackPanel
                     Orientation="Horizontal"
-                    Spacing="9"
+                    Spacing="8"
                     VerticalAlignment="Center"
-                    ToolTipService.ToolTip="The Book — a Utharam product">
-                    <Border
-                        Width="28"
-                        Height="28"
-                        CornerRadius="7"
-                        Background="{ThemeResource TheBook.AccentFillBrush}"
-                        AutomationProperties.Name="Utharam">
+                    ToolTipService.ToolTip="The Book by Utharam">
+                    <controls:BookLogo
+                        Width="30"
+                        Height="30"
+                        VerticalAlignment="Center"
+                        AutomationProperties.Name="The Book logo" />
+                    <StackPanel VerticalAlignment="Center" Spacing="-1">
                         <TextBlock
-                            Text="U"
-                            FontFamily="{StaticResource TheBook.MonoFontFamily}"
-                            FontSize="16"
-                            FontWeight="Bold"
-                            Foreground="{ThemeResource TheBook.AccentForegroundBrush}"
-                            HorizontalAlignment="Center"
-                            VerticalAlignment="Center" />
-                    </Border>
-                    <TextBlock
-                        Text="The Book"
-                        FontFamily="{StaticResource TheBook.DisplayFontFamily}"
-                        FontSize="19"
-                        FontWeight="ExtraBold"
-                        Foreground="{ThemeResource TheBook.InkBrush}"
-                        VerticalAlignment="Center" />
+                            Text="The Book"
+                            FontFamily="{StaticResource TheBook.DisplayFontFamily}"
+                            FontSize="18"
+                            FontWeight="ExtraBold"
+                            Foreground="{ThemeResource TheBook.InkBrush}" />
+                        <TextBlock
+                            Text="by Utharam"
+                            FontSize="10"
+                            FontWeight="SemiBold"
+                            Foreground="{ThemeResource TheBook.InkSecondaryBrush}" />
+                    </StackPanel>
                 </StackPanel>
 
                 <TextBlock
