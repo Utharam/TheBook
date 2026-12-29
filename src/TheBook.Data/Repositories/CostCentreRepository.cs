@@ -308,8 +308,14 @@ public sealed class CostCentreRepository(BookSession session)
         var rows = await session.Connection.QueryAsync<CentreRefRow>(
             new CommandDefinition(
                 """
-                SELECT id, name, is_group, is_active
-                FROM cost_centres;
+                SELECT
+                    c.id,
+                    c.name,
+                    c.is_group,
+                    c.is_active AS centre_active,
+                    cat.is_active AS category_active
+                FROM cost_centres c
+                INNER JOIN cost_categories cat ON cat.id = c.category_id;
                 """,
                 transaction: tx,
                 cancellationToken: cancellationToken));
@@ -318,7 +324,7 @@ public sealed class CostCentreRepository(BookSession session)
             row => Guid.ParseExact(row.id, "N"),
             row => new CostCentreRef(
                 Guid.ParseExact(row.id, "N"),
-                row.is_active == 1,
+                row.centre_active == 1 && row.category_active == 1,
                 row.is_group == 1,
                 row.name));
     }
@@ -792,7 +798,12 @@ public sealed class CostCentreRepository(BookSession session)
             description);
     }
 
-    private sealed record CentreRefRow(string id, string name, long is_group, long is_active);
+    private sealed record CentreRefRow(
+        string id,
+        string name,
+        long is_group,
+        long centre_active,
+        long category_active);
 
     private sealed record CentreParentRow(string id, string? parent_id);
 

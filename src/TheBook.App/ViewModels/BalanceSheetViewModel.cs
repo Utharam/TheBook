@@ -355,6 +355,7 @@ public partial class BalanceSheetViewModel : ObservableObject
                 {
                     removedName = preferences.SavedViews
                         .FirstOrDefault(v =>
+                            v is not null &&
                             v.Id == id &&
                             string.Equals(v.ReportTag, SavedReportViewTags.BalanceSheet, StringComparison.Ordinal))
                         ?.Name;
@@ -420,6 +421,8 @@ public partial class BalanceSheetViewModel : ObservableObject
         }
 
         IsExportEnabled = false;
+        ViewFeedbackText = string.Empty;
+        string? preferenceError = null;
 
         try
         {
@@ -434,12 +437,22 @@ public partial class BalanceSheetViewModel : ObservableObject
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            ErrorText = "The restored view settings could not be saved: " + exception.Message;
+            preferenceError = "The restored view settings could not be saved: " + exception.Message;
         }
 
-        await ReloadAsync();
-        ViewFeedbackText = $"Applied view \"{view.Name}\".";
-        return true;
+        var reloaded = await ReloadAsync();
+        if (reloaded && preferenceError is not null)
+        {
+            ErrorText = preferenceError;
+        }
+
+        if (reloaded && preferenceError is null)
+        {
+            ViewFeedbackText = $"Applied view \"{view.Name}\".";
+            return true;
+        }
+
+        return false;
     }
 
     private async Task ApplyAsOfAsync()
@@ -511,7 +524,7 @@ public partial class BalanceSheetViewModel : ObservableObject
             DateOnly.FromDateTime(DateTime.Now),
             _shell.Session?.Settings.FiscalYearStartMonth ?? 1));
 
-    private async Task ReloadAsync()
+    private async Task<bool> ReloadAsync()
     {
         var generation = ++_reloadGeneration;
         var session = _shell.Session!;
@@ -531,12 +544,12 @@ public partial class BalanceSheetViewModel : ObservableObject
                 ErrorText = "The balance sheet could not be built: " + exception.Message;
             }
 
-            return;
+            return false;
         }
 
         if (generation != _reloadGeneration)
         {
-            return;
+            return false;
         }
 
         _report = report;
@@ -545,6 +558,7 @@ public partial class BalanceSheetViewModel : ObservableObject
         UpdateStatusText(asOf);
         IsExportEnabled = generation == _reloadGeneration;
         TreeRowsChanged?.Invoke();
+        return true;
     }
 
     private void RebuildTree(BookSession session)

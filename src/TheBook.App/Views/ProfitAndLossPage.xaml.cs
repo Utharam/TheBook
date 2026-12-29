@@ -310,12 +310,6 @@ public sealed partial class ProfitAndLossPage : Page, IFocusLanding, IShortcutHi
 
     private void OnEscapeAccelerator(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
     {
-        if (HandleFindEscape())
-        {
-            args.Handled = true;
-            return;
-        }
-
         if (ViewsButton.Flyout is Flyout { IsOpen: true } viewsFlyout)
         {
             viewsFlyout.Hide();
@@ -326,6 +320,12 @@ public sealed partial class ProfitAndLossPage : Page, IFocusLanding, IShortcutHi
         if (ConfigureButton.Flyout is Flyout { IsOpen: true } flyout)
         {
             flyout.Hide();
+            args.Handled = true;
+            return;
+        }
+
+        if (HandleFindEscape())
+        {
             args.Handled = true;
         }
     }

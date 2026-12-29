@@ -133,6 +133,13 @@ public sealed partial class SavedViewsPanel : UserControl
 
     private void OnPanelKeyDown(object sender, KeyRoutedEventArgs e)
     {
+        if (e.Key == VirtualKey.L && IsControlDown())
+        {
+            e.Handled = true;
+            SaveCurrentRequested?.Invoke();
+            return;
+        }
+
         if (e.Key != VirtualKey.Escape)
         {
             return;
@@ -151,4 +158,8 @@ public sealed partial class SavedViewsPanel : UserControl
 
         CloseRequested?.Invoke();
     }
+
+    private static bool IsControlDown() =>
+        (Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Control) &
+            Windows.UI.Core.CoreVirtualKeyStates.Down) == Windows.UI.Core.CoreVirtualKeyStates.Down;
 }

@@ -97,6 +97,32 @@ public sealed class CostCentrePostingTests : PostingTestBase
     }
 
     [Fact]
+    public async Task Posting_rejects_allocation_to_centre_in_inactive_category()
+    {
+        await using var session = await BookSession.CreateAsync(TempBook(), Settings());
+        await SeedCashAndSales(session);
+        await SeedCostCentresAsync(session);
+        await EnableAsync(session);
+        var repository = new CostCentreRepository(session);
+        var category = (await repository.InsertCategoryAsync(
+            new CostCategoryInfo(Guid.NewGuid(), "Inactive Category"))).Value!;
+        var centre = (await repository.InsertCentreAsync(
+            new CostCentreInfo(Guid.NewGuid(), category.Id, null, "Projects"))).Value!;
+        await repository.DeactivateCategoryAsync(category.Id);
+
+        var refs = await repository.GetRefsAsync();
+        Assert.False(refs[centre.Id].IsActive);
+
+        var result = await new PostingService(session).PostManualAsync(DraftWithAllocations(
+            -1000, 1000, new DateOnly(2026, 4, 2),
+            new CostCentreAllocationInput(centre.Id, -1000)));
+
+        Assert.False(result.Success);
+        Assert.Contains(result.Errors, e => e.Contains("inactive cost centre", StringComparison.OrdinalIgnoreCase));
+        Assert.Equal(0, session.Connection.ExecuteScalar<long>("SELECT COUNT(*) FROM vouchers;"));
+    }
+
+    [Fact]
     public async Task Posting_rejects_invalid_allocations_without_writing()
     {
         await using var session = await BookSession.CreateAsync(TempBook(), Settings());

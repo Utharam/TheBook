@@ -454,9 +454,10 @@ public sealed class ReportPreferencesStore
                         continue;
                     }
 
-                    _cache[key] = value.SavedViews is null
-                        ? value with { SavedViews = [] }
-                        : value;
+                    var views = value.SavedViews is null
+                        ? []
+                        : value.SavedViews.Where(v => v is not null).ToList();
+                    _cache[key] = value with { SavedViews = views };
                 }
             }
         }

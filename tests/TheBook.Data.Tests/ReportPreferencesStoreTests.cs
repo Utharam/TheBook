@@ -248,6 +248,35 @@ public sealed class ReportPreferencesStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task Null_saved_view_entries_are_dropped_on_load()
+    {
+        var bookPath = @"C:\books\null-entry-views.ledger";
+        var filePath = NewStorePath();
+        var valid = new SavedReportView
+        {
+            Id = Guid.NewGuid(),
+            Name = "Valid view",
+            ReportTag = SavedReportViewTags.TrialBalance,
+        };
+        var json = JsonSerializer.Serialize(new Dictionary<string, object?>
+        {
+            [bookPath] = new Dictionary<string, object?>
+            {
+                ["SavedViews"] = new object?[] { null, valid },
+            },
+        });
+        await File.WriteAllTextAsync(filePath, json);
+        var store = new ReportPreferencesStore(filePath);
+
+        var loaded = await store.LoadAsync(bookPath);
+
+        var view = Assert.Single(loaded.SavedViews);
+        Assert.Equal(valid.Id, view.Id);
+        Assert.Equal("Valid view", view.Name);
+        Assert.Single(SavedReportViews.ForReport(loaded.SavedViews, SavedReportViewTags.TrialBalance));
+    }
+
+    [Fact]
     public async Task Corrupt_preferences_file_falls_back_to_defaults_with_empty_saved_views()
     {
         var filePath = NewStorePath();

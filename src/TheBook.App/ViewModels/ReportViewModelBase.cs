@@ -173,7 +173,10 @@ public abstract partial class ReportViewModelBase : ObservableObject
                 preferences =>
                 {
                     removedName = preferences.SavedViews
-                        .FirstOrDefault(v => v.Id == id && string.Equals(v.ReportTag, reportTag, StringComparison.Ordinal))
+                        .FirstOrDefault(v =>
+                            v is not null &&
+                            v.Id == id &&
+                            string.Equals(v.ReportTag, reportTag, StringComparison.Ordinal))
                         ?.Name;
                     var result = SavedReportViews.Remove(preferences.SavedViews, id, reportTag);
                     removed = result.Removed;

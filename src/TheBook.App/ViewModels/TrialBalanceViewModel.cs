@@ -291,6 +291,8 @@ public partial class TrialBalanceViewModel : ReportViewModelBase
 
         OnPropertyChanged(nameof(CustomPickersVisibility));
         IsExportEnabled = false;
+        ViewFeedbackText = string.Empty;
+        string? preferenceError = null;
 
         try
         {
@@ -311,12 +313,22 @@ public partial class TrialBalanceViewModel : ReportViewModelBase
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            ErrorText = "The restored view settings could not be saved: " + exception.Message;
+            preferenceError = "The restored view settings could not be saved: " + exception.Message;
         }
 
-        await ReloadAsync();
-        ViewFeedbackText = $"Applied view \"{view.Name}\".";
-        return true;
+        var reloaded = await ReloadAsync();
+        if (reloaded && preferenceError is not null)
+        {
+            ErrorText = preferenceError;
+        }
+
+        if (reloaded && preferenceError is null)
+        {
+            ViewFeedbackText = $"Applied view \"{view.Name}\".";
+            return true;
+        }
+
+        return false;
     }
 
     /// <summary>Applies the current window (and remembers it) and rebuilds the report.</summary>
@@ -345,7 +357,7 @@ public partial class TrialBalanceViewModel : ReportViewModelBase
         await ReloadAsync();
     }
 
-    private async Task ReloadAsync()
+    private async Task<bool> ReloadAsync()
     {
         var generation = BeginReload();
         var session = _shell.Session!;
@@ -365,12 +377,12 @@ public partial class TrialBalanceViewModel : ReportViewModelBase
                 ErrorText = "The trial balance could not be built: " + exception.Message;
             }
 
-            return;
+            return false;
         }
 
         if (!IsLatestReload(generation))
         {
-            return;
+            return false;
         }
 
         _report = report;
@@ -379,6 +391,7 @@ public partial class TrialBalanceViewModel : ReportViewModelBase
         UpdateStatusText(start, end);
         IsExportEnabled = IsLatestReload(generation);
         TreeRowsChanged?.Invoke();
+        return true;
     }
 
     private void RebuildTree(BookSession session)
