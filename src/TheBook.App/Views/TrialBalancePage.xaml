@@ -11,6 +11,9 @@
     <Page.KeyboardAccelerators>
         <KeyboardAccelerator Key="E" Modifiers="Control" Invoked="OnExportAccelerator" />
         <KeyboardAccelerator Key="F1" Modifiers="Menu" Invoked="OnToggleExpandAllAccelerator" />
+        <KeyboardAccelerator Key="L" Modifiers="Menu" Invoked="OnToggleLedgerWiseAccelerator" />
+        <KeyboardAccelerator Key="F12" Invoked="OnConfigureAccelerator" />
+        <KeyboardAccelerator Key="Escape" Invoked="OnEscapeAccelerator" />
     </Page.KeyboardAccelerators>
 
     <Grid Background="{ThemeResource TheBook.PaperBrush}" Padding="{StaticResource TheBook.PagePadding}">
@@ -36,11 +39,94 @@
                 StartDate="{Binding StartDate, Mode=TwoWay}"
                 EndDate="{Binding EndDate, Mode=TwoWay}" />
             <Button
+                x:Name="ConfigureButton"
+                Content="Configure..."
+                Margin="8,0,0,0"
+                VerticalAlignment="Bottom"
+                ToolTipService.ToolTip="F12 Configure — screen options for this book"
+                AutomationProperties.Name="F12 Configure trial balance">
+                <Button.Flyout>
+                    <Flyout Placement="Bottom">
+                        <Flyout.FlyoutPresenterStyle>
+                            <Style TargetType="FlyoutPresenter">
+                                <Setter Property="Padding" Value="0" />
+                                <Setter Property="BorderThickness" Value="0" />
+                                <Setter Property="Background" Value="Transparent" />
+                            </Style>
+                        </Flyout.FlyoutPresenterStyle>
+                        <Border
+                            x:Name="ConfigurePanel"
+                            Background="{ThemeResource TheBook.SurfaceBrush}"
+                            BorderBrush="{ThemeResource TheBook.LineBrush}"
+                            BorderThickness="1"
+                            CornerRadius="8"
+                            Padding="16"
+                            MinWidth="280"
+                            MaxWidth="340"
+                            KeyDown="OnConfigurePanelKeyDown">
+                            <StackPanel Spacing="8">
+                                <TextBlock
+                                    Text="Configure trial balance"
+                                    FontSize="14"
+                                    FontWeight="SemiBold"
+                                    Foreground="{ThemeResource TheBook.InkBrush}" />
+                                <TextBlock
+                                    Text="Changes apply immediately and are saved for this book. Exports keep all rows and standard columns."
+                                    Style="{StaticResource TheBook.HintTextBlockStyle}"
+                                    TextWrapping="Wrap" />
+                                <Border
+                                    Background="{ThemeResource TheBook.AccentSoftBrush}"
+                                    CornerRadius="4"
+                                    Padding="8,6">
+                                    <TextBlock
+                                        Text="{Binding OptionsSummaryText}"
+                                        Foreground="{ThemeResource TheBook.AccentInkBrush}"
+                                        FontSize="12"
+                                        TextWrapping="Wrap" />
+                                </Border>
+                                <CheckBox
+                                    Content="Hide zero rows"
+                                    IsChecked="{Binding HideZeroRows, Mode=TwoWay}" />
+                                <TextBlock
+                                    Text="COLUMNS"
+                                    FontSize="11"
+                                    FontWeight="SemiBold"
+                                    Foreground="{ThemeResource TheBook.InkSecondaryBrush}"
+                                    Margin="0,4,0,0" />
+                                <CheckBox
+                                    Content="Opening"
+                                    IsChecked="{Binding ShowOpening, Mode=TwoWay}" />
+                                <CheckBox
+                                    Content="Period Dr / Cr"
+                                    IsChecked="{Binding ShowPeriodDrCr, Mode=TwoWay}" />
+                                <CheckBox
+                                    Content="Net (Dr &#8722; Cr)"
+                                    IsChecked="{Binding ShowNet, Mode=TwoWay}" />
+                                <CheckBox
+                                    Content="Closing"
+                                    IsChecked="{Binding ShowClosing, Mode=TwoWay}" />
+                                <Border
+                                    Height="1"
+                                    Margin="0,4,0,4"
+                                    Background="{ThemeResource TheBook.LineBrush}" />
+                                <CheckBox
+                                    Content="Ledger-wise flat view"
+                                    IsChecked="{Binding LedgerWise, Mode=TwoWay}"
+                                    ToolTipService.ToolTip="Alt+L toggles Group-wise / Ledger-wise" />
+                                <TextBlock
+                                    Text="Account column is always shown."
+                                    Style="{StaticResource TheBook.HintTextBlockStyle}" />
+                            </StackPanel>
+                        </Border>
+                    </Flyout>
+                </Button.Flyout>
+            </Button>
+            <Button
                 x:Name="ExportButton"
                 Content="Export..."
                 Margin="8,0,0,0"
                 VerticalAlignment="Bottom"
-                ToolTipService.ToolTip="Export (Ctrl+E)"
+                ToolTipService.ToolTip="Export (Ctrl+E) — includes all rows and standard columns"
                 IsEnabled="{Binding IsExportEnabled}">
                 <Button.Flyout>
                     <MenuFlyout>
@@ -73,12 +159,13 @@
             x:Name="BalanceTable"
             Grid.Row="3">
             <controls:TreeTable.Footer>
-                <Grid MinHeight="36">
+                <Grid x:Name="BalanceFooterGrid" MinHeight="36">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="1*" />
                         <ColumnDefinition Width="150" />
                         <ColumnDefinition Width="120" />
                         <ColumnDefinition Width="120" />
+                        <ColumnDefinition Width="0" />
                         <ColumnDefinition Width="150" />
                     </Grid.ColumnDefinitions>
                     <StackPanel
@@ -116,6 +203,7 @@
                         </Border>
                     </StackPanel>
                     <TextBlock
+                        x:Name="OpeningFooterText"
                         Grid.Column="1"
                         Text="{Binding OpeningTotalsText, Mode=OneWay}"
                         FontSize="13"
@@ -125,6 +213,7 @@
                         Margin="0,0,12,0"
                         TextTrimming="CharacterEllipsis" />
                     <TextBlock
+                        x:Name="DebitFooterText"
                         Grid.Column="2"
                         Text="{Binding DebitTotalsText, Mode=OneWay}"
                         FontSize="13"
@@ -134,6 +223,7 @@
                         Margin="0,0,12,0"
                         TextTrimming="CharacterEllipsis" />
                     <TextBlock
+                        x:Name="CreditFooterText"
                         Grid.Column="3"
                         Text="{Binding CreditTotalsText, Mode=OneWay}"
                         FontSize="13"
@@ -143,7 +233,19 @@
                         Margin="0,0,12,0"
                         TextTrimming="CharacterEllipsis" />
                     <TextBlock
+                        x:Name="NetFooterText"
                         Grid.Column="4"
+                        Text="{Binding NetTotalsText, Mode=OneWay}"
+                        FontSize="13"
+                        FontWeight="SemiBold"
+                        HorizontalAlignment="Right"
+                        VerticalAlignment="Center"
+                        Margin="0,0,12,0"
+                        TextTrimming="CharacterEllipsis"
+                        Visibility="Collapsed" />
+                    <TextBlock
+                        x:Name="ClosingFooterText"
+                        Grid.Column="5"
                         Text="{Binding ClosingTotalsText, Mode=OneWay}"
                         FontSize="13"
                         FontWeight="SemiBold"

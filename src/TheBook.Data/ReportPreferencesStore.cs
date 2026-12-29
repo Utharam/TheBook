@@ -38,6 +38,24 @@ public sealed record ReportPreferences
     /// <summary>Chart-of-accounts groups left expanded on the trial balance.</summary>
     public IReadOnlyList<Guid> TrialBalanceExpandedAccounts { get; init; } = [];
 
+    /// <summary>Hides trial-balance rows whose opening, movement, and closing values are all zero.</summary>
+    public bool TrialBalanceHideZeroRows { get; init; }
+
+    /// <summary>Shows the opening-balance column on the trial balance.</summary>
+    public bool TrialBalanceShowOpening { get; init; } = true;
+
+    /// <summary>Shows the period debit and credit columns on the trial balance.</summary>
+    public bool TrialBalanceShowPeriodDrCr { get; init; } = true;
+
+    /// <summary>Shows the period net (debit minus credit) column on the trial balance.</summary>
+    public bool TrialBalanceShowNet { get; init; }
+
+    /// <summary>Shows the closing-balance column on the trial balance.</summary>
+    public bool TrialBalanceShowClosing { get; init; } = true;
+
+    /// <summary>Uses the flat ledger-wise posting-account view instead of the grouped tree.</summary>
+    public bool TrialBalanceLedgerWise { get; init; }
+
     public int ProfitAndLossPreset { get; init; } = (int)Core.DatePreset.ThisFiscalYear;
 
     public DateOnly? ProfitAndLossCustomStart { get; init; }
@@ -47,11 +65,23 @@ public sealed record ReportPreferences
     /// <summary>Chart-of-accounts groups left expanded on the profit and loss.</summary>
     public IReadOnlyList<Guid> ProfitAndLossExpandedAccounts { get; init; } = [];
 
+    /// <summary>Hides profit-and-loss rows with a zero amount and prunes empty groups.</summary>
+    public bool ProfitAndLossHideZeroRows { get; init; }
+
+    /// <summary>Shows the common-size percentage-of-revenue column on the profit and loss.</summary>
+    public bool ProfitAndLossShowCommonSize { get; init; }
+
     /// <summary>The balance sheet's as-of date; null means today.</summary>
     public DateOnly? BalanceSheetAsOf { get; init; }
 
     /// <summary>Balance-sheet sections and groups left expanded.</summary>
     public IReadOnlyList<Guid> BalanceSheetExpandedAccounts { get; init; } = [];
+
+    /// <summary>Hides balance-sheet rows with a zero balance and prunes empty sections/groups.</summary>
+    public bool BalanceSheetHideZeroRows { get; init; }
+
+    /// <summary>Shows the common-size percentage-of-total-assets column on the balance sheet.</summary>
+    public bool BalanceSheetShowCommonSize { get; init; }
 }
 
 /// <summary>

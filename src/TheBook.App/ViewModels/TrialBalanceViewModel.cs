@@ -12,9 +12,11 @@ using TheBook_App.Services;
 namespace TheBook_App.ViewModels;
 
 /// <summary>
-/// The trial balance: Opening / Debit / Credit / Closing columns over the
-/// account tree, group rows rolled up by the report service, a totals row with
-/// the balance badge, and expansion state persisted per book.
+/// The trial balance: Opening / Debit / Credit / Net / Closing columns over the
+/// account tree or flat ledger-wise list, group rows rolled up by the report
+/// service, a totals row with the balance badge, and per-book display options
+/// (zero-row hiding, visible columns, and view mode) persisted with expanded state.
+/// Exports always contain the complete report; display options shape the screen only.
 /// </summary>
 public partial class TrialBalanceViewModel : ReportViewModelBase
 {
@@ -51,6 +53,27 @@ public partial class TrialBalanceViewModel : ReportViewModelBase
     public partial string ClosingTotalsText { get; set; } = "\u2014";
 
     [ObservableProperty]
+    public partial string NetTotalsText { get; set; } = "\u2014";
+
+    [ObservableProperty]
+    public partial bool HideZeroRows { get; set; }
+
+    [ObservableProperty]
+    public partial bool ShowOpening { get; set; } = true;
+
+    [ObservableProperty]
+    public partial bool ShowPeriodDrCr { get; set; } = true;
+
+    [ObservableProperty]
+    public partial bool ShowNet { get; set; }
+
+    [ObservableProperty]
+    public partial bool ShowClosing { get; set; } = true;
+
+    [ObservableProperty]
+    public partial bool LedgerWise { get; set; }
+
+    [ObservableProperty]
     public partial string BalanceBadgeText { get; set; } = string.Empty;
 
     /// <summary>True when the report is balanced, controlling the badge color.</summary>
@@ -67,6 +90,59 @@ public partial class TrialBalanceViewModel : ReportViewModelBase
 
     partial void OnBalanceBadgeTextChanged(string value) =>
         OnPropertyChanged(nameof(IsBalanced));
+
+    /// <summary>Readable summary of the active F12 options for the popover and status line.</summary>
+    public string OptionsSummaryText
+    {
+        get
+        {
+            var columns = new List<string>();
+            if (ShowOpening)
+            {
+                columns.Add("Opening");
+            }
+            if (ShowPeriodDrCr)
+            {
+                columns.Add("Dr/Cr");
+            }
+            if (ShowNet)
+            {
+                columns.Add("Net");
+            }
+            if (ShowClosing)
+            {
+                columns.Add("Closing");
+            }
+
+            var columnText = columns.Count == 0 ? "Account only" : string.Join(", ", columns);
+            return $"{(LedgerWise ? "Ledger-wise" : "Group-wise")} · " +
+                $"{(HideZeroRows ? "Hiding zeros" : "All rows")} · {columnText}";
+        }
+    }
+
+    private TrialBalanceDisplayOptions DisplayOptions =>
+        new(
+            HideZeroRows,
+            ShowOpening,
+            ShowPeriodDrCr,
+            ShowNet,
+            ShowClosing,
+            LedgerWise);
+
+    partial void OnHideZeroRowsChanged(bool value) => HandleOptionChanged();
+
+    partial void OnShowOpeningChanged(bool value) => HandleOptionChanged();
+
+    partial void OnShowPeriodDrCrChanged(bool value) => HandleOptionChanged();
+
+    partial void OnShowNetChanged(bool value) => HandleOptionChanged();
+
+    partial void OnShowClosingChanged(bool value) => HandleOptionChanged();
+
+    partial void OnLedgerWiseChanged(bool value) => HandleOptionChanged();
+
+    /// <summary>Alt+L toggles between the grouped tree and the flat ledger-wise view.</summary>
+    public void ToggleLedgerWise() => LedgerWise = !LedgerWise;
 
     protected override int SectionPreset(ReportPreferences preferences) => preferences.TrialBalancePreset;
 
@@ -94,6 +170,21 @@ public partial class TrialBalanceViewModel : ReportViewModelBase
 
         var preferences = await LoadPreferencesAsync();
         _expanded = [.. preferences.TrialBalanceExpandedAccounts];
+        _suppressPreferenceWrites = true;
+        try
+        {
+            HideZeroRows = preferences.TrialBalanceHideZeroRows;
+            ShowOpening = preferences.TrialBalanceShowOpening;
+            ShowPeriodDrCr = preferences.TrialBalanceShowPeriodDrCr;
+            ShowNet = preferences.TrialBalanceShowNet;
+            ShowClosing = preferences.TrialBalanceShowClosing;
+            LedgerWise = preferences.TrialBalanceLedgerWise;
+        }
+        finally
+        {
+            _suppressPreferenceWrites = false;
+        }
+
         await ReloadAsync();
         MarkReady();
     }
@@ -153,19 +244,87 @@ public partial class TrialBalanceViewModel : ReportViewModelBase
         }
 
         _report = report;
+        RebuildTree(session);
+        UpdateTotals(session.Settings);
+        UpdateStatusText(start, end);
+        IsExportEnabled = IsLatestReload(generation);
+        TreeRowsChanged?.Invoke();
+    }
+
+    private void RebuildTree(BookSession session)
+    {
         var tree = TrialBalanceTreeBuilder.Build(
             _report.Rows,
             session.Settings,
             _expanded,
-            CultureInfo.CurrentCulture);
+            CultureInfo.CurrentCulture,
+            DisplayOptions);
         Roots = tree.Roots;
         RowAccounts = tree.AccountIds;
+        OnPropertyChanged(nameof(OptionsSummaryText));
+    }
 
-        UpdateTotals(session.Settings);
-        StatusText = $"{_report.Rows.Count} row{(_report.Rows.Count == 1 ? string.Empty : "s")} · " +
-            DatePresets.FormatWindow(start, end);
-        IsExportEnabled = IsLatestReload(generation);
+    private void UpdateStatusText(DateOnly start, DateOnly end)
+    {
+        var shown = CountRows(Roots);
+        var total = _report.Rows.Count;
+        var countText = shown == total
+            ? $"{total} row{(total == 1 ? string.Empty : "s")}"
+            : $"{shown} of {total} rows";
+        StatusText = $"{countText} · {DatePresets.FormatWindow(start, end)} · {OptionsSummaryText}";
+    }
+
+    private static int CountRows(IReadOnlyList<TreeTableRow>? rows)
+    {
+        if (rows is null)
+        {
+            return 0;
+        }
+
+        var count = 0;
+        foreach (var row in rows)
+        {
+            count += 1 + CountRows(row.Children);
+        }
+
+        return count;
+    }
+
+    private void HandleOptionChanged()
+    {
+        if (_suppressPreferenceWrites || !Ready || _shell.Session is null)
+        {
+            return;
+        }
+
+        var session = _shell.Session;
+        RebuildTree(session);
+        var (start, end) = ResolveWindow();
+        UpdateStatusText(start, end);
         TreeRowsChanged?.Invoke();
+        _ = PersistOptionsAsync(session);
+    }
+
+    private async Task PersistOptionsAsync(BookSession session)
+    {
+        try
+        {
+            await _preferences.UpdateAsync(
+                session.Path,
+                preferences => preferences with
+                {
+                    TrialBalanceHideZeroRows = HideZeroRows,
+                    TrialBalanceShowOpening = ShowOpening,
+                    TrialBalanceShowPeriodDrCr = ShowPeriodDrCr,
+                    TrialBalanceShowNet = ShowNet,
+                    TrialBalanceShowClosing = ShowClosing,
+                    TrialBalanceLedgerWise = LedgerWise,
+                });
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            ErrorText = "The trial balance options could not be saved: " + exception.Message;
+        }
     }
 
     private void UpdateTotals(BookSettings settings)
@@ -174,6 +333,7 @@ public partial class TrialBalanceViewModel : ReportViewModelBase
         OpeningTotalsText = ReportFormatting.Pair(totals.OpeningDebitMinor, totals.OpeningCreditMinor, settings);
         DebitTotalsText = totals.DebitMinor == 0 ? "\u2014" : ReportFormatting.Amount(totals.DebitMinor, settings);
         CreditTotalsText = totals.CreditMinor == 0 ? "\u2014" : ReportFormatting.Amount(totals.CreditMinor, settings);
+        NetTotalsText = ReportFormatting.Net(totals.DebitMinor, totals.CreditMinor, settings);
         ClosingTotalsText = ReportFormatting.Pair(totals.ClosingDebitMinor, totals.ClosingCreditMinor, settings);
 
         IsBalanced = totals.IsBalanced;

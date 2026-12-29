@@ -31,4 +31,19 @@ internal static class ReportFormatting
             _ => $"{debit} / {credit}",
         };
     }
+
+    /// <summary>Period net (debit minus credit): "X Dr", "X Cr", or a dash at zero.</summary>
+    public static string Net(long debitMinor, long creditMinor, BookSettings settings)
+    {
+        var net = debitMinor - creditMinor;
+        return net == 0
+            ? "\u2014"
+            : $"{Amount(Math.Abs(net), settings)} {(net > 0 ? "Dr" : "Cr")}";
+    }
+
+    /// <summary>Common-size percentage with one decimal place, or a dash when undefined.</summary>
+    public static string Percent(decimal? percent) =>
+        percent is { } value
+            ? $"{value.ToString("0.0", CultureInfo.CurrentCulture)}%"
+            : "\u2014";
 }

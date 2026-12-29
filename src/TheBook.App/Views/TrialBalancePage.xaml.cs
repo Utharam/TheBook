@@ -11,24 +11,24 @@ using TheBook_App.ViewModels;
 namespace TheBook_App.Views;
 
 /// <summary>
-/// The trial balance: opening / period / closing columns over the account tree,
-/// group rollups, totals, and CSV/JSON export. Reached from the Reports hub.
-/// Keyboard: arrows move rows, Space/Enter opens a group or drills a leaf into
-/// its ledger, Right/Left expand/collapse, Ctrl+] / Ctrl+[ and Alt+F1
-/// expand/collapse all, Ctrl+E opens the export menu.
+/// The trial balance: opening / period / net / closing columns over the account
+/// tree or flat ledger-wise list, group rollups, totals, and CSV/JSON export.
+/// Reached from the Reports hub. Keyboard: arrows move rows, Space/Enter opens a
+/// group or drills a leaf into its ledger, Right/Left expand/collapse,
+/// Ctrl+] / Ctrl+[ and Alt+F1 expand/collapse all, Alt+L toggles Group-wise /
+/// Ledger-wise, F12 opens Configure, Esc closes it, Ctrl+E opens the export menu.
+/// Exports always include every row and standard column; Configure shapes the screen.
 /// </summary>
 public sealed partial class TrialBalancePage : Page, IFocusLanding, IShortcutHints, IPeriodFocus
 {
     private const string MemoryKey = "Report.TrialBalance";
 
-    private static readonly TreeTableColumn[] Columns =
-    [
-        new() { Header = "Account", Width = new GridLength(1, GridUnitType.Star) },
-        new() { Header = "Opening", Width = new GridLength(150), IsNumeric = true },
-        new() { Header = "Debit", Width = new GridLength(120), IsNumeric = true },
-        new() { Header = "Credit", Width = new GridLength(120), IsNumeric = true },
-        new() { Header = "Closing", Width = new GridLength(150), IsNumeric = true },
-    ];
+    private static readonly GridLength ZeroWidth = new(0);
+    private static readonly GridLength AccountWidth = new(1, GridUnitType.Star);
+    private static readonly GridLength OpeningWidth = new(150);
+    private static readonly GridLength MovementWidth = new(120);
+    private static readonly GridLength NetWidth = new(130);
+    private static readonly GridLength ClosingWidth = new(150);
 
     private readonly TrialBalanceViewModel _viewModel;
 
@@ -38,8 +38,13 @@ public sealed partial class TrialBalancePage : Page, IFocusLanding, IShortcutHin
 
         _viewModel = AppHost.Services.GetRequiredService<TrialBalanceViewModel>();
         DataContext = _viewModel;
+        if (ConfigureButton.Flyout is Flyout { Content: FrameworkElement configurePanel })
+        {
+            configurePanel.DataContext = _viewModel;
+        }
 
-        BalanceTable.Columns = Columns;
+        BalanceTable.Columns = BuildColumns();
+        ApplyFooterLayout();
         BalanceTable.ToggleCommand = _viewModel.ToggleGroupCommand;
         BalanceTable.RowClicked += OnReportRowActivated;
         BalanceTable.RowActivated += OnReportRowActivated;
@@ -48,7 +53,53 @@ public sealed partial class TrialBalancePage : Page, IFocusLanding, IShortcutHin
     }
 
     public string ShortcutHints =>
-        "↑ ↓ Select    Enter Open ledger    ← → Collapse / Expand    Alt+F1 Expand / collapse all    Ctrl+E Export    Alt+F2 Period";
+        "↑ ↓ Select    Enter Open ledger    ← → Collapse / Expand    Alt+F1 Expand / collapse all    " +
+        "Alt+L Group / Ledger-wise    F12 Configure    Ctrl+E Export    Alt+F2 Period";
+
+    private static List<TreeTableColumn> BuildColumns(TrialBalanceViewModel viewModel)
+    {
+        var columns = new List<TreeTableColumn>
+        {
+            new() { Header = "Account", Width = AccountWidth },
+        };
+        if (viewModel.ShowOpening)
+        {
+            columns.Add(new() { Header = "Opening", Width = OpeningWidth, IsNumeric = true });
+        }
+        if (viewModel.ShowPeriodDrCr)
+        {
+            columns.Add(new() { Header = "Debit", Width = MovementWidth, IsNumeric = true });
+            columns.Add(new() { Header = "Credit", Width = MovementWidth, IsNumeric = true });
+        }
+        if (viewModel.ShowNet)
+        {
+            columns.Add(new() { Header = "Net (Dr / Cr)", Width = NetWidth, IsNumeric = true });
+        }
+        if (viewModel.ShowClosing)
+        {
+            columns.Add(new() { Header = "Closing", Width = ClosingWidth, IsNumeric = true });
+        }
+
+        return columns;
+    }
+
+    private List<TreeTableColumn> BuildColumns() => BuildColumns(_viewModel);
+
+    private void ApplyFooterLayout()
+    {
+        var definitions = BalanceFooterGrid.ColumnDefinitions;
+        definitions[1].Width = _viewModel.ShowOpening ? OpeningWidth : ZeroWidth;
+        definitions[2].Width = _viewModel.ShowPeriodDrCr ? MovementWidth : ZeroWidth;
+        definitions[3].Width = _viewModel.ShowPeriodDrCr ? MovementWidth : ZeroWidth;
+        definitions[4].Width = _viewModel.ShowNet ? NetWidth : ZeroWidth;
+        definitions[5].Width = _viewModel.ShowClosing ? ClosingWidth : ZeroWidth;
+
+        OpeningFooterText.Visibility = _viewModel.ShowOpening ? Visibility.Visible : Visibility.Collapsed;
+        DebitFooterText.Visibility = _viewModel.ShowPeriodDrCr ? Visibility.Visible : Visibility.Collapsed;
+        CreditFooterText.Visibility = _viewModel.ShowPeriodDrCr ? Visibility.Visible : Visibility.Collapsed;
+        NetFooterText.Visibility = _viewModel.ShowNet ? Visibility.Visible : Visibility.Collapsed;
+        ClosingFooterText.Visibility = _viewModel.ShowClosing ? Visibility.Visible : Visibility.Collapsed;
+    }
 
     public void FocusPeriod() => PeriodFilter.FocusPreset();
 
@@ -71,9 +122,17 @@ public sealed partial class TrialBalancePage : Page, IFocusLanding, IShortcutHin
     private void OnTreeRowsChanged() =>
         DispatcherQueue.TryEnqueue(() =>
         {
+            BalanceTable.Columns = BuildColumns();
+            ApplyFooterLayout();
             BalanceTable.SetRows(_viewModel.Roots ?? []);
-            _ = RestoreRememberedAccount(autoFocus: true);
+            if (!IsConfigureOpen)
+            {
+                _ = RestoreRememberedAccount(autoFocus: true);
+            }
         });
+
+    private bool IsConfigureOpen =>
+        ConfigureButton.Flyout is Flyout { IsOpen: true };
 
     /// <summary>Selects and focuses the account this page was drilled from, if any.</summary>
     private bool RestoreRememberedAccount(bool autoFocus)
@@ -126,6 +185,53 @@ public sealed partial class TrialBalancePage : Page, IFocusLanding, IShortcutHin
     {
         args.Handled = true;
         BalanceTable.ToggleExpandAll();
+    }
+
+    private void OnToggleLedgerWiseAccelerator(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        args.Handled = true;
+        _viewModel.ToggleLedgerWise();
+    }
+
+    private void OnConfigureAccelerator(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        args.Handled = true;
+        ToggleConfigure();
+    }
+
+    private void OnEscapeAccelerator(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        if (ConfigureButton.Flyout is Flyout { IsOpen: true } flyout)
+        {
+            flyout.Hide();
+            args.Handled = true;
+        }
+    }
+
+    private void ToggleConfigure()
+    {
+        if (ConfigureButton.Flyout is not Flyout flyout)
+        {
+            return;
+        }
+
+        if (flyout.IsOpen)
+        {
+            flyout.Hide();
+            return;
+        }
+
+        flyout.ShowAt(ConfigureButton);
+    }
+
+    private void OnConfigurePanelKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key == Windows.System.VirtualKey.Escape &&
+            ConfigureButton.Flyout is Flyout flyout)
+        {
+            flyout.Hide();
+            e.Handled = true;
+        }
     }
 
     private void OnAllReportsClick(object sender, RoutedEventArgs args)

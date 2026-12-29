@@ -26,19 +26,43 @@ public static class TrialBalanceTreeBuilder
         IReadOnlyCollection<Guid> expandedAccountIds,
         CultureInfo formatProvider)
     {
+        return Build(
+            rows,
+            settings,
+            expandedAccountIds,
+            formatProvider,
+            TrialBalanceDisplayOptions.Default);
+    }
+
+    /// <summary>
+    /// Builds the tree with screen display options applied. Cells follow the
+    /// Account column plus only the enabled numeric columns in this fixed order:
+    /// Opening, Debit, Credit, Net, Closing. The Net cell is period debit minus
+    /// credit, shown as Dr when positive and Cr when negative.
+    /// </summary>
+    public static TrialBalanceTree Build(
+        IReadOnlyList<TrialBalanceRow> rows,
+        BookSettings settings,
+        IReadOnlyCollection<Guid> expandedAccountIds,
+        CultureInfo formatProvider,
+        TrialBalanceDisplayOptions options)
+    {
         ArgumentNullException.ThrowIfNull(rows);
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(expandedAccountIds);
         ArgumentNullException.ThrowIfNull(formatProvider);
+        ArgumentNullException.ThrowIfNull(options);
 
-        var builder = new TreeBuilder(settings, expandedAccountIds, formatProvider);
-        return builder.Build(rows);
+        var shapedRows = ReportShaping.ShapeTrialBalanceRows(rows, options);
+        var builder = new TreeBuilder(settings, expandedAccountIds, formatProvider, options);
+        return builder.Build(shapedRows);
     }
 
     private sealed class TreeBuilder(
         BookSettings settings,
         IReadOnlyCollection<Guid> expandedAccountIds,
-        CultureInfo formatProvider)
+        CultureInfo formatProvider,
+        TrialBalanceDisplayOptions options)
     {
         private readonly List<(TrialBalanceRow Row, List<TreeNode> Children)> _stack = [];
         private readonly List<TreeNode> _roots = [];
@@ -89,14 +113,26 @@ public static class TrialBalanceTreeBuilder
                 ? null
                 : node.Children.Select(child => Materialize(child, accountIds)).ToList();
 
-            var cells = new[]
+            var cells = new List<string> { $"{row.Code} {row.Name}" };
+            if (options.ShowOpening)
             {
-                $"{row.Code} {row.Name}",
-                BalanceCell(row.OpeningMinor),
-                MagnitudeCell(row.DebitMinor),
-                MagnitudeCell(row.CreditMinor),
-                BalanceCell(row.ClosingMinor),
-            };
+                cells.Add(BalanceCell(row.OpeningMinor));
+            }
+            if (options.ShowPeriodDrCr)
+            {
+                cells.Add(MagnitudeCell(row.DebitMinor));
+                cells.Add(MagnitudeCell(row.CreditMinor));
+            }
+            if (options.ShowNet)
+            {
+                // Net is debit-positive; negating maps a debit net to BalanceCell's
+                // negative (Dr) side and a credit net to its positive (Cr) side.
+                cells.Add(BalanceCell(-ReportShaping.NetMinor(row)));
+            }
+            if (options.ShowClosing)
+            {
+                cells.Add(BalanceCell(row.ClosingMinor));
+            }
 
             var tableRow = new TreeTableRow(
                 row.Level,

@@ -106,6 +106,75 @@ public sealed class ReportPreferencesStoreTests : IDisposable
         Assert.Empty(loaded.ProfitAndLossExpandedAccounts);
         Assert.Null(loaded.BalanceSheetAsOf);
         Assert.Empty(loaded.BalanceSheetExpandedAccounts);
+
+        // Report configuration added later defaults to the legacy full-detail view.
+        Assert.False(loaded.TrialBalanceHideZeroRows);
+        Assert.True(loaded.TrialBalanceShowOpening);
+        Assert.True(loaded.TrialBalanceShowPeriodDrCr);
+        Assert.False(loaded.TrialBalanceShowNet);
+        Assert.True(loaded.TrialBalanceShowClosing);
+        Assert.False(loaded.TrialBalanceLedgerWise);
+        Assert.False(loaded.ProfitAndLossHideZeroRows);
+        Assert.False(loaded.ProfitAndLossShowCommonSize);
+        Assert.False(loaded.BalanceSheetHideZeroRows);
+        Assert.False(loaded.BalanceSheetShowCommonSize);
+    }
+
+    [Fact]
+    public async Task Report_configuration_round_trips_per_book()
+    {
+        var store = NewStore();
+        var bookPath = @"C:\books\configured.ledger";
+        var saved = ReportPreferences.Default with
+        {
+            TrialBalanceHideZeroRows = true,
+            TrialBalanceShowOpening = false,
+            TrialBalanceShowPeriodDrCr = false,
+            TrialBalanceShowNet = true,
+            TrialBalanceShowClosing = true,
+            TrialBalanceLedgerWise = true,
+            ProfitAndLossHideZeroRows = true,
+            ProfitAndLossShowCommonSize = true,
+            BalanceSheetHideZeroRows = true,
+            BalanceSheetShowCommonSize = true,
+        };
+
+        await store.SaveAsync(bookPath, saved);
+        var loaded = await store.LoadAsync(bookPath);
+
+        Assert.Equal(saved, loaded);
+    }
+
+    [Fact]
+    public async Task Update_preserves_other_report_configuration_fields()
+    {
+        var store = NewStore();
+        var bookPath = @"C:\books\shared.ledger";
+
+        await store.UpdateAsync(
+            bookPath,
+            p => p with
+            {
+                TrialBalanceHideZeroRows = true,
+                TrialBalanceShowNet = true,
+                ProfitAndLossShowCommonSize = true,
+                BalanceSheetHideZeroRows = true,
+            });
+        await store.UpdateAsync(
+            bookPath,
+            p => p with
+            {
+                TrialBalanceLedgerWise = true,
+                BalanceSheetShowCommonSize = true,
+            });
+
+        var loaded = await store.LoadAsync(bookPath);
+        Assert.True(loaded.TrialBalanceHideZeroRows);
+        Assert.True(loaded.TrialBalanceShowNet);
+        Assert.True(loaded.TrialBalanceLedgerWise);
+        Assert.True(loaded.ProfitAndLossShowCommonSize);
+        Assert.True(loaded.BalanceSheetHideZeroRows);
+        Assert.True(loaded.BalanceSheetShowCommonSize);
     }
 
     [Fact]

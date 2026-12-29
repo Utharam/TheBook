@@ -24,15 +24,43 @@ public static class FinancialStatementTreeBuilder
         IReadOnlyCollection<Guid> expandedAccountIds,
         CultureInfo formatProvider)
     {
-        ArgumentNullException.ThrowIfNull(rows);
+        return BuildProfitAndLoss(
+            rows,
+            settings,
+            expandedAccountIds,
+            formatProvider,
+            ProfitAndLossDisplayOptions.Default,
+            0);
+    }
 
+    /// <summary>
+    /// Builds the profit-and-loss tree with display options applied. When
+    /// common-size is enabled, the percentage is each row's amount as a share
+    /// of total revenue (the <paramref name="revenueMinor"/> denominator).
+    /// </summary>
+    public static StatementTree BuildProfitAndLoss(
+        IReadOnlyList<ProfitAndLossRow> rows,
+        BookSettings settings,
+        IReadOnlyCollection<Guid> expandedAccountIds,
+        CultureInfo formatProvider,
+        ProfitAndLossDisplayOptions options,
+        long revenueMinor)
+    {
+        ArgumentNullException.ThrowIfNull(rows);
+        ArgumentNullException.ThrowIfNull(options);
+
+        var shapedRows = ReportShaping.ShapeProfitAndLossRows(rows, options);
         return StatementTreeBuilder.Build(
-            rows.Select(row => new StatementRow(
+            shapedRows.Select(row => new StatementRow(
                 row.Level,
                 row.IsGroup,
                 row.AccountId,
                 Label(row.Code, row.Name),
-                row.AmountMinor)).ToList(),
+                row.AmountMinor,
+                options.ShowCommonSize,
+                options.ShowCommonSize
+                    ? ReportShaping.CommonSizePercent(row.AmountMinor, revenueMinor)
+                    : null)).ToList(),
             settings,
             expandedAccountIds,
             formatProvider);
@@ -44,15 +72,43 @@ public static class FinancialStatementTreeBuilder
         IReadOnlyCollection<Guid> expandedAccountIds,
         CultureInfo formatProvider)
     {
-        ArgumentNullException.ThrowIfNull(rows);
+        return BuildBalanceSheet(
+            rows,
+            settings,
+            expandedAccountIds,
+            formatProvider,
+            BalanceSheetDisplayOptions.Default,
+            0);
+    }
 
+    /// <summary>
+    /// Builds the balance-sheet tree with display options applied. When
+    /// common-size is enabled, the percentage is each row's amount as a share
+    /// of total assets (the <paramref name="totalAssetsMinor"/> denominator).
+    /// </summary>
+    public static StatementTree BuildBalanceSheet(
+        IReadOnlyList<BalanceSheetRow> rows,
+        BookSettings settings,
+        IReadOnlyCollection<Guid> expandedAccountIds,
+        CultureInfo formatProvider,
+        BalanceSheetDisplayOptions options,
+        long totalAssetsMinor)
+    {
+        ArgumentNullException.ThrowIfNull(rows);
+        ArgumentNullException.ThrowIfNull(options);
+
+        var shapedRows = ReportShaping.ShapeBalanceSheetRows(rows, options);
         return StatementTreeBuilder.Build(
-            rows.Select(row => new StatementRow(
+            shapedRows.Select(row => new StatementRow(
                 row.Level,
                 row.IsGroup,
                 row.AccountId,
                 Label(row.Code, row.Name),
-                row.AmountMinor)).ToList(),
+                row.AmountMinor,
+                options.ShowCommonSize,
+                options.ShowCommonSize
+                    ? ReportShaping.CommonSizePercent(row.AmountMinor, totalAssetsMinor)
+                    : null)).ToList(),
             settings,
             expandedAccountIds,
             formatProvider);
@@ -67,7 +123,9 @@ internal sealed record StatementRow(
     bool IsGroup,
     Guid AccountId,
     string Label,
-    long AmountMinor);
+    long AmountMinor,
+    bool IncludeCommonSize = false,
+    decimal? CommonSizePercent = null);
 
 internal static class StatementTreeBuilder
 {
@@ -140,11 +198,17 @@ internal static class StatementTreeBuilder
                 ? null
                 : node.Children.Select(child => Materialize(child, accountIds)).ToList();
 
-            var cells = new[]
+            var cells = new List<string>
             {
                 row.Label,
                 AmountCell(row.AmountMinor),
             };
+            if (row.IncludeCommonSize)
+            {
+                cells.Add(ReportShaping.FormatCommonSizePercent(
+                    row.CommonSizePercent,
+                    formatProvider));
+            }
 
             var tableRow = new TreeTableRow(
                 row.Level,

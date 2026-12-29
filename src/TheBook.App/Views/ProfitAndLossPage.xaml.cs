@@ -12,17 +12,18 @@ namespace TheBook_App.Views;
 
 /// <summary>
 /// The profit-and-loss report: revenue and expense rows over a date window, with
-/// totals and CSV export. Keyboard drill-down matches the trial balance.
+/// totals, optional common-size percentage of revenue, and exports. Keyboard
+/// drill-down matches the trial balance; F12 opens Configure and Esc closes it.
+/// Exports always include every row and standard column; Configure shapes the screen.
 /// </summary>
 public sealed partial class ProfitAndLossPage : Page, IFocusLanding, IShortcutHints, IPeriodFocus
 {
     private const string MemoryKey = "Report.ProfitAndLoss";
 
-    private static readonly TreeTableColumn[] Columns =
-    [
-        new() { Header = "Account", Width = new GridLength(1, GridUnitType.Star) },
-        new() { Header = "Amount", Width = new GridLength(180), IsNumeric = true },
-    ];
+    private static readonly GridLength ZeroWidth = new(0);
+    private static readonly GridLength AccountWidth = new(1, GridUnitType.Star);
+    private static readonly GridLength AmountWidth = new(180);
+    private static readonly GridLength PercentWidth = new(88);
 
     private readonly ProfitAndLossViewModel _viewModel;
 
@@ -32,8 +33,13 @@ public sealed partial class ProfitAndLossPage : Page, IFocusLanding, IShortcutHi
 
         _viewModel = AppHost.Services.GetRequiredService<ProfitAndLossViewModel>();
         DataContext = _viewModel;
+        if (ConfigureButton.Flyout is Flyout { Content: FrameworkElement configurePanel })
+        {
+            configurePanel.DataContext = _viewModel;
+        }
 
-        ProfitTable.Columns = Columns;
+        ProfitTable.Columns = BuildColumns();
+        ApplyFooterLayout();
         ProfitTable.ToggleCommand = _viewModel.ToggleGroupCommand;
         ProfitTable.RowClicked += OnReportRowActivated;
         ProfitTable.RowActivated += OnReportRowActivated;
@@ -42,7 +48,35 @@ public sealed partial class ProfitAndLossPage : Page, IFocusLanding, IShortcutHi
     }
 
     public string ShortcutHints =>
-        "↑ ↓ Select    Enter Open ledger    ← → Collapse / Expand    Alt+F1 Expand / collapse all    Ctrl+E Export    Alt+F2 Period";
+        "↑ ↓ Select    Enter Open ledger    ← → Collapse / Expand    Alt+F1 Expand / collapse all    " +
+        "F12 Configure    Ctrl+E Export    Alt+F2 Period";
+
+    private static List<TreeTableColumn> BuildColumns(ProfitAndLossViewModel viewModel)
+    {
+        var columns = new List<TreeTableColumn>
+        {
+            new() { Header = "Account", Width = AccountWidth },
+            new() { Header = "Amount", Width = AmountWidth, IsNumeric = true },
+        };
+        if (viewModel.ShowCommonSize)
+        {
+            columns.Add(new() { Header = "% of Revenue", Width = PercentWidth, IsNumeric = true });
+        }
+
+        return columns;
+    }
+
+    private List<TreeTableColumn> BuildColumns() => BuildColumns(_viewModel);
+
+    private void ApplyFooterLayout()
+    {
+        ProfitFooterGrid.ColumnDefinitions[2].Width =
+            _viewModel.ShowCommonSize ? PercentWidth : ZeroWidth;
+        var visibility = _viewModel.ShowCommonSize ? Visibility.Visible : Visibility.Collapsed;
+        RevenuePercentFooterText.Visibility = visibility;
+        ExpensesPercentFooterText.Visibility = visibility;
+        NetProfitPercentFooterText.Visibility = visibility;
+    }
 
     public void FocusPeriod() => PeriodFilter.FocusPreset();
 
@@ -63,9 +97,17 @@ public sealed partial class ProfitAndLossPage : Page, IFocusLanding, IShortcutHi
     private void OnTreeRowsChanged() =>
         DispatcherQueue.TryEnqueue(() =>
         {
+            ProfitTable.Columns = BuildColumns();
+            ApplyFooterLayout();
             ProfitTable.SetRows(_viewModel.Roots ?? []);
-            _ = RestoreRememberedAccount(autoFocus: true);
+            if (!IsConfigureOpen)
+            {
+                _ = RestoreRememberedAccount(autoFocus: true);
+            }
         });
+
+    private bool IsConfigureOpen =>
+        ConfigureButton.Flyout is Flyout { IsOpen: true };
 
     private bool RestoreRememberedAccount(bool autoFocus)
     {
@@ -117,6 +159,47 @@ public sealed partial class ProfitAndLossPage : Page, IFocusLanding, IShortcutHi
     {
         args.Handled = true;
         ProfitTable.ToggleExpandAll();
+    }
+
+    private void OnConfigureAccelerator(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        args.Handled = true;
+        ToggleConfigure();
+    }
+
+    private void OnEscapeAccelerator(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        if (ConfigureButton.Flyout is Flyout { IsOpen: true } flyout)
+        {
+            flyout.Hide();
+            args.Handled = true;
+        }
+    }
+
+    private void ToggleConfigure()
+    {
+        if (ConfigureButton.Flyout is not Flyout flyout)
+        {
+            return;
+        }
+
+        if (flyout.IsOpen)
+        {
+            flyout.Hide();
+            return;
+        }
+
+        flyout.ShowAt(ConfigureButton);
+    }
+
+    private void OnConfigurePanelKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key == Windows.System.VirtualKey.Escape &&
+            ConfigureButton.Flyout is Flyout flyout)
+        {
+            flyout.Hide();
+            e.Handled = true;
+        }
     }
 
     private void OnAllReportsClick(object sender, RoutedEventArgs args)

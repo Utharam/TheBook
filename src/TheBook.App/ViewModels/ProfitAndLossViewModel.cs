@@ -11,7 +11,9 @@ namespace TheBook_App.ViewModels;
 
 /// <summary>
 /// The profit and loss: the revenue and expense tree over a date window, with total
-/// revenue, total expenses, net profit, and CSV export.
+/// revenue, total expenses, net profit, per-book display options (zero-row hiding
+/// and common-size percentage of revenue), and exports. Exports always contain the
+/// complete report; display options shape the screen only.
 /// </summary>
 public partial class ProfitAndLossViewModel : ReportViewModelBase
 {
@@ -43,7 +45,34 @@ public partial class ProfitAndLossViewModel : ReportViewModelBase
     public partial string NetProfitTotalsText { get; set; } = "\u2014";
 
     [ObservableProperty]
+    public partial string RevenueCommonSizeText { get; set; } = "\u2014";
+
+    [ObservableProperty]
+    public partial string ExpensesCommonSizeText { get; set; } = "\u2014";
+
+    [ObservableProperty]
+    public partial string NetProfitCommonSizeText { get; set; } = "\u2014";
+
+    [ObservableProperty]
+    public partial bool HideZeroRows { get; set; }
+
+    [ObservableProperty]
+    public partial bool ShowCommonSize { get; set; }
+
+    [ObservableProperty]
     public partial bool IsExportEnabled { get; set; }
+
+    /// <summary>Readable summary of the active F12 options for the popover and status line.</summary>
+    public string OptionsSummaryText =>
+        $"{(HideZeroRows ? "Hiding zeros" : "All rows")} · " +
+        $"{(ShowCommonSize ? "Common-size % of revenue" : "Amounts only")}";
+
+    private ProfitAndLossDisplayOptions DisplayOptions =>
+        new(HideZeroRows, ShowCommonSize);
+
+    partial void OnHideZeroRowsChanged(bool value) => HandleOptionChanged();
+
+    partial void OnShowCommonSizeChanged(bool value) => HandleOptionChanged();
 
     protected override int SectionPreset(ReportPreferences preferences) => preferences.ProfitAndLossPreset;
 
@@ -71,6 +100,17 @@ public partial class ProfitAndLossViewModel : ReportViewModelBase
 
         var preferences = await LoadPreferencesAsync();
         _expanded = [.. preferences.ProfitAndLossExpandedAccounts];
+        _suppressPreferenceWrites = true;
+        try
+        {
+            HideZeroRows = preferences.ProfitAndLossHideZeroRows;
+            ShowCommonSize = preferences.ProfitAndLossShowCommonSize;
+        }
+        finally
+        {
+            _suppressPreferenceWrites = false;
+        }
+
         await ReloadAsync();
         MarkReady();
     }
@@ -130,19 +170,85 @@ public partial class ProfitAndLossViewModel : ReportViewModelBase
         }
 
         _report = report;
+        RebuildTree(session);
+        UpdateTotals(session.Settings);
+        UpdateStatusText(start, end);
+        IsExportEnabled = IsLatestReload(generation);
+        TreeRowsChanged?.Invoke();
+    }
+
+    private void RebuildTree(BookSession session)
+    {
         var tree = FinancialStatementTreeBuilder.BuildProfitAndLoss(
             _report.Rows,
             session.Settings,
             _expanded,
-            CultureInfo.CurrentCulture);
+            CultureInfo.CurrentCulture,
+            DisplayOptions,
+            _report.Totals.RevenueMinor);
         Roots = tree.Roots;
         RowAccounts = tree.AccountIds;
+        OnPropertyChanged(nameof(OptionsSummaryText));
+    }
 
+    private void UpdateStatusText(DateOnly start, DateOnly end)
+    {
+        var shown = CountRows(Roots);
+        var total = _report.Rows.Count;
+        var countText = shown == total
+            ? $"{total} row{(total == 1 ? string.Empty : "s")}"
+            : $"{shown} of {total} rows";
+        StatusText = $"{countText} · {DatePresets.FormatWindow(start, end)} · {OptionsSummaryText}";
+    }
+
+    private static int CountRows(IReadOnlyList<TreeTableRow>? rows)
+    {
+        if (rows is null)
+        {
+            return 0;
+        }
+
+        var count = 0;
+        foreach (var row in rows)
+        {
+            count += 1 + CountRows(row.Children);
+        }
+
+        return count;
+    }
+
+    private void HandleOptionChanged()
+    {
+        if (_suppressPreferenceWrites || !Ready || _shell.Session is null)
+        {
+            return;
+        }
+
+        var session = _shell.Session;
+        RebuildTree(session);
         UpdateTotals(session.Settings);
-        StatusText = $"{_report.Rows.Count} row{(_report.Rows.Count == 1 ? string.Empty : "s")} · " +
-            DatePresets.FormatWindow(start, end);
-        IsExportEnabled = IsLatestReload(generation);
+        var (start, end) = ResolveWindow();
+        UpdateStatusText(start, end);
         TreeRowsChanged?.Invoke();
+        _ = PersistOptionsAsync(session);
+    }
+
+    private async Task PersistOptionsAsync(BookSession session)
+    {
+        try
+        {
+            await _preferences.UpdateAsync(
+                session.Path,
+                preferences => preferences with
+                {
+                    ProfitAndLossHideZeroRows = HideZeroRows,
+                    ProfitAndLossShowCommonSize = ShowCommonSize,
+                });
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            ErrorText = "The profit and loss options could not be saved: " + exception.Message;
+        }
     }
 
     private void UpdateTotals(BookSettings settings)
@@ -151,6 +257,12 @@ public partial class ProfitAndLossViewModel : ReportViewModelBase
         RevenueTotalsText = TotalText(totals.RevenueMinor, settings);
         ExpensesTotalsText = TotalText(totals.ExpensesMinor, settings);
         NetProfitTotalsText = TotalText(totals.NetProfitMinor, settings);
+        RevenueCommonSizeText = ReportFormatting.Percent(
+            ReportShaping.CommonSizePercent(totals.RevenueMinor, totals.RevenueMinor));
+        ExpensesCommonSizeText = ReportFormatting.Percent(
+            ReportShaping.CommonSizePercent(totals.ExpensesMinor, totals.RevenueMinor));
+        NetProfitCommonSizeText = ReportFormatting.Percent(
+            ReportShaping.CommonSizePercent(totals.NetProfitMinor, totals.RevenueMinor));
     }
 
     private static string TotalText(long amount, BookSettings settings) =>

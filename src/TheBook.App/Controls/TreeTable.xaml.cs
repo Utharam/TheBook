@@ -668,8 +668,11 @@ public sealed partial class TreeTable : UserControl
 
     private static void OnColumnsChanged(DependencyObject sender, DependencyPropertyChangedEventArgs args)
     {
-        if (sender is TreeTable table && table._rowsScrollViewer is not null)
+        if (sender is TreeTable table)
         {
+            // Rebuild immediately so column toggles update the sticky header even
+            // before the scroll viewer has been attached (or while the page
+            // replaces the row set with cells matching the new columns).
             table.BuildHeader();
         }
     }

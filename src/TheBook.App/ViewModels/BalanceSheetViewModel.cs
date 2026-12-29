@@ -12,7 +12,10 @@ namespace TheBook_App.ViewModels;
 
 /// <summary>
 /// The balance sheet: assets, liabilities, and equity as of a chosen date, including
-/// display-only prior and current retained earnings, plus totals and a balance badge.
+/// display-only prior and current retained earnings, plus totals, a balance badge,
+/// and per-book display options (zero-row hiding and common-size percentage of total
+/// assets). Exports always contain the complete report; display options shape the
+/// screen only.
 /// </summary>
 public partial class BalanceSheetViewModel : ObservableObject
 {
@@ -21,6 +24,7 @@ public partial class BalanceSheetViewModel : ObservableObject
     private BalanceSheetReport _report = new([], new BalanceSheetTotals(0, 0, 0, true));
     private HashSet<Guid> _expanded = [];
     private bool _suppressReload;
+    private bool _suppressOptionWrites;
     private bool _ready;
     private int _reloadGeneration;
 
@@ -57,6 +61,21 @@ public partial class BalanceSheetViewModel : ObservableObject
     public partial string EquityTotalsText { get; set; } = "\u2014";
 
     [ObservableProperty]
+    public partial string AssetsCommonSizeText { get; set; } = "\u2014";
+
+    [ObservableProperty]
+    public partial string LiabilitiesCommonSizeText { get; set; } = "\u2014";
+
+    [ObservableProperty]
+    public partial string EquityCommonSizeText { get; set; } = "\u2014";
+
+    [ObservableProperty]
+    public partial bool HideZeroRows { get; set; }
+
+    [ObservableProperty]
+    public partial bool ShowCommonSize { get; set; }
+
+    [ObservableProperty]
     public partial string BalanceBadgeText { get; set; } = string.Empty;
 
     [ObservableProperty]
@@ -82,6 +101,18 @@ public partial class BalanceSheetViewModel : ObservableObject
     public partial string StatusText { get; set; } = string.Empty;
 
     public bool IsBalanced { get; private set; }
+
+    /// <summary>Readable summary of the active F12 options for the popover and status line.</summary>
+    public string OptionsSummaryText =>
+        $"{(HideZeroRows ? "Hiding zeros" : "All rows")} · " +
+        $"{(ShowCommonSize ? "Common-size % of total assets" : "Amounts only")}";
+
+    private BalanceSheetDisplayOptions DisplayOptions =>
+        new(HideZeroRows, ShowCommonSize);
+
+    partial void OnHideZeroRowsChanged(bool value) => HandleOptionChanged();
+
+    partial void OnShowCommonSizeChanged(bool value) => HandleOptionChanged();
 
     /// <summary>The ledger window for a balance-sheet drill-down: books start through the as-of date.</summary>
     public (DateOnly Start, DateOnly End) CurrentWindow
@@ -120,6 +151,16 @@ public partial class BalanceSheetViewModel : ObservableObject
 
         var preferences = await _preferences.LoadAsync(_shell.Session.Path);
         _expanded = [.. preferences.BalanceSheetExpandedAccounts];
+        _suppressOptionWrites = true;
+        try
+        {
+            HideZeroRows = preferences.BalanceSheetHideZeroRows;
+            ShowCommonSize = preferences.BalanceSheetShowCommonSize;
+        }
+        finally
+        {
+            _suppressOptionWrites = false;
+        }
 
         _suppressReload = true;
         try
@@ -185,20 +226,86 @@ public partial class BalanceSheetViewModel : ObservableObject
         }
 
         _report = report;
+        RebuildTree(session);
+        UpdateTotals(session.Settings);
+        UpdateStatusText(asOf);
+        IsExportEnabled = generation == _reloadGeneration;
+        TreeRowsChanged?.Invoke();
+    }
+
+    private void RebuildTree(BookSession session)
+    {
         var tree = FinancialStatementTreeBuilder.BuildBalanceSheet(
             _report.Rows,
             session.Settings,
             _expanded,
-            CultureInfo.CurrentCulture);
+            CultureInfo.CurrentCulture,
+            DisplayOptions,
+            _report.Totals.AssetsMinor);
         Roots = tree.Roots;
         RowAccounts = tree.AccountIds;
-        RowActions = BuildRowActions(report.Rows, tree);
+        RowActions = BuildRowActions(_report.Rows, tree);
+        OnPropertyChanged(nameof(OptionsSummaryText));
+    }
 
-        UpdateTotals(session.Settings);
+    private void UpdateStatusText(DateOnly asOf)
+    {
+        var shown = CountRows(Roots);
+        var total = _report.Rows.Count;
+        var countText = shown == total
+            ? $"{total} row{(total == 1 ? string.Empty : "s")}"
+            : $"{shown} of {total} rows";
         StatusText = $"As of {asOf.ToString("yyyy-MM-dd", CultureInfo.CurrentCulture)} " +
-            $"\u00b7 {_report.Rows.Count} row{(_report.Rows.Count == 1 ? string.Empty : "s")}";
-        IsExportEnabled = generation == _reloadGeneration;
+            $"\u00b7 {countText} \u00b7 {OptionsSummaryText}";
+    }
+
+    private static int CountRows(IReadOnlyList<TreeTableRow>? rows)
+    {
+        if (rows is null)
+        {
+            return 0;
+        }
+
+        var count = 0;
+        foreach (var row in rows)
+        {
+            count += 1 + CountRows(row.Children);
+        }
+
+        return count;
+    }
+
+    private void HandleOptionChanged()
+    {
+        if (_suppressOptionWrites || !_ready || _shell.Session is null)
+        {
+            return;
+        }
+
+        var session = _shell.Session;
+        RebuildTree(session);
+        UpdateTotals(session.Settings);
+        UpdateStatusText(DateOnly.FromDateTime(AsOf.Date));
         TreeRowsChanged?.Invoke();
+        _ = PersistOptionsAsync(session);
+    }
+
+    private async Task PersistOptionsAsync(BookSession session)
+    {
+        try
+        {
+            await _preferences.UpdateAsync(
+                session.Path,
+                preferences => preferences with
+                {
+                    BalanceSheetHideZeroRows = HideZeroRows,
+                    BalanceSheetShowCommonSize = ShowCommonSize,
+                });
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            ErrorText = "The balance sheet options could not be saved: " + exception.Message;
+        }
     }
 
     private void UpdateTotals(BookSettings settings)
@@ -207,6 +314,12 @@ public partial class BalanceSheetViewModel : ObservableObject
         AssetsTotalsText = TotalText(totals.AssetsMinor, settings);
         LiabilitiesTotalsText = TotalText(totals.LiabilitiesMinor, settings);
         EquityTotalsText = TotalText(totals.EquityMinor, settings);
+        AssetsCommonSizeText = ReportFormatting.Percent(
+            ReportShaping.CommonSizePercent(totals.AssetsMinor, totals.AssetsMinor));
+        LiabilitiesCommonSizeText = ReportFormatting.Percent(
+            ReportShaping.CommonSizePercent(totals.LiabilitiesMinor, totals.AssetsMinor));
+        EquityCommonSizeText = ReportFormatting.Percent(
+            ReportShaping.CommonSizePercent(totals.EquityMinor, totals.AssetsMinor));
 
         IsBalanced = totals.IsBalanced;
         BalanceBadgeText = totals.IsBalanced ? "Balanced" : "Out of balance";
