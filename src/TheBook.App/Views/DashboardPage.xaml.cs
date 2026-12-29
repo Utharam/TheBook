@@ -25,7 +25,7 @@ public sealed partial class DashboardPage : Page, IFocusLanding, IShortcutHints
         DataContext = _viewModel;
     }
 
-    public string ShortcutHints => "F4\u2013F7 New entry    Esc Gateway    Alt+1 Dashboard    Alt+2 Flows    Alt+8 Settings";
+    public string ShortcutHints => "F4\u2013F7 New entry    Esc Gateway    Alt+1 Dashboard    Alt+2 Copy transaction    Alt+8 Settings";
 
     public void FocusOnEntered(NavigationMode mode) =>
         WriteEntryButton.Focus(FocusState.Keyboard);
