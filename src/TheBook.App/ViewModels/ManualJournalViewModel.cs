@@ -260,6 +260,8 @@ public partial class ManualJournalViewModel : ObservableObject
     private IReadOnlyDictionary<Guid, Account> _accounts = new Dictionary<Guid, Account>();
     private BookSettings? _settings;
     private bool _loading;
+    private bool _suppressDirty;
+    private bool _featuresAttached;
     private bool _showAllLineErrors;
     private bool _isDirty;
     private IReadOnlyList<AccountChoice> _accountChoices = [];
@@ -302,8 +304,30 @@ public partial class ManualJournalViewModel : ObservableObject
         _shell = shell;
         _features = shell.Features;
         RefreshFeatureSurfaces();
-        // Live F11 changes apply to an already-open draft without a restart.
+    }
+
+    /// <summary>Subscribes to live F11 changes while the entry page is on screen.</summary>
+    public void AttachFeatures()
+    {
+        if (_featuresAttached)
+        {
+            return;
+        }
+
         _shell.FeaturesChanged += RefreshFeatureSurfaces;
+        _featuresAttached = true;
+    }
+
+    /// <summary>Detaches from the singleton shell when the entry page leaves the frame.</summary>
+    public void DetachFeatures()
+    {
+        if (!_featuresAttached)
+        {
+            return;
+        }
+
+        _shell.FeaturesChanged -= RefreshFeatureSurfaces;
+        _featuresAttached = false;
     }
 
     public ObservableCollection<JournalLineRow> Lines { get; } = [];
@@ -371,35 +395,47 @@ public partial class ManualJournalViewModel : ObservableObject
     /// </summary>
     private void RefreshFeatureSurfaces()
     {
-        _features = _shell.Features;
-        IsFxEnabled = _features.FxEnabled;
-        IsCostCentresEnabled = _features.CostCentresEnabled;
-        OnPropertyChanged(nameof(SalesPurchaseEnabled));
-        AvailableTypes = _features.SalesPurchaseEnabled
-            ? EntryTypes
-            : EntryTypes.Where(type => type is not (VoucherType.Sales or VoucherType.Purchase)).ToList();
-        foreach (var row in Lines)
+        var wasDirty = IsDirty;
+        _suppressDirty = true;
+        try
         {
-            row.ShowFxButton = IsFxEnabled;
-            row.ShowCcButton = IsCostCentresEnabled;
-            if (!IsCostCentresEnabled)
+            _features = _shell.Features;
+            IsFxEnabled = _features.FxEnabled;
+            IsCostCentresEnabled = _features.CostCentresEnabled;
+            OnPropertyChanged(nameof(SalesPurchaseEnabled));
+            AvailableTypes = _features.SalesPurchaseEnabled
+                ? EntryTypes
+                : EntryTypes.Where(type => type is not (VoucherType.Sales or VoucherType.Purchase)).ToList();
+            foreach (var row in Lines)
             {
-                // Hide-only: unsaved draft splits are dropped so posting can
-                // never carry allocations the book no longer accepts. Posted
-                // vouchers are untouched (see Voucher Detail).
-                row.ClearCostAllocations();
+                // Keep the FX button reachable for a populated row even after
+                // Forex is switched off so the user can open the editor and Clear FX.
+                row.ShowFxButton = IsFxEnabled || row.HasFx;
+                row.ShowCcButton = IsCostCentresEnabled;
+                if (!IsCostCentresEnabled)
+                {
+                    // Hide-only: unsaved draft splits are dropped so posting can
+                    // never carry allocations the book no longer accepts. Posted
+                    // vouchers are untouched (see Voucher Detail).
+                    row.ClearCostAllocations();
+                }
+            }
+
+            if (!IsFxEnabled && IsFxEditorOpen)
+            {
+                IsFxEditorOpen = false;
+                SelectedFxRow = null;
+            }
+
+            if (!IsAvailableEntryType(SelectedType))
+            {
+                SelectedType = VoucherType.Journal;
             }
         }
-
-        if (!IsFxEnabled && IsFxEditorOpen)
+        finally
         {
-            IsFxEditorOpen = false;
-            SelectedFxRow = null;
-        }
-
-        if (!IsAvailableEntryType(SelectedType))
-        {
-            SelectedType = VoucherType.Journal;
+            _suppressDirty = false;
+            IsDirty = wasDirty;
         }
 
         if (!_loading && _settings is not null)
@@ -494,6 +530,7 @@ public partial class ManualJournalViewModel : ObservableObject
         _showAllLineErrors = false;
         IsDirty = false;
         Voucher? source = null;
+        var skippedFx = false;
         try
         {
             // Duplicating always opens as a Journal; otherwise unsupported types
@@ -653,13 +690,22 @@ public partial class ManualJournalViewModel : ObservableObject
                     if (line.FxAmountMinor is long fxMinor && line.FxScale is int fxScale &&
                         !string.IsNullOrWhiteSpace(line.CurrencyCode))
                     {
-                        row.FxCurrency = line.CurrencyCode;
-                        row.FxAmountInput = new Money(
-                            Math.Abs(fxMinor), fxScale, line.CurrencyCode)
-                            .Format(CultureInfo.CurrentCulture);
-                        row.FxRateInput = line.FxRate ?? string.Empty;
-                        row.FxScaleInput = fxScale.ToString(CultureInfo.InvariantCulture);
+                        if (IsFxEnabled)
+                        {
+                            row.FxCurrency = line.CurrencyCode;
+                            row.FxAmountInput = new Money(
+                                Math.Abs(fxMinor), fxScale, line.CurrencyCode)
+                                .Format(CultureInfo.CurrentCulture);
+                            row.FxRateInput = line.FxRate ?? string.Empty;
+                            row.FxScaleInput = fxScale.ToString(CultureInfo.InvariantCulture);
+                        }
+                        else
+                        {
+                            skippedFx = true;
+                        }
                     }
+
+                    row.ShowFxButton = IsFxEnabled || row.HasFx;
                     if (IsCostCentresEnabled && line.CostAllocations is { Count: > 0 } splits)
                     {
                         // Copy after the amount is set: amount edits clear splits.
@@ -674,7 +720,9 @@ public partial class ManualJournalViewModel : ObservableObject
                     Lines.Add(row);
                 }
 
-                StatusText = $"Duplicating voucher {source.Number} — review the draft before posting.";
+                StatusText = skippedFx
+                    ? $"Duplicating voucher {source.Number} — Forex is off (F11), so foreign-currency details were not copied. Review the draft before posting."
+                    : $"Duplicating voucher {source.Number} — review the draft before posting.";
             }
 
             Recalculate();
@@ -688,7 +736,7 @@ public partial class ManualJournalViewModel : ObservableObject
 
     private void MarkDirtyIfReady()
     {
-        if (!_loading)
+        if (!_loading && !_suppressDirty)
         {
             IsDirty = true;
         }
@@ -732,7 +780,7 @@ public partial class ManualJournalViewModel : ObservableObject
     /// <summary>Opens the FX editor panel for one line (FX button or Alt+X on the line).</summary>
     public void OpenFxEditor(JournalLineRow? row)
     {
-        if (row is null || !IsFxEnabled)
+        if (row is null || (!IsFxEnabled && !row.HasFx))
         {
             return;
         }
@@ -1349,6 +1397,7 @@ public partial class ManualJournalViewModel : ObservableObject
         if (sender is JournalLineRow row)
         {
             _touchedRows.Add(row);
+            row.ShowFxButton = IsFxEnabled || row.HasFx;
         }
 
         MarkDirtyIfReady();

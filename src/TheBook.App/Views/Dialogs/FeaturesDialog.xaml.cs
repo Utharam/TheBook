@@ -20,6 +20,7 @@ public sealed partial class FeaturesDialog : ContentDialog
     private readonly BookSession _session;
     private BookFeatures _original = BookFeatures.Default;
     private Account? _fxAccount;
+    private Guid? _fxAccountId;
     private bool _loaded;
     private bool _saving;
     private bool _saved;
@@ -74,11 +75,23 @@ public sealed partial class FeaturesDialog : ContentDialog
                 .ToList();
             FxAccountPicker.Suggestions = choices;
 
-            if (_original.FxGainLossAccountId is Guid fxAccountId &&
-                choices.FirstOrDefault(choice => choice.Account.Id == fxAccountId) is { } choice)
+            _fxAccount = null;
+            _fxAccountId = _original.FxGainLossAccountId;
+            FxAccountInactiveNote.Visibility = Visibility.Collapsed;
+            if (_fxAccountId is Guid fxAccountId)
             {
-                _fxAccount = choice.Account;
-                FxAccountPicker.Text = choice.Label;
+                if (choices.FirstOrDefault(choice => choice.Account.Id == fxAccountId) is { } choice)
+                {
+                    _fxAccount = choice.Account;
+                    FxAccountPicker.Text = choice.Label;
+                }
+                else
+                {
+                    // Keep the stored reservation id untouched even though the
+                    // inactive/missing account cannot be shown in the active picker.
+                    FxAccountPicker.Text = string.Empty;
+                    FxAccountInactiveNote.Visibility = Visibility.Visible;
+                }
             }
 
             _loaded = true;
@@ -96,13 +109,19 @@ public sealed partial class FeaturesDialog : ContentDialog
     private void UpdateFxAccountPanel() =>
         FxAccountPanel.Opacity = FxToggle.IsOn ? 1.0 : 0.55;
 
-    private void OnFxAccountChosen(object? sender, AccountChosenEventArgs args) =>
+    private void OnFxAccountChosen(object? sender, AccountChosenEventArgs args)
+    {
         _fxAccount = args.Account;
+        _fxAccountId = args.Account.Id;
+        FxAccountInactiveNote.Visibility = Visibility.Collapsed;
+    }
 
     private void OnClearFxAccountClick(object sender, RoutedEventArgs args)
     {
         _fxAccount = null;
+        _fxAccountId = null;
         FxAccountPicker.Text = string.Empty;
+        FxAccountInactiveNote.Visibility = Visibility.Collapsed;
     }
 
     private void OnPrimaryButtonClick(ContentDialog sender, ContentDialogButtonClickEventArgs args)
@@ -146,8 +165,11 @@ public sealed partial class FeaturesDialog : ContentDialog
                 CostCentresEnabled = CostCentresToggle.IsOn,
                 FxEnabled = FxToggle.IsOn,
                 // Keep the picked account even while Forex is off, so turning
-                // Forex back on later restores the same reservation.
-                FxGainLossAccountId = _fxAccount?.Id,
+                // Forex back on later restores the same reservation. The id is
+                // tracked independently of the active-account picker list so an
+                // inactive saved reservation is never silently wiped by an
+                // unrelated F11 toggle.
+                FxGainLossAccountId = _fxAccountId ?? _fxAccount?.Id,
             };
             var saved = await new BookFeaturesRepository(_session).SetAsync(features);
             ResultFeatures = saved;

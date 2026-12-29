@@ -16,6 +16,7 @@ public sealed partial class BookSettingsPage : Page
 {
     private readonly BookSettingsViewModel _viewModel;
     private readonly ShellViewModel _shell;
+    private bool _featuresListenerAttached;
 
     public BookSettingsPage()
     {
@@ -30,6 +31,12 @@ public sealed partial class BookSettingsPage : Page
     protected override async void OnNavigatedTo(Microsoft.UI.Xaml.Navigation.NavigationEventArgs args)
     {
         base.OnNavigatedTo(args);
+        if (!_featuresListenerAttached)
+        {
+            _shell.FeaturesChanged += OnShellFeaturesChanged;
+            _featuresListenerAttached = true;
+        }
+
         await LoadAsync();
         if (args.Parameter is string parameter &&
             string.Equals(parameter, "AuditLog", StringComparison.Ordinal))
@@ -49,6 +56,30 @@ public sealed partial class BookSettingsPage : Page
         }
     }
 
+    protected override void OnNavigatedFrom(Microsoft.UI.Xaml.Navigation.NavigationEventArgs args)
+    {
+        if (_featuresListenerAttached)
+        {
+            _shell.FeaturesChanged -= OnShellFeaturesChanged;
+            _featuresListenerAttached = false;
+        }
+
+        base.OnNavigatedFrom(args);
+    }
+
+    private void OnShellFeaturesChanged() => _ = DispatcherQueue.TryEnqueue(async () =>
+    {
+        if (_shell.Session is null)
+        {
+            return;
+        }
+
+        _viewModel.StatusText = "Book features saved.";
+        _viewModel.HasError = false;
+        await LoadAsync();
+        ShowStatus();
+    });
+
     private async Task<TheBook.Core.Audit.AuditNote?> OnAddGeneralNoteRequested()
     {
         if (XamlRoot is null || _shell.Session is null)
@@ -60,22 +91,16 @@ public sealed partial class BookSettingsPage : Page
         return await AuditNoteDialog.ShowAsync(XamlRoot, _shell.Session, today);
     }
 
-    private async void OnFeaturesClick(object sender, RoutedEventArgs args)
+    private void OnFeaturesClick(object sender, RoutedEventArgs args)
     {
         if (XamlRoot is null || _shell.Session is null)
         {
             return;
         }
 
-        var saved = await FeaturesDialog.ShowAsync(XamlRoot, _shell.Session);
-        if (saved is not null)
-        {
-            _shell.ApplyFeatures(saved);
-            _viewModel.StatusText = "Book features saved.";
-            _viewModel.HasError = false;
-            await LoadAsync();
-            ShowStatus();
-        }
+        // Route through the shell so its single re-entrancy guard covers both
+        // F11 and this button; FeaturesChanged reloads the Audit Log/settings.
+        _shell.RequestFeatures();
     }
 
     private void OnCostCentresClick(object sender, RoutedEventArgs args) =>

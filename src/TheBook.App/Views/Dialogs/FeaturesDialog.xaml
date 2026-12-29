@@ -68,6 +68,12 @@
                     Text="Optional leaf account reserved for realised exchange differences."
                     TextWrapping="Wrap"
                     Style="{StaticResource TheBook.HintTextBlockStyle}" />
+                <TextBlock
+                    x:Name="FxAccountInactiveNote"
+                    Text="The saved FX gain/loss account is inactive or missing. It is kept unless you choose another account or Clear it."
+                    TextWrapping="Wrap"
+                    Foreground="{ThemeResource TheBook.DangerBrush}"
+                    Visibility="Collapsed" />
             </StackPanel>
 
             <Border Height="1" Background="{ThemeResource TheBook.LineBrush}" />

@@ -47,7 +47,7 @@ public sealed partial class ManualJournalPage : Page, INavigationGuard, IShortcu
         get
         {
             var hints = "Tab / ↑ ↓ Move    Enter Next    = Balance    D / C Side    ";
-            if (_viewModel.IsFxEnabled)
+            if (_viewModel.IsFxEnabled || _viewModel.Lines.Any(row => row.HasFx))
             {
                 hints += "Alt+X FX    ";
             }
@@ -81,6 +81,7 @@ public sealed partial class ManualJournalPage : Page, INavigationGuard, IShortcu
     protected override void OnNavigatedTo(NavigationEventArgs args)
     {
         base.OnNavigatedTo(args);
+        _viewModel.AttachFeatures();
         _leaveApproved = false;
 
         var request = args.Parameter switch
@@ -91,6 +92,12 @@ public sealed partial class ManualJournalPage : Page, INavigationGuard, IShortcu
             _ => new ManualEntryRequest(),
         };
         _ = OpenAndFocusAsync(request);
+    }
+
+    protected override void OnNavigatedFrom(NavigationEventArgs args)
+    {
+        _viewModel.DetachFeatures();
+        base.OnNavigatedFrom(args);
     }
 
     /// <summary>Prompts before discarding an edited draft; a clean form leaves immediately.</summary>
@@ -369,7 +376,7 @@ public sealed partial class ManualJournalPage : Page, INavigationGuard, IShortcu
             return;
         }
 
-        if (e.Key == VirtualKey.X && IsKeyDown(VirtualKey.Menu) && _viewModel.IsFxEnabled)
+        if (e.Key == VirtualKey.X && IsKeyDown(VirtualKey.Menu) && (_viewModel.IsFxEnabled || row.HasFx))
         {
             e.Handled = true;
             _viewModel.OpenFxEditor(row);
