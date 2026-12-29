@@ -37,8 +37,8 @@ public sealed partial class BookSettingsPage : Page
             ? Visibility.Visible
             : Visibility.Collapsed;
         EmptyState.Visibility = _viewModel.IsBookOpen
-            ? Visibility.Visible
-            : Visibility.Collapsed;
+            ? Visibility.Collapsed
+            : Visibility.Visible;
 
         if (!_viewModel.IsBookOpen)
         {
