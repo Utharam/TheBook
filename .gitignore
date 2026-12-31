@@ -8,3 +8,4 @@ dist/
 artifacts/
 *.ledger
 *.ledger.lock
+docs/Sample Data/
